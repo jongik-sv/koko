@@ -1,0 +1,13 @@
+# Godot 4
+.godot/
+*.translation
+export_presets.cfg.bak
+/build/
+/export/
+
+# Tools
+tools/.venv/
+__pycache__/
+
+# OS
+.DS_Store

@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KOKO 기획서</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE  게임 기획서: 사실·결정·담당이 다 들어간 문서지만, 게임 자체의 밤 분위기를 입힌다
+   IDEA   지하 납골당(크립트) 벽에 붙은 작전 게시판: 어두운 석판 위 네온 룬 색으로 분류
+   PICTURE 첫 화면은 실제 레퍼런스 플레이 화면을 크게, 아래로 20분 런 타임라인과 직업 카드
+   COLOUR 석판 #13111b 바탕, 잉크 #ece8f5, 시안·마젠타·골드는 아트의 지팡이 보석 색 그대로
+   TYPE   Do Hyeon(블록형 한글 제목) + IBM Plex Sans KR(본문)
+   LAYOUT 노트북: 제목+결론 위, 플레이 화면 전폭, 핵심 수치 줄. 폰: 제목, 그림, 수치 순으로 쌓기 */
+:root{color-scheme:dark;--bg:#13111b;--panel:#1c1928;--panel2:#242034;--line:#34304a;--ink:#ece8f5;--mute:#a7a1bd;--cy:#3fe3ff;--mg:#ff4fb8;--gd:#ffc94a;--st:#8fb3ff;--mt:#7dffc4;--rd:#ff5d5d}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip}
+img{max-width:100%;display:block}
+h1,h2,h3{font-family:"Do Hyeon","IBM Plex Sans KR",sans-serif;font-weight:400;line-height:1.1;letter-spacing:-.01em;margin:0;text-wrap:balance}
+h1{font-size:clamp(36px,5vw,56px)}
+h2{font-size:clamp(28px,3.4vw,38px);margin-bottom:10px}
+h3{font-size:24px}
+p{margin:0 0 12px;max-width:70ch}
+a{color:var(--cy)}
+.wrap{max-width:1240px;margin:0 auto}
+.band{padding:clamp(28px,4vw,60px) max(5vw,16px)}
+.band+.band{border-top:1px solid var(--line)}
+.lead{font-size:18px;color:var(--ink);max-width:62ch}
+.mute{color:var(--mute)}
+.small{font-size:14px;color:var(--mute)}
+.top{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px 40px;align-items:end;margin-bottom:22px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:10px}
+.fact{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.fact b{display:block;font-family:"Do Hyeon",sans-serif;font-weight:400;font-size:24px;line-height:1.1;white-space:nowrap}
+.fact span{font-size:13px;color:var(--mute)}
+.hero{position:relative;border-radius:14px;overflow:hidden;border:1px solid var(--line);box-shadow:0 0 0 1px #000,0 0 40px rgba(63,227,255,.12)}
+.hero figcaption{position:absolute;left:12px;bottom:10px;background:rgba(10,9,16,.82);padding:4px 10px;border-radius:6px;font-size:13px;color:var(--mute)}
+nav.scroll{position:sticky;top:0;z-index:5;background:rgba(19,17,27,.94);backdrop-filter:blur(6px);border-bottom:1px solid var(--line);display:flex;gap:4px;padding:8px max(5vw,16px);overflow-x:auto;white-space:nowrap}
+nav.scroll a{flex:none;color:var(--mute);text-decoration:none;padding:8px 12px;border-radius:8px;font-size:14px}
+nav.scroll a:hover,nav.scroll a:focus-visible{color:var(--ink);background:var(--panel2);outline:none}
+@media(max-width:900px){nav.scroll{position:static}}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mute);font-weight:600;font-size:14px}
+.scroll{overflow-x:auto}
+/* timeline */
+.tl{position:relative;margin:18px 0 8px}
+.tl-bar{display:flex;height:54px;border-radius:10px;overflow:hidden;border:1px solid var(--line)}
+.tl-bar div{display:flex;align-items:center;padding:0 10px;font-size:14px;color:#0d0c14;font-weight:700;white-space:nowrap;overflow:hidden}
+.tl-marks{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-top:6px}
+.tl-boss{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:12px;margin-top:14px}
+.loop{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px}
+.loop span{background:var(--panel2);border:1px solid var(--line);padding:6px 12px;border-radius:20px;font-size:14px}
+.loop i{color:var(--mute);font-style:normal}
+/* classes */
+.cls{display:grid;grid-template-columns:200px minmax(0,1fr);gap:22px;background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--c);border-radius:14px;padding:20px;margin-top:18px}
+.cls .art{background:#0d0c14;border-radius:10px;aspect-ratio:1;display:grid;place-items:center;overflow:hidden;border:1px solid var(--line)}
+.cls .art img{width:100%;height:100%;object-fit:cover}
+.cls .art.icon img{width:62%;height:auto;border-radius:10px;opacity:.95}
+.role{display:inline-block;font-size:13px;font-weight:700;color:#0d0c14;background:var(--c);padding:2px 10px;border-radius:20px;margin-bottom:6px}
+.cls h3{color:var(--c)}
+.ref{font-size:14px;color:var(--mute);margin:4px 0 12px}
+.stats{display:grid;gap:5px;margin-top:12px}
+.stat{display:grid;grid-template-columns:3.2em minmax(0,1fr);gap:8px;align-items:center;font-size:13px;color:var(--mute)}
+.stat div{height:8px;background:var(--panel2);border-radius:4px;overflow:hidden}
+.stat div i{display:block;height:100%;background:var(--c)}
+.cls table td:first-child{white-space:nowrap;color:var(--c);font-weight:600}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(14em,1fr));gap:10px;margin-top:12px}
+.kv div{background:var(--panel2);border-radius:8px;padding:10px 12px;font-size:14px}
+.kv b{display:block;color:var(--ink);font-size:13px;margin-bottom:2px}
+/* galleries */
+.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.card img{width:100%;aspect-ratio:1.4;object-fit:cover;background:#2b2b2b}
+.card div{padding:10px 12px;font-size:14px}
+.card b{display:block;font-size:15px}
+.items{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.item{display:grid;grid-template-columns:56px minmax(0,1fr);gap:10px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px}
+.item img{width:56px;height:56px;border-radius:8px}
+.item b{display:block;font-size:15px}
+.item span{font-size:13px;color:var(--mute)}
+.boss{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:24px;align-items:center;margin-top:20px}
+/* meta tree */
+.tree{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:14px}
+.br{background:var(--panel);border:1px solid var(--line);border-top:4px solid var(--c);border-radius:12px;padding:14px}
+.br h3{color:var(--c);font-size:22px}
+.br ol{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:0}
+.br li{position:relative;padding:8px 0 8px 30px;font-size:14px}
+.br li::before{content:"";position:absolute;left:8px;top:13px;width:12px;height:12px;border-radius:50%;border:2px solid var(--c);background:var(--bg)}
+.br li::after{content:"";position:absolute;left:14px;top:27px;bottom:-11px;width:2px;background:var(--line)}
+.br li:last-child::after{display:none}
+.br li.cap::before{border-radius:3px;background:var(--c);box-shadow:0 0 10px var(--c)}
+.br li b{display:block;font-size:14px}
+.br li span{color:var(--mute);font-size:13px}
+.pts{font-size:12px;color:var(--c);white-space:nowrap}
+@media(max-width:800px){.tree{grid-template-columns:minmax(0,1fr)}}
+/* net diagram */
+.net{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1.2fr);gap:12px;align-items:center}
+.node{border:1px solid var(--line);background:var(--panel2);border-radius:12px;padding:14px;font-size:14px}
+.node b{display:block;font-family:"Do Hyeon",sans-serif;font-weight:400;font-size:22px}
+.node.auth{border-color:var(--cy);box-shadow:0 0 20px rgba(63,227,255,.15)}
+.arrow{color:var(--cy);font-size:14px;text-align:center;line-height:1.3}
+.cards3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+.cards3 div{border:2px solid var(--c);border-radius:10px;padding:12px;font-size:14px;background:var(--panel)}
+.cards3 b{color:var(--c);display:block}
+/* milestones */
+.ms{display:grid;gap:8px}
+.ms div{display:grid;grid-template-columns:4.5em minmax(0,1fr) 6.5em;gap:12px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.ms b{font-family:"Do Hyeon",sans-serif;font-weight:400;font-size:22px}
+.ms em{font-style:normal;font-size:13px;text-align:right;white-space:nowrap}
+.now{color:var(--cy)}.next{color:var(--mute)}
+/* prompts */
+.prompt{background:#0d0c14;border:1px solid var(--line);border-radius:10px;padding:12px 12px 12px 14px;margin-top:10px}
+.prompt header{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px}
+.prompt code{display:block;font:13.5px/1.55 ui-monospace,Menlo,monospace;color:#d9d4ea;overflow-wrap:anywhere}
+button{font:inherit;font-size:14px;min-height:40px;padding:6px 14px;border-radius:8px;border:1px solid var(--cy);background:transparent;color:var(--cy);cursor:pointer}
+button:hover{background:rgba(63,227,255,.1)}
+button:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
+.dec{display:grid;gap:10px}
+.dec div{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--gd);border-radius:10px;padding:12px 14px}
+.dec b{display:block}
+.warn{border-left:4px solid var(--mg);background:var(--panel);border-radius:10px;padding:12px 14px;margin-top:12px;font-size:15px}
+footer{padding:28px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1px solid var(--line)}
+@media(max-width:900px){.top,.grid2,.boss{grid-template-columns:minmax(0,1fr)}.grid3{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media(max-width:700px){.cls{grid-template-columns:minmax(0,1fr)}.cls .art{max-width:200px}.net{grid-template-columns:minmax(0,1fr)}.arrow{transform:none}.cards3{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.grid3{grid-template-columns:minmax(0,1fr)}table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);color:var(--mute);flex:none}.ms div{grid-template-columns:3.5em minmax(0,1fr)}.ms em{grid-column:2;text-align:left}}
+</style>
+</head>
+<body>
+
+<header class="band">
+<div class="wrap">
+  <div class="top">
+    <div>
+      <p class="small">기획서 v0.2 · 2026년 12월 5일</p>
+      <h1>KOKO: 저주받은 폐허에서 20분을 버티는 2~4인 협동 액션</h1>
+    </div>
+    <p class="lead">무기는 자동으로 쏘고, 플레이어는 움직임과 성장 선택에만 집중합니다. 다섯 역할군(방어·마법·딜러·버퍼·힐러) 중 하나를 골라 온라인으로 합류하고, 20분째 나타나는 타락한 고목 골렘을 쓰러뜨리면 승리합니다. 엔진은 Godot 4.7, 방장 PC가 서버를 맡는 구조로 시작해 나중에 전용 서버로 옮깁니다.</p>
+  </div>
+  <figure class="hero" style="margin:0">
+    <img src="img/gameplay.jpg" alt="레퍼런스 플레이 화면: 화면 중앙의 후드 마법사가 사방에서 몰려오는 해골, 슬라임, 그림자 무리에게 시안색 마법 화살과 금빛 회전 칼날을 쏘는 장면. 상단에 경험치 바와 14:32 타이머가 있다" width="1600" height="893">
+    <figcaption>레퍼런스: 목표 플레이 화면 (art/레벨업 선택 화면.png)</figcaption>
+  </figure>
+  <div class="facts" style="margin-top:14px">
+    <div class="fact"><b>20분</b><span>한 판 길이</span></div>
+    <div class="fact"><b>1~4명</b><span>온라인 협동</span></div>
+    <div class="fact"><b>5직업</b><span>역할군당 1직업으로 출시</span></div>
+    <div class="fact"><b>적 600</b><span>동시 표시 목표, 60fps</span></div>
+    <div class="fact"><b>640×360</b><span>도트 기준 해상도</span></div>
+  </div>
+</div>
+</header>
+
+<nav class="scroll" aria-label="섹션">
+  <a href="#loop">한 판의 흐름</a><a href="#research">직업 조사</a><a href="#classes">직업 5종</a><a href="#growth">판 안 성장</a><a href="#meta">스킬트리</a><a href="#enemies">적과 보스</a><a href="#items">아이템</a><a href="#fx">이펙트</a><a href="#coop">온라인 협동</a><a href="#tech">기술 구조</a><a href="#art">아트 현황</a><a href="#plan">일정</a><a href="#decide">결정 필요</a>
+</nav>
+
+<section class="band" id="loop">
+<div class="wrap">
+  <h2>한 판은 20분, 10분과 20분에 보스가 나와 긴장을 끊어 줍니다</h2>
+  <p>시간이 흐를수록 적의 종류와 숫자가 늘어납니다. 플레이어는 처치한 적이 떨어뜨린 경험치 보석을 모아 레벨을 올리고, 레벨업마다 카드 3장 중 하나를 골라 강해집니다. 정해진 시간을 버티는 것이 아니라 최종 보스를 쓰러뜨리는 것이 승리 조건입니다.</p>
+  <div class="tl" role="img" aria-label="20분 타임라인: 0~5분 적응, 5~10분 압박, 10분 엘리트 보스, 10~15분 혼전, 15~20분 총공세, 20분 최종 보스">
+    <div class="tl-bar">
+      <div style="width:25%;background:#5a7f9a">적응 · 그림자, 박쥐</div>
+      <div style="width:25%;background:#3fa9c9">압박 · 슬라임, 해골</div>
+      <div style="width:25%;background:#c94fa0">혼전 · 망령, 가고일</div>
+      <div style="width:25%;background:#ff4fb8">총공세 · 암흑 기사 부대</div>
+    </div>
+    <div class="tl-marks"><span>0:00</span><span>5:00</span><span>10:00 엘리트</span><span>15:00</span><span>20:00 최종 보스</span></div>
+  </div>
+  <div class="tl-boss">
+    <div class="panel"><h3 style="color:var(--gd)">10:00 · 암흑 기사 대장</h3><p class="small" style="margin:0">돌진과 방패 막기를 쓰는 엘리트. 처치하면 보물 상자가 확정으로 떨어집니다.</p></div>
+    <div class="panel"><h3 style="color:var(--mg)">20:00 · 타락한 고목 골렘</h3><p class="small" style="margin:0">3단계 패턴을 가진 최종 보스. 쓰러뜨리면 승리하고, 25분까지 못 잡으면 폐허가 무너져 패배합니다.</p></div>
+  </div>
+  <div class="loop"><span>이동</span><i>→</i><span>자동 공격</span><i>→</i><span>경험치 보석 수집</span><i>→</i><span>레벨업 카드 3장 중 선택</span><i>→</i><span>더 많은 적</span><i>→</i><span>보스</span></div>
+</div>
+</section>
+
+<section class="band" id="research">
+<div class="wrap">
+  <h2>직업은 디아블로와 로스트아크의 역할 구조를 참고해 다섯 갈래로 나눴습니다</h2>
+  <p>참고 게임에서는 이름과 스킬을 가져오지 않았습니다. "누가 무엇을 책임지는가"라는 역할 구조만 빌려 와 자동 공격 장르에 맞게 새로 설계했습니다. 지원형 직업이 혼자서도 플레이할 수 있게 하는 것이 핵심 과제입니다.</p>
+  <div class="scroll">
+  <table class="stack">
+    <thead><tr><th>참고 게임</th><th>살펴본 직업</th><th>우리 게임에 가져온 구조</th></tr></thead>
+    <tbody>
+      <tr><td data-l="참고 게임">디아블로 2</td><td data-l="살펴본 직업">팔라딘, 네크로맨서</td><td data-l="가져온 구조">주변 아군 전원에게 걸리는 지속 오라와 적 약화 저주. 버퍼 직업의 뼈대가 됐습니다.</td></tr>
+      <tr><td data-l="참고 게임">디아블로 3</td><td data-l="살펴본 직업">성전사, 수도사</td><td data-l="가져온 구조">방패와 도발로 버티는 근접형, 파티 전체를 치유하는 진언형 지원. 방어와 힐러 직업에 반영했습니다.</td></tr>
+      <tr><td data-l="참고 게임">디아블로 4</td><td data-l="살펴본 직업">8직업 (원소술사, 도적 등. 2026년 4월 확장팩 '증오의 군주'에서 성기사와 흑마법사 추가)</td><td data-l="가져온 구조">원소 3종을 오가는 원소술사의 성장 구조를 마법 직업에, 표식을 남기고 마무리하는 도적의 처형 흐름을 딜러 직업에 반영했습니다.</td></tr>
+      <tr><td data-l="참고 게임">로스트아크</td><td data-l="살펴본 직업">바드, 홀리나이트, 도화가</td><td data-l="가져온 구조">서포터는 공격력 버프, 보호막, 치유를 나눠 맡고 공격 기여는 낮습니다. 바드의 구슬 자원 구조를 힐러 직업의 궁극기 충전에 응용했습니다.</td></tr>
+      <tr><td data-l="참고 게임">MMORPG 전반</td><td data-l="살펴본 직업">탱커·딜러·힐러 삼각 구조</td><td data-l="가져온 구조">적은 기본적으로 가장 가까운 플레이어를 노리고, 방어 직업의 도발이 이보다 우선합니다.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="small" style="margin-top:10px">조사 출처: <a href="https://www.icy-veins.com/d4/news/diablo-4-lord-of-hatred-overview/">Icy Veins: 디아블로 4 증오의 군주 개요</a>, <a href="https://www.gamesradar.com/games/diablo/the-next-diablo-4-expansion-is-lord-of-hatred-an-april-2026-release-adding-paladin-and-a-mystery-class-plenty-of-diablo-2-nostalgia-and-a-long-requested-region">GamesRadar: 증오의 군주 발표</a>, <a href="https://maxroll.gg/lost-ark/news/class-overview">Maxroll: 로스트아크 직업 개요</a>, <a href="https://www.icy-veins.com/lost-ark/bard-guide">Icy Veins: 로스트아크 바드 가이드</a>. 디아블로 2·3 내용은 원작 설계를 바탕으로 정리했습니다.</p>
+</div>
+</section>
+
+<section class="band" id="classes">
+<div class="wrap">
+  <h2>다섯 직업은 각자 할 일이 분명하고, 혼자 해도 끝까지 갈 수 있습니다</h2>
+  <p>직업마다 고유 스킬 4개(처음에 1개 보유, 나머지는 레벨업으로 획득)와 궁극기 1개가 있습니다. 공격 스킬은 모두 자동으로 발동하고, 궁극기만 <b>스페이스</b> 키로 직접 씁니다. 궁극기는 처치나 지원 행동으로 게이지가 찹니다. 지원 직업은 혼자 플레이할 때 효과가 자기에게 집중되도록 보정합니다.</p>
+  <div id="cls"></div>
+</div>
+</section>
+
+<section class="band" id="growth">
+<div class="wrap">
+  <h2>레벨업 카드는 색으로 종류를 알려 주고, 빌드는 스킬 6칸과 패시브 6칸으로 완성합니다</h2>
+  <div class="grid2">
+    <div>
+      <p>레벨업하면 카드 3장이 나옵니다. 카드 테두리 색은 레퍼런스 화면을 그대로 따릅니다.</p>
+      <div class="cards3">
+        <div style="--c:var(--cy)"><b>시안</b>방어·생존: 체력, 보호막, 피해 감소</div>
+        <div style="--c:var(--gd)"><b>골드</b>공격: 스킬 획득·강화, 피해량</div>
+        <div style="--c:var(--mg)"><b>마젠타</b>유틸: 이동, 범위, 자석, 행운</div>
+      </div>
+      <p style="margin-top:14px">스킬은 고유 스킬 4개와 공용 무기 중에서 6칸, 패시브는 6칸까지 채웁니다. 스킬을 최대 레벨(8)까지 올린 상태에서 짝이 되는 패시브를 갖고 보물 상자를 열면 <b>각성</b>해 모습과 성능이 바뀝니다.</p>
+      <p class="small">협동 중에는 레벨업해도 게임이 멈추지 않습니다. 카드를 고르는 동안 그 플레이어만 최대 6초 무적이 되고, 시간이 다 되면 가운데 카드가 자동으로 선택됩니다.</p>
+    </div>
+    <figure style="margin:0"><img src="img/levelup.jpg" alt="레벨업 화면 레퍼런스: LEVEL UP 글자 아래 시안·골드·마젠타 네온 테두리 카드 3장" style="border-radius:12px;border:1px solid var(--line)" width="1100" height="614"><figcaption class="small" style="margin-top:6px">레퍼런스 (art/바닥 배경 타일.png). 카드 디자인만 쓰고, 배경의 SF 실내는 세계관과 맞지 않아 쓰지 않습니다.</figcaption></figure>
+  </div>
+  <div class="grid2" style="margin-top:22px">
+    <div>
+      <h3>공용 무기 4종 (모든 직업이 획득 가능)</h3>
+      <div class="scroll"><table class="stack"><thead><tr><th>무기</th><th>동작</th><th>각성 짝</th></tr></thead><tbody id="common"></tbody></table></div>
+    </div>
+    <div>
+      <h3>패시브 9종</h3>
+      <div class="scroll"><table class="stack"><thead><tr><th>패시브</th><th>효과 (레벨당)</th></tr></thead><tbody id="passive"></tbody></table></div>
+    </div>
+  </div>
+</div>
+</section>
+
+<section class="band" id="meta">
+<div class="wrap">
+  <h2>판이 끝날 때마다 직업 스킬트리와 성소 트리를 올려, 실패한 판도 다음 판의 힘이 됩니다</h2>
+  <p>판 안의 레벨업은 판이 끝나면 사라지지만, 판에서 얻은 두 가지 재화는 남습니다. <b>숙련 경험치</b>는 플레이한 직업에만 쌓여 그 직업의 스킬트리 포인트가 되고, <b>해골 금화</b>는 모든 직업이 함께 쓰는 성소 트리에 씁니다. 지고 나와도 받는 양은 생존 시간에 비례하고, 이기면 1.5배를 받습니다.</p>
+  <div class="grid2" style="margin-top:6px">
+    <div class="panel"><h3 style="color:var(--cy)">직업 스킬트리</h3><p class="small" style="margin:0">직업마다 갈래 3개, 갈래마다 노드 5개(마지막은 궁극 노드). 직업 레벨 1당 포인트 1, 최대 직업 레벨 20이라 갈래 3개(포인트 27) 중 두 갈래 정도만 채울 수 있고, 궁극 노드는 한 번에 하나만 켤 수 있어 직업 안에서도 빌드가 갈립니다. 판 밖에서는 언제든 무료로 초기화할 수 있습니다.</p></div>
+    <div class="panel"><h3 style="color:var(--gd)">성소 트리 (공용)</h3><p class="small" style="margin:0">금화로 구매: 최대 체력, 피해량, 금화 획득량, 레벨업 카드 다시 뽑기 횟수, 카드 1장 지우기, 시작 시 선택지 +1, 부활 1회. 다섯 직업은 처음부터 모두 고를 수 있어 처음 모인 친구들도 바로 역할을 나눌 수 있고, 금화는 나중에 추가할 역할군별 두 번째 직업 해금에도 씁니다.</p></div>
+  </div>
+  <h3 style="margin-top:22px">예시: 룬 마법사의 스킬트리</h3>
+  <p class="small">노드는 판 안의 스킬을 "처음부터 조금 더 강하게" 또는 "모양이 다르게" 바꿉니다. 수치만 올리는 노드보다 플레이 방식이 바뀌는 노드를 우선합니다.</p>
+  <div class="tree" id="tree"></div>
+  <div class="scroll" style="margin-top:20px">
+  <table class="stack">
+    <thead><tr><th>직업</th><th>갈래 1</th><th>갈래 2</th><th>갈래 3</th></tr></thead>
+    <tbody id="branches"></tbody>
+  </table>
+  </div>
+  <div class="warn"><b>협동 균형 규칙.</b> 성소 트리의 능력치 보너스는 합계 상한(체력·피해 각 +25%)을 둬서, 오래 한 친구와 처음 하는 친구가 같이 해도 한 명이 판을 독차지하지 않게 합니다. 직업 스킬트리는 상한 없이 "빌드 선택"으로만 차이를 만듭니다.</div>
+</div>
+</section>
+
+<section class="band" id="enemies">
+<div class="wrap">
+  <h2>적 7종은 실루엣과 움직임만 봐도 구분되도록 역할을 나눴습니다</h2>
+  <p>레퍼런스 플레이 화면의 빨간 눈 그림자 무리를 기본 물량으로 추가했습니다. 협동 인원이 늘면 적 체력은 1명 추가마다 60%, 출현 수는 40%씩 늘어납니다.</p>
+  <div class="gal" id="enemyGal"></div>
+  <div class="boss">
+    <img src="img/en_boss.jpg" alt="최종 보스 타락한 고목 골렘: 노란 눈이 여럿 달린 거대한 나무 괴물, 몸의 균열에서 시안과 마젠타 빛이 새어 나온다" style="border-radius:12px;border:1px solid var(--line)" width="450" height="480">
+    <div>
+      <h3 style="color:var(--mg)">최종 보스 · 타락한 고목 골렘</h3>
+      <p class="ref">체력: 일반 적 약 4,000배 · 크기 64×64 픽셀 · 20:00 등장</p>
+      <table class="stack"><thead><tr><th>단계</th><th>패턴</th></tr></thead><tbody>
+        <tr><td data-l="단계">1단계 (100~60%)</td><td data-l="패턴">바위 주먹 내려찍기(예고 원 표시), 뿌리가 땅을 타고 직선으로 솟아오름</td></tr>
+        <tr><td data-l="단계">2단계 (60~25%)</td><td data-l="패턴">몸의 눈 4개가 떨어져 나와 각자 레이저를 쏨. 눈을 먼저 부수면 본체가 기절</td></tr>
+        <tr><td data-l="단계">3단계 (25~0%)</td><td data-l="패턴">균열이 시안빛으로 폭주, 화면 가장자리부터 가시덤불이 좁혀 옴. 협동 시 탱커의 도발이 중요</td></tr>
+      </tbody></table>
+    </div>
+  </div>
+</div>
+</section>
+
+<section class="band" id="items">
+<div class="wrap">
+  <h2>바닥에 떨어지는 아이템은 8종, 나머지 아이콘 8개는 무기와 직업 상징으로 씁니다</h2>
+  <div class="items" id="itemGrid"></div>
+  <p class="small" style="margin-top:12px">협동 규칙: 경험치는 파티 공유(줍는 사람과 상관없이 전원이 받음), 체력 물약은 주운 사람, 금화는 각자 따로, 보물 상자는 연 사람이 보상을 고릅니다.</p>
+</div>
+</section>
+
+<section class="band" id="fx">
+<div class="wrap">
+  <div class="grid2">
+    <div>
+      <h2>이펙트는 어두운 바닥 위의 빛으로 화려함을 만듭니다</h2>
+      <p>레퍼런스 이펙트 시트(마법 화살, 화염구, 번개, 성광 원반, 얼음 파편, 역병 안개, 폭발, 타격 불꽃, 레벨업 빛기둥)를 그대로 스킬에 배정했습니다. 검은 배경 위에 그려져 있어 가산 블렌딩으로 바로 씁니다.</p>
+      <table class="stack"><thead><tr><th>기법</th><th>적용</th></tr></thead><tbody>
+        <tr><td data-l="기법">Glow + HDR 2D</td><td data-l="적용">투사체, 보석, 균열 빛이 번지게. 렌더러는 Forward+</td></tr>
+        <tr><td data-l="기법">가산 블렌딩</td><td data-l="적용">탄막이 겹칠수록 밝아짐</td></tr>
+        <tr><td data-l="기법">GPUParticles2D</td><td data-l="적용">적 사망 파편, 보석 반짝임, 레벨업 빛기둥</td></tr>
+        <tr><td data-l="기법">피격 셰이더</td><td data-l="적용">적 0.08초 흰색 번쩍임, 디졸브 사망</td></tr>
+        <tr><td data-l="기법">타격감</td><td data-l="적용">강타에 히트스톱 0.05초, 화면 흔들림, 떠오르는 피해 숫자(치명타는 골드)</td></tr>
+      </tbody></table>
+      <p class="small" style="margin-top:10px">성능 규칙: 이펙트는 미리 만들어 두고 재사용(풀링), 적 개체에는 가벼운 셰이더만, 화면 흔들림과 번쩍임은 설정에서 끌 수 있게 합니다.</p>
+    </div>
+    <img src="img/fx.jpg" alt="이펙트 레퍼런스 시트: 시안 마법 화살, 화염구, 노란 번개, 금빛 회전 원반, 얼음 파편, 초록 독구름, 6프레임 폭발, 타격 불꽃, 레벨업 빛기둥" style="border-radius:12px;border:1px solid var(--line)" width="1100" height="1100">
+  </div>
+</div>
+</section>
+
+<section class="band" id="coop">
+<div class="wrap">
+  <h2>온라인 협동은 방장 PC가 서버 역할을 하고, 같은 코드를 나중에 전용 서버로 옮깁니다</h2>
+  <p>게임 규칙(적 이동, 피해 계산, 드롭, 레벨업)은 모두 서버 권한을 가진 쪽 한 곳에서만 계산합니다. 지금은 방장 PC가 그 역할을 하고, 반응이 좋으면 같은 코드를 화면 없이(headless) 실행하는 전용 서버로 옮깁니다. 처음부터 이렇게 나눠 두면 서버를 바꿀 때 게임 코드를 다시 짜지 않아도 됩니다.</p>
+  <div class="net" style="margin:18px 0">
+    <div class="node auth"><b>방장 (서버 권한)</b>적 AI · 피해 판정 · 출현 시드 · 드롭 · 경험치<br><span class="small">나중에: 전용 서버 <code>--server</code> 실행</span></div>
+    <div class="arrow">입력 ←<br>상태 →<br><span class="small">ENet UDP</span></div>
+    <div class="node"><b>참가자 1~3명</b>자기 입력 전송, 받은 상태를 보간해 그리기, 이펙트·사운드는 각자 재생</div>
+  </div>
+  <div class="scroll">
+  <table class="stack">
+    <thead><tr><th>동기화 대상</th><th>방식</th><th>주기</th></tr></thead>
+    <tbody>
+      <tr><td data-l="대상">플레이어 위치</td><td data-l="방식">각자 즉시 움직이고(예측) 서버가 보정</td><td data-l="주기">초당 30회</td></tr>
+      <tr><td data-l="대상">적 수백 마리</td><td data-l="방식">같은 시드로 출현시키고, 위치는 묶음 배열로 압축 전송 후 보간</td><td data-l="주기">초당 15회</td></tr>
+      <tr><td data-l="대상">처치·피격·드롭</td><td data-l="방식">사건 단위 RPC, 반드시 도착(reliable)</td><td data-l="주기">발생 시</td></tr>
+      <tr><td data-l="대상">투사체</td><td data-l="방식">발사 사건만 보내고 궤적은 각자 계산</td><td data-l="주기">발생 시</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="grid3" style="margin-top:16px">
+    <div class="panel"><h3>쓰러짐과 부활</h3><p class="small" style="margin:0">체력 0이면 30초 동안 쓰러진 상태. 동료가 옆에 3초 서 있으면 부활(힐러는 1.5초). 전원이 쓰러지면 패배.</p></div>
+    <div class="panel"><h3>접속 방식</h3><p class="small" style="margin:0">1단계는 IP 직접 입력과 같은 네트워크 테스트. 출시 단계에서 Steam 친구 초대(GodotSteam)로 공유기 문제를 해결.</p></div>
+    <div class="panel"><h3>끊김 처리</h3><p class="small" style="margin:0">참가자가 나가면 캐릭터는 1분간 자동 조작으로 남았다가 사라집니다. 방장이 나가면 판이 끝납니다(전용 서버 단계에서 해결).</p></div>
+  </div>
+</div>
+</section>
+
+<section class="band" id="tech">
+<div class="wrap">
+  <h2>데이터와 규칙을 분리해 직업과 적을 코드 수정 없이 늘릴 수 있게 만듭니다</h2>
+  <div class="grid2">
+    <div>
+      <table class="stack"><thead><tr><th>항목</th><th>결정</th></tr></thead><tbody>
+        <tr><td data-l="항목">엔진</td><td data-l="결정">Godot 4.7.2 (설치 완료), GDScript</td></tr>
+        <tr><td data-l="항목">화면</td><td data-l="결정">640×360 기준, 정수배 확대, 픽셀 보간 없음</td></tr>
+        <tr><td data-l="항목">데이터</td><td data-l="결정">직업·스킬·적은 Resource(.tres) 파일, <code>data/</code> 폴더</td></tr>
+        <tr><td data-l="항목">네트워크</td><td data-l="결정"><code>Net</code> 오토로드(ENet), 플레이어는 "players" 그룹으로 관리</td></tr>
+        <tr><td data-l="항목">성능</td><td data-l="결정">적·투사체 풀링, 격자 기반 충돌 검사, 적 600마리에서 60fps</td></tr>
+        <tr><td data-l="항목">플랫폼</td><td data-l="결정">macOS·Windows 우선, Linux 전용 서버는 나중에</td></tr>
+      </tbody></table>
+    </div>
+    <pre class="panel" style="margin:0;font:13.5px/1.6 ui-monospace,Menlo,monospace;color:#d9d4ea;overflow-x:auto">godot-jms1/
+├─ project.godot
+├─ art/          레퍼런스 원본 (게임에 안 들어감)
+├─ assets/       잘라낸 스프라이트·사운드·폰트
+├─ data/
+│  ├─ classes/   직업 5종 .tres
+│  ├─ weapons/   스킬·무기 .tres
+│  └─ enemies/   적 .tres
+├─ scenes/       game · ui · net
+├─ scripts/      core · net · entities
+│                weapons · classes · ui
+├─ tools/        스프라이트 자르기 스크립트
+└─ docs/gdd/     이 기획서</pre>
+  </div>
+</div>
+</section>
+
+<section class="band" id="art">
+<div class="wrap">
+  <h2>레퍼런스 6장으로 마법사·적·아이템·이펙트는 확보했고, 직업 4종과 바닥 타일이 비어 있습니다</h2>
+  <div class="grid2">
+    <div>
+      <h3>확보한 것</h3>
+      <p>마법사 캐릭터 시트(대기, 4방향 걷기, 피격, 사망), 적 6종과 보스, 아이템·무기 아이콘 16개, 이펙트 9종, 레벨업 카드 디자인, 목표 플레이 화면.</p>
+      <h3 style="margin-top:14px">손봐야 할 것</h3>
+      <ul class="small" style="padding-left:18px;margin:6px 0 0">
+        <li>모든 시트 오른쪽 아래에 이미지 생성 도구의 반짝이 워터마크가 있어 잘라낼 때 지웁니다.</li>
+        <li>AI가 그린 도트라 픽셀 격자가 일정하지 않습니다. 축소하고 색을 정리해 실제 도트로 맞춥니다.</li>
+        <li>파일 이름 두 개가 서로 바뀌어 있습니다. "바닥 배경 타일"은 레벨업 화면이고, "레벨업 선택 화면"은 플레이 화면입니다. 원본은 그대로 두고 정리본만 새 이름으로 씁니다.</li>
+        <li>바닥 타일 이미지가 없어 임시로 코드로 만든 돌바닥을 씁니다.</li>
+      </ul>
+    </div>
+    <img src="img/hero_sheet.jpg" alt="마법사 캐릭터 시트: 검은 후드 견습 마법사가 시안·마젠타·골드 보석 지팡이를 든 여러 방향 프레임과 피격, 쓰러짐 프레임" style="border-radius:12px;border:1px solid var(--line)" width="900" height="900">
+  </div>
+  <h3 style="margin-top:24px">추가로 생성할 이미지 프롬프트</h3>
+  <p class="small">마법사 시트와 그림체를 맞추려면 Gemini에서 마법사 시트를 함께 첨부하고 "같은 그림체로"라고 덧붙이세요. 결과는 <code>art/</code>에 넣어 주시면 됩니다.</p>
+  <div id="prompts"></div>
+</div>
+</section>
+
+<section class="band" id="plan">
+<div class="wrap">
+  <h2>1인 플레이를 먼저 완성하고, 협동은 세 번째 단계에서 붙입니다</h2>
+  <p>네트워크 구조는 처음부터 서버 권한 방식으로 짜기 때문에, 1인 플레이는 "방장 혼자 있는 협동"으로 동작합니다. 그래서 M3에서 네트워크를 붙일 때 다시 짤 코드가 적습니다.</p>
+  <div class="ms">
+    <div><b>M0</b><span>준비: Godot 설치, 프로젝트 뼈대, 입력 설정, 레퍼런스 스프라이트 자르기(직업 5종 포함), 네트워크 골격</span><em class="next">완료</em></div>
+    <div><b class="now">M1</b><span>1인 핵심 루프: 마법사, 적 3종, 스킬 4개 + 공용 무기 1개, 경험치와 레벨업 카드, 궁극기, 10분 엘리트</span><em class="now">플레이 가능</em></div>
+    <div><b>M2</b><span>콘텐츠: 직업 5종, 적 7종, 최종 보스, 공용 무기, 각성</span><em class="next">예정</em></div>
+    <div><b>M3</b><span>온라인 협동 2~4인: 방장 호스팅, 동기화, 쓰러짐과 부활, 인원 보정</span><em class="next">예정</em></div>
+    <div><b>M4</b><span>연출과 메타 성장: 이펙트, 효과음, 타격감, 성소 트리와 직업 스킬트리, 저장</span><em class="next">예정</em></div>
+    <div><b>M5</b><span>빌드와 배포: macOS·Windows 내보내기, Steam 연동 검토, 이후 전용 서버</span><em class="next">예정</em></div>
+  </div>
+</div>
+</section>
+
+<section class="band" id="decide">
+<div class="wrap">
+  <h2>정해 주시면 좋은 것 4가지 (제 추천을 기본값으로 진행합니다)</h2>
+  <div class="dec">
+    <div><b>게임 제목</b><span class="small">결정됨: KOKO</span></div>
+    <div><b>직업별 캐릭터 아트</b><span class="small">추천: 위 프롬프트 4개로 생성해 주시면 반영합니다. 없으면 마법사 스프라이트의 색을 바꿔 임시로 씁니다.</span></div>
+    <div><b>협동 중 레벨업 방식</b><span class="small">추천: 게임을 멈추지 않고 고르는 사람만 6초 무적. 모두 멈추는 방식을 원하면 바꿉니다.</span></div>
+    <div><b>출시 플랫폼</b><span class="small">추천: Steam(친구 초대로 접속 문제 해결). 웹 버전을 원하면 네트워크 방식이 WebRTC로 바뀝니다.</span></div>
+  </div>
+</div>
+</section>
+
+<footer><div class="wrap">KOKO 기획서 v0.2 · 작성: Claude · 레퍼런스 이미지는 <code>art/</code> 폴더 원본을 축소해 실었습니다. 수치(체력, 확률, 시간)는 첫 플레이 테스트 후 조정합니다.</div></footer>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const CLASSES=[
+ {name:'보루 기사',role:'방어계',c:'var(--st)',img:'img/it_chain_anchor.jpg',icon:true,
+  ref:'참고: 디아블로 3 성전사의 방패·도발, 디아블로 4 성기사, MMORPG 탱커',
+  concept:'사슬 닻을 휘두르는 중갑 기사. 적을 끌어모으고 버텨서 동료가 마음 놓고 싸우게 합니다.',
+  stats:[['체력',95],['방어',90],['공격',40],['속도',35],['지원',55]],
+  passive:'불굴: 받는 피해 20% 감소, 넉백 면역. 체력이 30% 아래면 방어 2배.',
+  skills:[['사슬 닻 (시작)','주변을 반원으로 휩쓸어 적을 끌어당긴 뒤 내려찍습니다.'],['도발의 함성','5초마다 주변 적의 공격 대상을 자기로 바꿉니다. 협동의 핵심.'],['가시 갑주','근접한 적에게 받은 피해의 일부를 되돌려 줍니다.'],['방패 돌진','이동 방향으로 돌진해 적을 밀어내고 길을 엽니다.']],
+  ult:['철의 성채','6초 동안 무적이 되고 화면의 모든 적을 도발. 뒤에 선 동료는 받는 피해 50% 감소.'],
+  coop:'적을 붙잡아 두는 역할. 보스 3단계에서 도발이 없으면 공략이 어렵습니다.',
+  solo:'도발이 자신을 노리게 하므로 가시 갑주 반사 피해가 50% 늘어납니다.'},
+ {name:'룬 마법사',role:'마법계',c:'var(--cy)',img:'img/hero_cast.jpg',
+  ref:'참고: 디아블로 4 원소술사, 디아블로 3 마법사의 원소 전환',
+  concept:'레퍼런스 주인공. 지팡이 보석 색(시안·마젠타·골드)이 지금 가장 강한 원소를 보여 줍니다.',
+  stats:[['체력',40],['방어',30],['공격',90],['속도',60],['지원',25]],
+  passive:'원소 공명: 같은 원소 스킬을 연속으로 맞히면 다음 스킬 피해 +30%.',
+  skills:[['비전 화살 (시작)','가장 가까운 적에게 유도되는 시안색 화살. 레벨업마다 발 수가 늘어납니다.'],['화염구','적에 닿으면 폭발해 범위 피해와 화상.'],['연쇄 번개','적 사이를 최대 6번 튀는 번개.'],['서리 창','관통하는 얼음 파편, 맞은 적을 30% 느리게 만듭니다.']],
+  ult:['룬 폭주','8초 동안 모든 스킬 재사용 대기시간 절반, 투사체 +2.'],
+  coop:'광역 처리 담당. 탱커가 모아 둔 적 무리를 한 번에 지웁니다.',
+  solo:'보정 없음. 가장 쉬운 입문 직업입니다.'},
+ {name:'그림자 사냥꾼',role:'딜러계',c:'var(--mg)',img:'img/it_scythe.jpg',icon:true,
+  ref:'참고: 디아블로 4 도적, 디아블로 3 악마사냥꾼의 표식과 처형',
+  concept:'네온 낫을 든 암살자. 강한 적 하나를 빠르게 지우는 단일 대상 피해 1위.',
+  stats:[['체력',45],['방어',35],['공격',95],['속도',90],['지원',15]],
+  passive:'사냥꾼의 눈: 치명타 확률 +15%, 체력 20% 이하 적에게 주는 피해 2배.',
+  skills:[['회전 낫 (시작)','몸 주변을 크게 도는 낫. 회전마다 치명타가 쌓입니다.'],['귀환 칼날','던지면 되돌아오는 부메랑 칼날. 오고 가며 두 번 타격.'],['그림자 분신','3초 동안 내 공격을 따라 하는 분신 2개.'],['죽음의 표식','엘리트와 보스에 표식. 표식 대상은 모든 아군에게 15% 더 받음.']],
+  ult:['처형의 춤','화면의 체력 낮은 적 사이를 순간이동하며 20번 벱니다.'],
+  coop:'보스와 엘리트 담당. 죽음의 표식으로 파티 전체 피해를 올립니다.',
+  solo:'보정 없음. 체력이 낮아 움직임 숙련이 필요한 상급 직업입니다.'},
+ {name:'종지기',role:'버퍼계',c:'var(--gd)',img:'img/it_bell.jpg',icon:true,
+  ref:'참고: 디아블로 2 팔라딘의 오라·네크로맨서의 저주, 디아블로 3 수도사의 진언, 로스트아크 바드의 공격력 버프',
+  concept:'저주받은 종을 울리는 순례자. 종소리가 아군을 강하게, 적을 약하게 만듭니다.',
+  stats:[['체력',60],['방어',50],['공격',45],['속도',55],['지원',95]],
+  passive:'울림: 오라 범위 안의 아군 수만큼 자신의 공격력 +10%.',
+  skills:[['전투의 종 (시작)','범위 오라. 안에 있는 아군 공격 속도 +20%. 종이 울릴 때마다 충격파 피해.'],['질주의 찬가','오라 안의 아군 이동 속도 +15%, 경험치 흡수 범위 +40%.'],['약화의 종','범위 안 적의 방어력 감소와 둔화. 엘리트에게도 적용.'],['메아리','오라가 동료에게도 복사되어 동료 주변에도 펼쳐집니다.']],
+  ult:['대합창','10초 동안 파티 전원의 모든 능력치 +40%, 궁극기 게이지 충전 2배.'],
+  coop:'파티 전체 화력 증폭기. 인원이 많을수록 가치가 커집니다.',
+  solo:'오라가 자신에게 2배로 적용되고, 충격파 피해가 70% 늘어납니다.'},
+ {name:'등불 사제',role:'힐러계',c:'var(--mt)',img:'img/it_lantern.jpg',icon:true,
+  ref:'참고: 로스트아크 바드의 치유·보호막, 디아블로 3 수도사의 치유, MMORPG 사제',
+  concept:'꺼지지 않는 등불을 든 사제. 빛은 아군을 치유하고 언데드(해골, 망령)를 태웁니다.',
+  stats:[['체력',55],['방어',45],['공격',50],['속도',50],['지원',90]],
+  passive:'성스러운 빛: 언데드에게 주는 피해 +50%, 부활 시간 절반.',
+  skills:[['치유의 고동 (시작)','4초마다 빛의 파동. 아군 체력 회복, 적에게는 피해.'],['생명의 사슬','체력이 가장 낮은 동료와 빛으로 연결해 계속 치유.'],['빛의 방벽','피해를 흡수하는 보호막을 파티 전원에게.'],['정화','아군의 둔화·중독 해제, 주변 투사체 소멸.']],
+  ult:['성역','반경 안의 아군 4초 무적, 쓰러진 동료 즉시 부활.'],
+  coop:'파티 생존 담당. 쓰러진 동료를 가장 빨리 일으킵니다.',
+  solo:'생명의 사슬이 자신에게 연결되고, 치유량만큼 주변에 빛 피해를 줍니다.'}
+];
+document.getElementById('cls').innerHTML=CLASSES.map(k=>`
+<article class="cls" style="--c:${k.c}">
+  <div><div class="art${k.icon?' icon':''}"><img src="${k.img}" alt="${esc(k.name)} 상징 이미지" loading="lazy"></div>
+    <div class="stats">${k.stats.map(([l,v])=>`<div class="stat"><span>${l}</span><div><i style="width:${v}%"></i></div></div>`).join('')}</div>
+    ${k.icon?'<p class="small" style="margin-top:8px">캐릭터 아트 생성 필요. 지금은 상징 아이콘.</p>':''}</div>
+  <div>
+    <span class="role">${k.role}</span>
+    <h3>${esc(k.name)}</h3>
+    <p class="ref">${esc(k.ref)}</p>
+    <p>${esc(k.concept)}</p>
+    <div class="scroll"><table class="stack"><thead><tr><th>스킬</th><th>효과</th></tr></thead><tbody>
+      ${k.skills.map(([a,b])=>`<tr><td data-l="스킬">${esc(a)}</td><td data-l="효과">${esc(b)}</td></tr>`).join('')}
+      <tr><td data-l="스킬">궁극기 · ${esc(k.ult[0])}</td><td data-l="효과">${esc(k.ult[1])}</td></tr>
+    </tbody></table></div>
+    <div class="kv"><div><b>고유 패시브</b>${esc(k.passive)}</div><div><b>협동에서</b>${esc(k.coop)}</div><div><b>혼자 할 때</b>${esc(k.solo)}</div></div>
+  </div>
+</article>`).join('');
+
+const TREE=[
+ {c:'var(--mg)',name:'화염 갈래',nodes:[['불씨','화염구 폭발 범위 +15%'],['잔불','폭발 자리에 3초간 불바닥'],['연소 전이','화상 입은 적이 죽으면 주변으로 화상 전파'],['이중 화염구','화염구가 2발로 시작'],['궁극 · 태양 낙하','룬 폭주가 끝날 때 거대한 화염구가 떨어짐']]},
+ {c:'var(--cy)',name:'번개 갈래',nodes:[['전도체','연쇄 번개 튕김 +2'],['과충전','치명타 시 번개가 한 번 더 발생'],['폭풍의 눈','비전 화살이 번개 속성으로 바뀌어 감전 부여'],['정전기장','멈춰 있을 때 주변에 번개 오라'],['궁극 · 뇌운','룬 폭주 동안 화면 전체에 낙뢰']]},
+ {c:'var(--gd)',name:'서리 갈래',nodes:[['한기','서리 창 둔화 30% → 45%'],['빙결','둔화가 3번 쌓이면 1초 얼림'],['얼음 갑옷','피격 시 주변 적 둔화, 받는 피해 -8%'],['산산조각','얼어 있는 적을 처치하면 얼음 파편 폭발'],['궁극 · 영구 동토','룬 폭주가 화면의 모든 적을 2초 얼림']]}
+];
+document.getElementById('tree').innerHTML=TREE.map(b=>`<div class="br" style="--c:${b.c}"><h3>${b.name}</h3><ol>${b.nodes.map((n,i)=>`<li class="${i===4?'cap':''}"><b>${n[0]} <span class="pts">${i===4?'포인트 3':'포인트 '+(i<2?1:2)}</span></b><span>${n[1]}</span></li>`).join('')}</ol></div>`).join('');
+const BR=[['보루 기사','수호: 도발·방벽 강화, 아군 보호','반격: 가시 갑주 반사·넉백','돌진: 방패 돌진 연속 사용, 이동 중 피해 감소'],['룬 마법사','화염: 범위·지속 피해','번개: 튕김·치명타','서리: 둔화·빙결·생존'],['그림자 사냥꾼','처형: 낮은 체력 적 마무리','칼날: 귀환 칼날 수·관통','분신: 분신 수·지속시간'],['종지기','전투: 공격 오라·충격파','찬가: 이동·경험치·자석','저주: 약화의 종·적 둔화'],['등불 사제','치유: 회복량·생명의 사슬 대상 수','방벽: 보호막·정화','심판: 언데드 피해·빛 공격']];
+document.getElementById('branches').innerHTML=BR.map(r=>`<tr><td data-l="직업">${r[0]}</td><td data-l="갈래 1">${r[1]}</td><td data-l="갈래 2">${r[2]}</td><td data-l="갈래 3">${r[3]}</td></tr>`).join('');
+
+const COMMON=[['철퇴 사슬','몸 주위를 크게 회전하며 적을 튕겨 냄','강인함 → 별똥 철퇴'],['금서','룬 페이지가 날아가 가장 체력 높은 적을 추적','지혜 → 끝없는 장서'],['성광 원반','금빛 원반 2~4개가 주위를 공전','범위 → 태양 고리'],['역병 안개','이동 경로에 독구름을 남김','지속 → 검은 역병']];
+document.getElementById('common').innerHTML=COMMON.map(r=>`<tr><td data-l="무기">${r[0]}</td><td data-l="동작">${r[1]}</td><td data-l="각성 짝">${r[2]}</td></tr>`).join('');
+const PASSIVE=[['강인함','최대 체력 +10%'],['갑주','받는 피해 -4%'],['힘','피해량 +8%'],['지혜','재사용 대기시간 -6%'],['범위','공격 범위 +10%'],['다중','투사체 +1 (최대 3레벨)'],['신속','이동 속도 +7%'],['인력','보석 흡수 범위 +25%'],['지속','효과 지속시간 +10%']];
+document.getElementById('passive').innerHTML=PASSIVE.map(r=>`<tr><td data-l="패시브">${r[0]}</td><td data-l="효과">${r[1]}</td></tr>`).join('');
+
+const ENEMIES=[['en_bats','박쥐 떼','빠르고 약함. 무리 지어 지그재그 돌진'],['en_slime','슬라임','죽으면 작은 슬라임 2마리로 분열'],['en_skeleton','해골 전사','기본 근접. 언데드(사제에게 약함)'],['en_ghost','망령','벽과 무리를 통과, 가끔 투명해짐. 언데드'],['en_knight','암흑 기사','느리고 단단함, 넉백 면역. 10분 엘리트 대장'],['en_gargoyle','가고일','멀리서 급강하 공격, 착지 지점 예고']];
+document.getElementById('enemyGal').innerHTML=ENEMIES.map(e=>`<div class="card"><img src="img/${e[0]}.jpg" alt="${e[1]}" loading="lazy"><div><b>${e[1]}</b><span class="mute">${e[2]}</span></div></div>`).join('')+
+ '<div class="card"><div style="aspect-ratio:1.4;background:#0d0c14;display:grid;place-items:center;color:var(--rd);font-size:34px;letter-spacing:.3em">● ●</div><div><b>그림자 무리</b><span class="mute">레퍼런스 화면의 빨간 눈. 가장 흔한 물량 적</span></div></div>';
+
+const ITEMS=[['gem_blue','경험치 보석 (파랑)','경험치 1'],['gem_green','경험치 보석 (초록)','경험치 5'],['gem_red','경험치 보석 (빨강)','경험치 25, 엘리트 드롭'],['chest','보물 상자','스킬 강화 1~3개 또는 각성'],['potion','체력 물약','체력 30% 회복'],['magnet','자석','화면의 모든 보석을 끌어옴'],['coin','해골 금화','판이 끝나도 남는 재화. 성소 트리에 사용'],['void_orb','공허 구슬','화면 전체 적에게 큰 피해'],['lantern','등불','등불 사제 상징'],['bell','종','종지기 상징'],['chain_anchor','사슬 닻','보루 기사 무기'],['gauntlet','룬 건틀릿','패시브 \'갑주\' 아이콘'],['scythe','네온 낫','그림자 사냥꾼 무기'],['boomerang','귀환 칼날','그림자 사냥꾼 스킬'],['flail','철퇴 사슬','공용 무기'],['grimoire','금서','공용 무기']];
+document.getElementById('itemGrid').innerHTML=ITEMS.map(i=>`<div class="item"><img src="img/it_${i[0]}.jpg" alt="${i[1]}" loading="lazy"><div><b>${i[1]}</b><span>${i[2]}</span></div></div>`).join('');
+
+const STYLE='16-bit pixel art, top-down 3/4 view, dark moody background with vivid neon accents (cyan, magenta, gold), limited 32-color palette, crisp hard-edged pixels, no anti-aliasing, glowing light effects, original character design';
+const SHEET=c=>`Pixel art character sprite sheet of ${c}, same chibi proportions as the attached hooded mage sheet, arranged in a clean grid: idle (4 frames), walk cycle in 4 directions (4 frames each), hit reaction, death. Consistent design across all frames, plain solid flat gray background. ${STYLE}`;
+const PROMPTS=[['보루 기사 (방어계)',SHEET('a heavy armored knight with a large tower shield and a glowing steel-blue chain anchor weapon, dark iron armor with cyan rune lines')],['그림자 사냥꾼 (딜러계)',SHEET('a slim hooded assassin with a neon magenta scythe and a crescent throwing blade, dark leather with pink glowing trims')],['종지기 (버퍼계)',SHEET('a wandering pilgrim carrying a large cursed bronze bell on a staff, golden sound-wave glow, tattered robe')],['등불 사제 (힐러계)',SHEET('a gentle priest holding a glowing mint-white lantern, pale robes with soft holy light aura')],['바닥 타일','Seamless tileable top-down pixel art ground texture, dark cracked stone ruins with faint glowing moss and small cyan runes, subtle variation, low contrast so characters stand out, square tile, 32x32 pixel grid. '+STYLE]];
+document.getElementById('prompts').innerHTML=PROMPTS.map((p,i)=>`<div class="prompt"><header><b>${esc(p[0])}</b><button type="button" data-i="${i}">복사</button></header><code>${esc(p[1])}</code></div>`).join('');
+document.getElementById('prompts').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const t=PROMPTS[+b.dataset.i][1];
+  const done=ok=>{b.textContent=ok?'복사됨':'직접 선택해 복사하세요';setTimeout(()=>b.textContent='복사',1800)};
+  try{navigator.clipboard.writeText(t).then(()=>done(true),()=>done(false))}catch(err){done(false)}
+});
+}
+</script>
+</body>
+</html>

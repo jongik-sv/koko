@@ -1,0 +1,132 @@
+class_name ProjectileManager
+extends Node2D
+## 투사체를 한 곳에서 갱신한다. 모두 가산 블렌딩이라 겹칠수록 밝아진다.
+
+
+class Proj:
+	var alive := false
+	var pos := Vector2.ZERO
+	var vel := Vector2.ZERO
+	var dmg := 1.0
+	var radius := 5.0
+	var pierce := 0
+	var life := 1.0
+	var homing := 0.0
+	var target: Variant = null
+	var explode_r := 0.0
+	var slow := 0.0
+	var burn_dps := 0.0
+	var knock := 0.0
+	var crit := 0.0
+	var hit := {}
+	var sprite: Sprite2D
+
+
+var game: Node
+var active: Array = []
+var _pool: Array = []
+var _tmp: Array = []
+var _mat := CanvasItemMaterial.new()
+
+
+func _ready() -> void:
+	_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	z_index = 5
+
+
+func fire(tex: Texture2D, pos: Vector2, vel: Vector2, opts: Dictionary) -> Proj:
+	var p: Proj = _pool.pop_back() if not _pool.is_empty() else null
+	if p == null:
+		p = Proj.new()
+		p.sprite = Sprite2D.new()
+		p.sprite.material = _mat
+		add_child(p.sprite)
+	p.alive = true
+	p.pos = pos
+	p.vel = vel
+	p.dmg = opts.get("dmg", 5.0)
+	p.radius = opts.get("radius", 5.0)
+	p.pierce = opts.get("pierce", 0)
+	p.life = opts.get("life", 1.5)
+	p.homing = opts.get("homing", 0.0)
+	p.target = opts.get("target", null)
+	p.explode_r = opts.get("explode_r", 0.0)
+	p.slow = opts.get("slow", 0.0)
+	p.burn_dps = opts.get("burn_dps", 0.0)
+	p.knock = opts.get("knock", 40.0)
+	p.crit = opts.get("crit", 0.05)
+	p.hit = {}
+	p.sprite.texture = tex
+	p.sprite.scale = Vector2.ONE * opts.get("scale", 0.4)
+	p.sprite.self_modulate = opts.get("color", Color(1.6, 1.6, 1.6))
+	p.sprite.position = pos
+	p.sprite.rotation = vel.angle()
+	p.sprite.show()
+	active.append(p)
+	return p
+
+
+func update(delta: float) -> void:
+	var em: EnemyManager = game.enemies
+	var i := 0
+	while i < active.size():
+		var p: Proj = active[i]
+		if not p.alive:
+			active[i] = active[active.size() - 1]
+			active.pop_back()
+			p.sprite.hide()
+			_pool.append(p)
+			continue
+		i += 1
+		# 유도
+		if p.homing > 0.0:
+			var t: EnemyManager.Enemy = p.target
+			if t == null or not t.alive:
+				t = em.nearest(p.pos, 220.0, p.hit)
+				p.target = t
+			if t != null:
+				var want := (t.pos - p.pos).normalized() * p.vel.length()
+				p.vel = p.vel.lerp(want, clampf(p.homing * delta, 0.0, 1.0))
+		p.pos += p.vel * delta
+		p.life -= delta
+		p.sprite.position = p.pos
+		p.sprite.rotation = p.vel.angle()
+		if p.life <= 0.0:
+			if p.explode_r > 0.0:
+				_explode(p)
+			p.alive = false
+			continue
+		em.in_radius(p.pos, p.radius, _tmp)
+		for e: EnemyManager.Enemy in _tmp:
+			if p.hit.has(e.id):
+				continue
+			p.hit[e.id] = true
+			if p.explode_r > 0.0:
+				_explode(p)
+				p.alive = false
+				break
+			_hit(p, e)
+			p.pierce -= 1
+			if p.pierce < 0:
+				p.alive = false
+				break
+
+
+func _hit(p: Proj, e: EnemyManager.Enemy) -> void:
+	var crit := GameRng.rng.randf() < p.crit
+	var d := p.dmg * (2.0 if crit else 1.0)
+	if p.slow > 0.0:
+		e.slow_t = maxf(e.slow_t, p.slow)
+	if p.burn_dps > 0.0:
+		e.burn_t = 2.0
+		e.burn_dps = maxf(e.burn_dps, p.burn_dps)
+	game.fx.hit_spark(e.pos + Vector2(0, -e.radius))
+	game.enemies.damage(e, d, p.pos - p.vel.normalized() * 4.0, p.knock, crit)
+
+
+func _explode(p: Proj) -> void:
+	game.fx.explosion(p.pos, p.explode_r)
+	game.fx.shake(1.5)
+	game.enemies.in_radius(p.pos, p.explode_r, _tmp)
+	for e: EnemyManager.Enemy in _tmp.duplicate():
+		_hit(p, e)
