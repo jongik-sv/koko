@@ -24,6 +24,9 @@ var _ls_crit := LabelSettings.new()
 var _ls_dot := LabelSettings.new()
 var _ls_heal := LabelSettings.new()
 var numbers_enabled := true
+## 선으로 그리는 도형 연출: [종류, 위치, 반지름, 색, 남은 시간, 전체 시간, 방향]
+## 종류: "ring" 퍼지는 고리, "arc" 반원 베기, "tele" 공격 예고 원(안이 차오름)
+var _shapes: Array = []
 
 
 func _ready() -> void:
@@ -92,6 +95,19 @@ func _process(delta: float) -> void:
 			_sprite_live.remove_at(i)
 		else:
 			i += 1
+	# 도형
+	if not _shapes.is_empty():
+		i = 0
+		while i < _shapes.size():
+			_shapes[i][4] -= delta
+			if _shapes[i][4] <= 0.0:
+				_shapes.remove_at(i)
+			else:
+				i += 1
+		queue_redraw()
+	elif _drawn:
+		_drawn = false
+		queue_redraw()
 	# 화면 흔들림
 	if camera != null:
 		if _shake > 0.0:
@@ -99,6 +115,45 @@ func _process(delta: float) -> void:
 			camera.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * _shake
 		else:
 			camera.offset = Vector2.ZERO
+
+
+var _drawn := false
+
+
+func _draw() -> void:
+	_drawn = not _shapes.is_empty()
+	for sh: Array in _shapes:
+		var kind: String = sh[0]
+		var pos: Vector2 = sh[1]
+		var r: float = sh[2]
+		var c: Color = sh[3]
+		var k: float = 1.0 - sh[4] / sh[5] # 0 -> 1
+		match kind:
+			"ring":
+				var rr := r * (0.3 + 0.7 * k)
+				draw_arc(pos, rr, 0.0, TAU, 64, Color(c.r * 2.0, c.g * 2.0, c.b * 2.0, 1.0 - k), 2.0)
+			"arc":
+				var d: float = sh[6]
+				draw_arc(pos, r, d - 1.4, d + 1.4, 24, Color(c.r * 2.2, c.g * 2.2, c.b * 2.2, 1.0 - k), 4.0 * (1.0 - k) + 1.0)
+				draw_arc(pos, r * 0.7, d - 1.1, d + 1.1, 18, Color(c.r * 1.5, c.g * 1.5, c.b * 1.5, (1.0 - k) * 0.6), 2.0)
+			"tele":
+				draw_arc(pos, r, 0.0, TAU, 48, Color(2.2, 0.4, 0.5, 0.9), 1.5)
+				draw_circle(pos, r * k, Color(1.0, 0.15, 0.25, 0.22))
+
+
+## 퍼지는 고리 (오라 발동, 궁극기)
+func ring(pos: Vector2, r: float, color: Color, t := 0.4) -> void:
+	_shapes.append(["ring", pos, r, color, t, t, 0.0])
+
+
+## 반원 베기 (사슬 닻)
+func arc_slash(pos: Vector2, dir: Vector2, r: float, color: Color) -> void:
+	_shapes.append(["arc", pos, r, color, 0.22, 0.22, dir.angle()])
+
+
+## 공격 예고 원. t 초 동안 안이 차오른다. 판정은 호출한 쪽에서 t 뒤에 한다.
+func telegraph(pos: Vector2, r: float, t: float) -> void:
+	_shapes.append(["tele", pos, r, Color.RED, t, t, 0.0])
 
 
 func shake(amount: float) -> void:
@@ -161,7 +216,7 @@ func hit_spark(pos: Vector2) -> void:
 	_anim(_spark, pos, 0.5, Color(2.0, 1.9, 1.4))
 
 
-func lightning(points: Array[Vector2]) -> void:
+func lightning(points: Array[Vector2], color := Color(1.6, 2.6, 3.2)) -> void:
 	var ln: Line2D = _bolt_pool.pop_back() if not _bolt_pool.is_empty() else null
 	if ln == null:
 		ln = Line2D.new()
@@ -180,6 +235,7 @@ func lightning(points: Array[Vector2]) -> void:
 			pts.append(a.lerp(b, s / 4.0) + n * randf_range(-5, 5))
 	pts.append(points[points.size() - 1])
 	ln.points = pts
+	ln.default_color = color
 	ln.modulate.a = 1.0
 	ln.show()
 	_bolt_live.append([ln, 0.18])

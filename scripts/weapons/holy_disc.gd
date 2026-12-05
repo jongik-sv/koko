@@ -16,7 +16,7 @@ var _tmp: Array = []
 
 
 func count() -> int:
-	return 2 + level / 3 + player.amount()
+	return 2 + level / 3 + player.amount() + aw(0, 2)
 
 
 func update(delta: float) -> void:
@@ -33,7 +33,7 @@ func update(delta: float) -> void:
 		_discs.append(s)
 	_angle += delta * (2.6 + level * 0.15)
 	_anim += delta * 12.0
-	var r: float = (38.0 + level * 2.0) * player.area()
+	var r: float = (38.0 + level * 2.0) * player.area() * aw(1.0, 1.3)
 	var center: Vector2 = player.position + Vector2(0, -10)
 	for k in n:
 		var s := _discs[k]
@@ -45,7 +45,7 @@ func update(delta: float) -> void:
 			if _cool.get(e.id, 0.0) > _clock:
 				continue
 			_cool[e.id] = _clock + 0.5
-			game.enemies.damage(e, dmg(7.0 + level * 2.5), center, 70.0)
+			hit(e, 7.0 + level * 2.5, center, 70.0)
 	if _cool.size() > 2000:
 		_cool.clear()
 

@@ -1,0 +1,60 @@
+extends Weapon
+## 역병 안개 (공용): 지나간 자리에 독구름을 남긴다.
+
+const FRAMES := [
+	preload("res://assets/sprites/fx/poison_cloud_0.png"),
+	preload("res://assets/sprites/fx/poison_cloud_1.png"),
+]
+
+var _clouds: Array = [] # [sprite, pos, 남은 시간, 반지름, 틱]
+var _pool: Array[Sprite2D] = []
+var _tmp: Array = []
+
+
+func base_cooldown() -> float:
+	return 1.3 - level * 0.05
+
+
+func fire() -> void:
+	var s: Sprite2D = _pool.pop_back() if not _pool.is_empty() else null
+	if s == null:
+		s = Sprite2D.new()
+		var m := CanvasItemMaterial.new()
+		m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		s.material = m
+		game.pickups.add_child(s)
+	var r: float = (22.0 + level * 2.0) * player.area() * aw(1.0, 1.6)
+	s.texture = FRAMES[GameRng.rng.randi() % FRAMES.size()]
+	s.scale = Vector2.ONE * r / 22.0
+	s.self_modulate = aw(Color(0.9, 1.4, 0.7, 0.8), Color(1.2, 0.5, 1.6, 0.9))
+	s.position = player.position
+	s.show()
+	_clouds.append([s, player.position, (3.0 + level * 0.2) * player.duration(), r, 0.0])
+
+
+func update(delta: float) -> void:
+	super.update(delta)
+	var i := 0
+	while i < _clouds.size():
+		var c: Array = _clouds[i]
+		c[2] -= delta
+		c[4] -= delta
+		var s: Sprite2D = c[0]
+		s.modulate.a = clampf(c[2] / 0.5, 0.0, 1.0)
+		if c[2] <= 0.0:
+			s.hide()
+			_pool.append(s)
+			_clouds.remove_at(i)
+			continue
+		i += 1
+		if c[4] <= 0.0:
+			c[4] = 0.5
+			game.enemies.in_radius(c[1], c[3], _tmp)
+			for e: EnemyManager.Enemy in _tmp.duplicate():
+				game.enemies.damage(e, dmg(2.5 + level * 1.25), Vector2.INF, 0.0, false, true, player)
+
+
+func next_desc() -> String:
+	if level == 0:
+		return "지나간 자리에 적을 중독시키는 독구름을 남깁니다."
+	return "독 피해 증가, 구름이 더 크고 오래 남습니다"

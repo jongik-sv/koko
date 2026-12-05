@@ -1,0 +1,37 @@
+extends Weapon
+## 죽음의 장막: 주변 적의 생명을 빨아들인다. 장막 안에서 적이 죽으면 체력을 조금 회복.
+
+var _tick := 0.0
+var _tmp: Array = []
+
+
+func setup(p: Node2D, g: Node) -> void:
+	super.setup(p, g)
+	g.enemies.enemy_killed.connect(_on_killed)
+
+
+func radius() -> float:
+	return (58.0 + level * 4.0) * player.area()
+
+
+func _on_killed(pos: Vector2, _kind: String, _xp: int, _elite: bool) -> void:
+	if is_instance_valid(player) and pos.distance_squared_to(player.position) <= radius() * radius():
+		player.heal(0.3 + level * 0.1, false)
+
+
+func update(delta: float) -> void:
+	var r := radius()
+	player.auras.append([r, Color(0.55, 1.0, 0.4)])
+	_tick -= delta
+	if _tick > 0.0:
+		return
+	_tick = 0.5
+	game.enemies.in_radius(player.position, r, _tmp)
+	for e: EnemyManager.Enemy in _tmp.duplicate():
+		game.enemies.damage(e, dmg(3.0 + level * 1.5), Vector2.INF, 0.0, false, true, player)
+
+
+func next_desc() -> String:
+	if level == 0:
+		return "주변 적에게 계속 피해. 장막 안에서 적이 죽으면 체력 회복."
+	return "피해 +1.5, 범위 +4, 회복 증가"

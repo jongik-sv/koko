@@ -151,7 +151,7 @@ footer{padding:28px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1p
   <div class="facts" style="margin-top:14px">
     <div class="fact"><b>20분</b><span>한 판 길이</span></div>
     <div class="fact"><b>1~4명</b><span>온라인 협동</span></div>
-    <div class="fact"><b>5직업</b><span>역할군당 1직업으로 출시</span></div>
+    <div class="fact"><b>6직업</b><span>방어·마법·딜러·버퍼·힐러·소환</span></div>
     <div class="fact"><b>적 600</b><span>동시 표시 목표, 60fps</span></div>
     <div class="fact"><b>640×360</b><span>도트 기준 해상도</span></div>
   </div>
@@ -159,7 +159,7 @@ footer{padding:28px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1p
 </header>
 
 <nav class="scroll" aria-label="섹션">
-  <a href="#loop">한 판의 흐름</a><a href="#research">직업 조사</a><a href="#classes">직업 5종</a><a href="#growth">판 안 성장</a><a href="#meta">스킬트리</a><a href="#enemies">적과 보스</a><a href="#items">아이템</a><a href="#fx">이펙트</a><a href="#coop">온라인 협동</a><a href="#tech">기술 구조</a><a href="#art">아트 현황</a><a href="#plan">일정</a><a href="#decide">결정 필요</a>
+  <a href="#loop">한 판의 흐름</a><a href="#research">직업 조사</a><a href="#classes">직업 6종</a><a href="#growth">판 안 성장</a><a href="#meta">스킬트리</a><a href="#enemies">적과 보스</a><a href="#items">아이템</a><a href="#fx">이펙트</a><a href="#coop">온라인 협동</a><a href="#tech">기술 구조</a><a href="#art">아트 현황</a><a href="#plan">일정</a><a href="#decide">결정 필요</a>
 </nav>
 
 <section class="band" id="loop">
@@ -205,8 +205,9 @@ footer{padding:28px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1p
 
 <section class="band" id="classes">
 <div class="wrap">
-  <h2>다섯 직업은 각자 할 일이 분명하고, 혼자 해도 끝까지 갈 수 있습니다</h2>
+  <h2>여섯 직업은 각자 할 일이 분명하고, 혼자 해도 끝까지 갈 수 있습니다</h2>
   <p>직업마다 고유 스킬 4개(처음에 1개 보유, 나머지는 레벨업으로 획득)와 궁극기 1개가 있습니다. 공격 스킬은 모두 자동으로 발동하고, 궁극기만 <b>스페이스</b> 키로 직접 씁니다. 궁극기는 처치나 지원 행동으로 게이지가 찹니다. 지원 직업은 혼자 플레이할 때 효과가 자기에게 집중되도록 보정합니다.</p>
+  <p>모든 직업은 회피기 <b>점멸</b>을 갖습니다. F 또는 Shift(패드 B, 화면의 점멸 버튼)로 이동 방향이나 마우스 커서 쪽으로 84픽셀 순간이동하고 잠깐 무적이 됩니다. 재사용 대기 7초. 마우스만으로도 할 수 있습니다: 왼쪽 버튼을 누른 채 이동, 오른쪽 클릭 궁극기, 점멸 버튼 클릭.</p>
   <div id="cls"></div>
 </div>
 </section>
@@ -246,7 +247,7 @@ footer{padding:28px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1p
   <p>판 안의 레벨업은 판이 끝나면 사라지지만, 판에서 얻은 두 가지 재화는 남습니다. <b>숙련 경험치</b>는 플레이한 직업에만 쌓여 그 직업의 스킬트리 포인트가 되고, <b>해골 금화</b>는 모든 직업이 함께 쓰는 성소 트리에 씁니다. 지고 나와도 받는 양은 생존 시간에 비례하고, 이기면 1.5배를 받습니다.</p>
   <div class="grid2" style="margin-top:6px">
     <div class="panel"><h3 style="color:var(--cy)">직업 스킬트리</h3><p class="small" style="margin:0">직업마다 갈래 3개, 갈래마다 노드 5개(마지막은 궁극 노드). 직업 레벨 1당 포인트 1, 최대 직업 레벨 20이라 갈래 3개(포인트 27) 중 두 갈래 정도만 채울 수 있고, 궁극 노드는 한 번에 하나만 켤 수 있어 직업 안에서도 빌드가 갈립니다. 판 밖에서는 언제든 무료로 초기화할 수 있습니다.</p></div>
-    <div class="panel"><h3 style="color:var(--gd)">성소 트리 (공용)</h3><p class="small" style="margin:0">금화로 구매: 최대 체력, 피해량, 금화 획득량, 레벨업 카드 다시 뽑기 횟수, 카드 1장 지우기, 시작 시 선택지 +1, 부활 1회. 다섯 직업은 처음부터 모두 고를 수 있어 처음 모인 친구들도 바로 역할을 나눌 수 있고, 금화는 나중에 추가할 역할군별 두 번째 직업 해금에도 씁니다.</p></div>
+    <div class="panel"><h3 style="color:var(--gd)">성소 트리 (공용)</h3><p class="small" style="margin:0">금화로 구매: 최대 체력, 피해량, 금화 획득량, 레벨업 카드 다시 뽑기 횟수, 카드 1장 지우기, 시작 시 선택지 +1, 부활 1회. 여섯 직업은 처음부터 모두 고를 수 있어 처음 모인 친구들도 바로 역할을 나눌 수 있고, 금화는 나중에 추가할 역할군별 두 번째 직업 해금에도 씁니다.</p></div>
   </div>
   <h3 style="margin-top:22px">예시: 룬 마법사의 스킬트리</h3>
   <p class="small">노드는 판 안의 스킬을 "처음부터 조금 더 강하게" 또는 "모양이 다르게" 바꿉니다. 수치만 올리는 노드보다 플레이 방식이 바뀌는 노드를 우선합니다.</p>
@@ -345,7 +346,7 @@ footer{padding:28px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1p
       <table class="stack"><thead><tr><th>항목</th><th>결정</th></tr></thead><tbody>
         <tr><td data-l="항목">엔진</td><td data-l="결정">Godot 4.7.2 (설치 완료), GDScript</td></tr>
         <tr><td data-l="항목">화면</td><td data-l="결정">640×360 기준, 정수배 확대, 픽셀 보간 없음</td></tr>
-        <tr><td data-l="항목">데이터</td><td data-l="결정">직업·스킬·적은 Resource(.tres) 파일, <code>data/</code> 폴더</td></tr>
+        <tr><td data-l="항목">데이터</td><td data-l="결정">직업·스킬·적·스테이지는 스크립트 안의 상수 사전(ClassDefs, Upgrades, EnemyDefs, StageDefs). 수치를 한곳에서 고치고 코드 검색으로 바로 찾을 수 있어서입니다.</td></tr>
         <tr><td data-l="항목">네트워크</td><td data-l="결정"><code>Net</code> 오토로드(ENet), 플레이어는 "players" 그룹으로 관리</td></tr>
         <tr><td data-l="항목">성능</td><td data-l="결정">적·투사체 풀링, 격자 기반 충돌 검사, 적 600마리에서 60fps</td></tr>
         <tr><td data-l="항목">플랫폼</td><td data-l="결정">macOS·Windows 우선, Linux 전용 서버는 나중에</td></tr>
@@ -355,10 +356,6 @@ footer{padding:28px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1p
 ├─ project.godot
 ├─ art/          레퍼런스 원본 (게임에 안 들어감)
 ├─ assets/       잘라낸 스프라이트·사운드·폰트
-├─ data/
-│  ├─ classes/   직업 5종 .tres
-│  ├─ weapons/   스킬·무기 .tres
-│  └─ enemies/   적 .tres
 ├─ scenes/       game · ui · net
 ├─ scripts/      core · net · entities
 │                weapons · classes · ui
@@ -385,8 +382,8 @@ footer{padding:28px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1p
     </div>
     <img src="img/hero_sheet.jpg" alt="마법사 캐릭터 시트: 검은 후드 견습 마법사가 시안·마젠타·골드 보석 지팡이를 든 여러 방향 프레임과 피격, 쓰러짐 프레임" style="border-radius:12px;border:1px solid var(--line)" width="900" height="900">
   </div>
-  <h3 style="margin-top:24px">추가로 생성할 이미지 프롬프트</h3>
-  <p class="small">마법사 시트와 그림체를 맞추려면 Gemini에서 마법사 시트를 함께 첨부하고 "같은 그림체로"라고 덧붙이세요. 결과는 <code>art/</code>에 넣어 주시면 됩니다.</p>
+  <h3 style="margin-top:24px">추가로 생성할 이미지 프롬프트 (M2 묶음)</h3>
+  <p class="small">지난 묶음(직업 4종 시트, 바닥 타일)은 받아서 게임에 넣었습니다. 이번 묶음은 강령술사 시트, 그림자 무리 적, 맵 장식, 각성 아이콘입니다. 강령술사는 그림이 올 때까지 마법사 그림에 초록빛을 입혀 씁니다. 그림체를 맞추려면 Gemini에서 <code>art/마법사 캐릭터 시트.png</code>를 함께 첨부하고 "같은 그림체로"라고 덧붙이세요. 장식처럼 여러 물건을 한 장에 담을 때는 물건끼리 닿지 않게 간격을 두라고 한 번 더 말해 주면 자르기가 쉽습니다. 결과는 <code>art/</code>에 넣어 주시면 됩니다.</p>
   <div id="prompts"></div>
 </div>
 </section>
@@ -397,8 +394,8 @@ footer{padding:28px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1p
   <p>네트워크 구조는 처음부터 서버 권한 방식으로 짜기 때문에, 1인 플레이는 "방장 혼자 있는 협동"으로 동작합니다. 그래서 M3에서 네트워크를 붙일 때 다시 짤 코드가 적습니다.</p>
   <div class="ms">
     <div><b>M0</b><span>준비: Godot 설치, 프로젝트 뼈대, 입력 설정, 레퍼런스 스프라이트 자르기(직업 5종 포함), 네트워크 골격</span><em class="next">완료</em></div>
-    <div><b class="now">M1</b><span>1인 핵심 루프: 마법사, 적 3종, 스킬 4개 + 공용 무기 1개, 경험치와 레벨업 카드, 궁극기, 10분 엘리트</span><em class="now">플레이 가능</em></div>
-    <div><b>M2</b><span>콘텐츠: 직업 5종, 적 7종, 최종 보스, 공용 무기, 각성</span><em class="next">예정</em></div>
+    <div><b>M1</b><span>1인 핵심 루프: 마법사, 적 3종, 스킬 4개 + 공용 무기 1개, 경험치와 레벨업 카드, 궁극기, 10분 엘리트</span><em class="next">완료</em></div>
+    <div><b class="now">M2</b><span>콘텐츠: 직업 6종(강령술사 추가) 선택 화면과 스킬 24개·궁극기 6개, 점멸, 난이도 3단계, 공용 무기 4종, 각성 10종, 마우스 조작(완료). 적 7종과 최종 보스, 맵 장식 그림(진행 중)</span><em class="now">진행 중</em></div>
     <div><b>M3</b><span>온라인 협동 2~4인: 방장 호스팅, 동기화, 쓰러짐과 부활, 인원 보정</span><em class="next">예정</em></div>
     <div><b>M4</b><span>연출과 메타 성장: 이펙트, 효과음, 타격감, 성소 트리와 직업 스킬트리, 저장</span><em class="next">예정</em></div>
     <div><b>M5</b><span>빌드와 배포: macOS·Windows 내보내기, Steam 연동 검토, 이후 전용 서버</span><em class="next">예정</em></div>
@@ -468,7 +465,16 @@ const CLASSES=[
   skills:[['치유의 고동 (시작)','4초마다 빛의 파동. 아군 체력 회복, 적에게는 피해.'],['생명의 사슬','체력이 가장 낮은 동료와 빛으로 연결해 계속 치유.'],['빛의 방벽','피해를 흡수하는 보호막을 파티 전원에게.'],['정화','아군의 둔화·중독 해제, 주변 투사체 소멸.']],
   ult:['성역','반경 안의 아군 4초 무적, 쓰러진 동료 즉시 부활.'],
   coop:'파티 생존 담당. 쓰러진 동료를 가장 빨리 일으킵니다.',
-  solo:'생명의 사슬이 자신에게 연결되고, 치유량만큼 주변에 빛 피해를 줍니다.'}
+  solo:'생명의 사슬이 자신에게 연결되고, 치유량만큼 주변에 빛 피해를 줍니다.'},
+ {name:'강령술사',role:'소환계',c:'#9dff5a',img:'img/it_grimoire.jpg',icon:true,
+  ref:'참고: 디아블로 2·4 강령술사의 해골 소환·시체 폭발·뼈 창',
+  concept:'쓰러진 적을 해골 하수인으로 일으키는 술사. 하수인이 앞에서 싸우는 동안 뒤에서 뼈 창과 시체 폭발로 무리를 지웁니다.',
+  stats:[['체력',45],['방어',30],['공격',75],['속도',55],['지원',60]],
+  passive:'망자의 군주: 하수인 최대 수 +2, 근처에서 적이 죽으면 4% 확률로 해골이 일어남.',
+  skills:[['망자 일으키기 (시작)','해골 하수인을 불러냅니다. 하수인은 가까운 적을 쫓아 벱니다.'],['뼈 창','적 무리를 끝없이 꿰뚫는 뼈 창.'],['시체 폭발','근처에서 쓰러진 적의 시체를 터뜨려 주변을 날려 버림.'],['죽음의 장막','주변 적에게 계속 피해, 장막 안에서 적이 죽으면 체력 회복.']],
+  ult:['망자의 군단','강력한 해골 기사 10기가 10초 동안 싸웁니다.'],
+  coop:'하수인이 적을 붙잡아 동료가 숨 돌릴 틈을 만듭니다.',
+  solo:'하수인이 방패 역할. 시체가 많을수록 강해집니다.'}
 ];
 document.getElementById('cls').innerHTML=CLASSES.map(k=>`
 <article class="cls" style="--c:${k.c}">
@@ -494,7 +500,7 @@ const TREE=[
  {c:'var(--gd)',name:'서리 갈래',nodes:[['한기','서리 창 둔화 30% → 45%'],['빙결','둔화가 3번 쌓이면 1초 얼림'],['얼음 갑옷','피격 시 주변 적 둔화, 받는 피해 -8%'],['산산조각','얼어 있는 적을 처치하면 얼음 파편 폭발'],['궁극 · 영구 동토','룬 폭주가 화면의 모든 적을 2초 얼림']]}
 ];
 document.getElementById('tree').innerHTML=TREE.map(b=>`<div class="br" style="--c:${b.c}"><h3>${b.name}</h3><ol>${b.nodes.map((n,i)=>`<li class="${i===4?'cap':''}"><b>${n[0]} <span class="pts">${i===4?'포인트 3':'포인트 '+(i<2?1:2)}</span></b><span>${n[1]}</span></li>`).join('')}</ol></div>`).join('');
-const BR=[['보루 기사','수호: 도발·방벽 강화, 아군 보호','반격: 가시 갑주 반사·넉백','돌진: 방패 돌진 연속 사용, 이동 중 피해 감소'],['룬 마법사','화염: 범위·지속 피해','번개: 튕김·치명타','서리: 둔화·빙결·생존'],['그림자 사냥꾼','처형: 낮은 체력 적 마무리','칼날: 귀환 칼날 수·관통','분신: 분신 수·지속시간'],['종지기','전투: 공격 오라·충격파','찬가: 이동·경험치·자석','저주: 약화의 종·적 둔화'],['등불 사제','치유: 회복량·생명의 사슬 대상 수','방벽: 보호막·정화','심판: 언데드 피해·빛 공격']];
+const BR=[['보루 기사','수호: 도발·방벽 강화, 아군 보호','반격: 가시 갑주 반사·넉백','돌진: 방패 돌진 연속 사용, 이동 중 피해 감소'],['룬 마법사','화염: 범위·지속 피해','번개: 튕김·치명타','서리: 둔화·빙결·생존'],['그림자 사냥꾼','처형: 낮은 체력 적 마무리','칼날: 귀환 칼날 수·관통','분신: 분신 수·지속시간'],['종지기','전투: 공격 오라·충격파','찬가: 이동·경험치·자석','저주: 약화의 종·적 둔화'],['등불 사제','치유: 회복량·생명의 사슬 대상 수','방벽: 보호막·정화','심판: 언데드 피해·빛 공격'],['강령술사','군단: 하수인 수·수명','뼈: 뼈 창 수·관통 피해','역병: 시체 폭발·죽음의 장막']];
 document.getElementById('branches').innerHTML=BR.map(r=>`<tr><td data-l="직업">${r[0]}</td><td data-l="갈래 1">${r[1]}</td><td data-l="갈래 2">${r[2]}</td><td data-l="갈래 3">${r[3]}</td></tr>`).join('');
 
 const COMMON=[['철퇴 사슬','몸 주위를 크게 회전하며 적을 튕겨 냄','강인함 → 별똥 철퇴'],['금서','룬 페이지가 날아가 가장 체력 높은 적을 추적','지혜 → 끝없는 장서'],['성광 원반','금빛 원반 2~4개가 주위를 공전','범위 → 태양 고리'],['역병 안개','이동 경로에 독구름을 남김','지속 → 검은 역병']];
@@ -511,7 +517,12 @@ document.getElementById('itemGrid').innerHTML=ITEMS.map(i=>`<div class="item"><i
 
 const STYLE='16-bit pixel art, top-down 3/4 view, dark moody background with vivid neon accents (cyan, magenta, gold), limited 32-color palette, crisp hard-edged pixels, no anti-aliasing, glowing light effects, original character design';
 const SHEET=c=>`Pixel art character sprite sheet of ${c}, same chibi proportions as the attached hooded mage sheet, arranged in a clean grid: idle (4 frames), walk cycle in 4 directions (4 frames each), hit reaction, death. Consistent design across all frames, plain solid flat gray background. ${STYLE}`;
-const PROMPTS=[['보루 기사 (방어계)',SHEET('a heavy armored knight with a large tower shield and a glowing steel-blue chain anchor weapon, dark iron armor with cyan rune lines')],['그림자 사냥꾼 (딜러계)',SHEET('a slim hooded assassin with a neon magenta scythe and a crescent throwing blade, dark leather with pink glowing trims')],['종지기 (버퍼계)',SHEET('a wandering pilgrim carrying a large cursed bronze bell on a staff, golden sound-wave glow, tattered robe')],['등불 사제 (힐러계)',SHEET('a gentle priest holding a glowing mint-white lantern, pale robes with soft holy light aura')],['바닥 타일','Seamless tileable top-down pixel art ground texture, dark cracked stone ruins with faint glowing moss and small cyan runes, subtle variation, low contrast so characters stand out, square tile, 32x32 pixel grid. '+STYLE]];
+const PROMPTS=[
+ ['강령술사 (소환계)',SHEET('a gaunt necromancer in a tattered dark green hooded robe holding a bone staff topped with a glowing green skull, small floating bone fragments, toxic lime-green magic glow')],
+ ['그림자 무리 (가장 흔한 적)','Pixel art enemy sprite sheet of a small shadow creature: a low blob of living black smoke with two glowing red eyes and wispy tendrils, about half the height of the attached hooded mage, arranged in a clean grid: move cycle (4 frames), hit reaction (1 frame), death dissolving into smoke (3 frames). Add two extra rows with the same frames in color variants (deep purple, dark crimson). Consistent design across all frames, plain solid flat gray background. '+STYLE],
+ ['폐허 맵 장식 12종','Pixel art environment props sheet for a ruined dark temple ground, top-down 3/4 view, 12 separate objects arranged in a clean 4x3 grid with generous empty space between them, each object fully visible and not touching any other: broken stone pillar, tall intact pillar with a glowing cyan rune, cracked gravestone, cluster of three small gravestones, skull and bone pile, dead thorny bush, glowing teal mushroom cluster, iron brazier with a magenta flame, toppled statue head, pile of rubble rocks, small rune obelisk, stone block wrapped in roots. Same pixel scale as the attached hooded mage sheet (tall pillars about twice the character height). No ground plate under the objects, plain solid flat gray background. '+STYLE],
+ ['각성 무기 아이콘 9종','Pixel art item icon sheet, 9 weapon icons in a clean 3x3 grid with even spacing, each an empowered awakened weapon glowing brighter than normal: meteor flail with a burning gold head, endless grimoire with floating rune pages, golden sun ring, black plague cloud with a skull shape, storm of cyan arcane runes, abyss chain anchor with a dark-blue aura, blood-red crescent scythe, cathedral bell with a golden shockwave, lantern of life with a mint-green flame. Plain solid flat gray background. '+STYLE]
+];
 document.getElementById('prompts').innerHTML=PROMPTS.map((p,i)=>`<div class="prompt"><header><b>${esc(p[0])}</b><button type="button" data-i="${i}">복사</button></header><code>${esc(p[1])}</code></div>`).join('');
 document.getElementById('prompts').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;

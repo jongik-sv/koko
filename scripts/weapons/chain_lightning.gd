@@ -15,15 +15,14 @@ func fire() -> void:
 	if first == null:
 		return
 	var pts: Array[Vector2] = [player.position + Vector2(0, -14)]
-	var hit := {}
+	var seen := {}
 	var cur := first
 	for k in bounces():
-		hit[cur.id] = true
+		seen[cur.id] = true
 		pts.append(cur.pos + Vector2(0, -cur.radius))
-		var crit := GameRng.rng.randf() < 0.1
-		game.enemies.damage(cur, dmg(12.0 + level * 4.0) * (2.0 if crit else 1.0), Vector2.INF, 0.0, crit)
+		hit(cur, 12.0 + level * 4.0)
 		game.fx.hit_spark(cur.pos + Vector2(0, -cur.radius))
-		var nxt: EnemyManager.Enemy = game.enemies.nearest(cur.pos, 95.0 * player.area(), hit)
+		var nxt: EnemyManager.Enemy = game.enemies.nearest(cur.pos, 95.0 * player.area(), seen)
 		if nxt == null:
 			break
 		cur = nxt

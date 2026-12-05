@@ -16,11 +16,11 @@ func fire() -> void:
 	var dir: Vector2 = player.facing
 	for k in count():
 		var d := dir.rotated((k - (count() - 1) * 0.5) * 0.18)
-		game.projectiles.fire(TEX, player.position + Vector2(0, -10), d * 230.0, {
+		game.projectiles.fire(TEX, player.position + Vector2(0, -10), d * 230.0, popts({
 			"dmg": dmg(11.0 + level * 3.0), "radius": 6.0 * player.area(), "pierce": 3 + level / 2,
 			"slow": 1.5 * player.duration(), "life": 1.4, "scale": 0.4,
 			"color": Color(1.3, 1.8, 2.4), "knock": 30.0,
-		})
+		}))
 
 
 func next_desc() -> String:

@@ -9,18 +9,48 @@ const MAX_PASSIVES := 6
 const PASSIVE_MAX := 5
 
 const WEAPONS := {
-	"arcane_bolt": {"name": "비전 화살", "script": "res://scripts/weapons/arcane_bolt.gd", "icon": ICON + "fx/magic_missile_0.png", "classes": ["mage"]},
-	"fireball": {"name": "화염구", "script": "res://scripts/weapons/fireball.gd", "icon": ICON + "fx/fireball.png", "classes": ["mage"]},
-	"chain_lightning": {"name": "연쇄 번개", "script": "res://scripts/weapons/chain_lightning.gd", "icon": ICON + "fx/lightning_0.png", "classes": ["mage"]},
-	"frost_lance": {"name": "서리 창", "script": "res://scripts/weapons/frost_lance.gd", "icon": ICON + "fx/ice_shard_0.png", "classes": ["mage"]},
-	"holy_disc": {"name": "성광 원반", "script": "res://scripts/weapons/holy_disc.gd", "icon": ICON + "fx/holy_blade_1.png", "classes": []},
+	# 마법사
+	"arcane_bolt": {"name": "비전 화살", "icon": ICON + "fx/magic_missile_0.png", "classes": ["mage"]},
+	"fireball": {"name": "화염구", "icon": ICON + "fx/fireball.png", "classes": ["mage"]},
+	"chain_lightning": {"name": "연쇄 번개", "icon": ICON + "fx/lightning_0.png", "classes": ["mage"]},
+	"frost_lance": {"name": "서리 창", "icon": ICON + "fx/ice_shard_0.png", "classes": ["mage"]},
+	# 보루 기사
+	"chain_anchor": {"name": "사슬 닻", "icon": ICON + "items/chain_anchor.png", "classes": ["knight"]},
+	"taunt_shout": {"name": "도발의 함성", "icon": ICON + "fx/hit_spark_2.png", "classes": ["knight"]},
+	"thorn_mail": {"name": "가시 갑주", "icon": ICON + "items/gauntlet.png", "classes": ["knight"]},
+	"shield_rush": {"name": "방패 돌진", "icon": ICON + "knight/knight_walk_right_0.png", "classes": ["knight"]},
+	# 그림자 사냥꾼
+	"spin_scythe": {"name": "회전 낫", "icon": ICON + "items/scythe.png", "classes": ["hunter"]},
+	"return_blade": {"name": "귀환 칼날", "icon": ICON + "items/boomerang.png", "classes": ["hunter"]},
+	"shadow_clones": {"name": "그림자 분신", "icon": ICON + "hunter/hunter_idle_0.png", "classes": ["hunter"]},
+	"death_mark": {"name": "죽음의 표식", "icon": ICON + "fx/hit_spark_3.png", "classes": ["hunter"]},
+	# 종지기
+	"battle_bell": {"name": "전투의 종", "icon": ICON + "items/bell.png", "classes": ["bell"]},
+	"swift_hymn": {"name": "질주의 찬가", "icon": ICON + "bell/bell_walk_right_0.png", "classes": ["bell"]},
+	"curse_bell": {"name": "약화의 종", "icon": ICON + "items/void_orb.png", "classes": ["bell"]},
+	"echo_bell": {"name": "메아리", "icon": ICON + "bell/bell_idle_0.png", "classes": ["bell"]},
+	# 등불 사제
+	"heal_pulse": {"name": "치유의 고동", "icon": ICON + "items/lantern.png", "classes": ["priest"]},
+	"life_chain": {"name": "생명의 사슬", "icon": ICON + "items/potion.png", "classes": ["priest"]},
+	"light_barrier": {"name": "빛의 방벽", "icon": ICON + "fx/holy_blade_0.png", "classes": ["priest"]},
+	"purify": {"name": "정화", "icon": ICON + "fx/level_up_burst.png", "classes": ["priest"]},
+	# 강령술사
+	"raise_dead": {"name": "망자 일으키기", "icon": ICON + "enemies/skeleton.png", "classes": ["necro"]},
+	"bone_spear": {"name": "뼈 창", "icon": ICON + "fx/ice_shard_1.png", "classes": ["necro"]},
+	"corpse_blast": {"name": "시체 폭발", "icon": ICON + "fx/explosion_2.png", "classes": ["necro"]},
+	"death_shroud": {"name": "죽음의 장막", "icon": ICON + "fx/poison_cloud_1.png", "classes": ["necro"]},
+	# 공용
+	"holy_disc": {"name": "성광 원반", "icon": ICON + "fx/holy_blade_1.png", "classes": []},
+	"flail": {"name": "철퇴 사슬", "icon": ICON + "items/flail.png", "classes": []},
+	"grimoire": {"name": "금서", "icon": ICON + "items/grimoire.png", "classes": []},
+	"plague_cloud": {"name": "역병 안개", "icon": ICON + "fx/poison_cloud_0.png", "classes": []},
 }
 
 const PASSIVES := {
 	"vigor": {"name": "강인함", "desc": "최대 체력 +10%", "color": "cyan", "icon": ICON + "items/potion.png"},
 	"armor": {"name": "갑주", "desc": "받는 피해 -4%", "color": "cyan", "icon": ICON + "items/gauntlet.png"},
-	"might": {"name": "힘", "desc": "피해량 +8%", "color": "gold", "icon": ICON + "items/flail.png"},
-	"wisdom": {"name": "지혜", "desc": "재사용 대기시간 -6%", "color": "gold", "icon": ICON + "items/grimoire.png"},
+	"might": {"name": "힘", "desc": "피해량 +8%", "color": "gold", "icon": ICON + "fx/explosion_2.png"},
+	"wisdom": {"name": "지혜", "desc": "재사용 대기시간 -6%", "color": "gold", "icon": ICON + "fx/magic_missile_2.png"},
 	"multi": {"name": "다중", "desc": "투사체 +1 (최대 3레벨)", "color": "gold", "icon": ICON + "items/boomerang.png", "max": 3},
 	"area": {"name": "범위", "desc": "공격 범위 +10%", "color": "magenta", "icon": ICON + "items/void_orb.png"},
 	"swift": {"name": "신속", "desc": "이동 속도 +7%", "color": "magenta", "icon": ICON + "items/gem_green.png"},
@@ -29,8 +59,33 @@ const PASSIVES := {
 }
 
 
+## 각성 짝: 스킬 id -> 짝 패시브, 각성 이름, 설명
+const AWAKEN := {
+	"flail": {"passive": "vigor", "name": "별똥 철퇴", "desc": "철퇴 +2, 피해 1.5배"},
+	"grimoire": {"passive": "wisdom", "name": "끝없는 장서", "desc": "페이지 2배, 무한 관통"},
+	"holy_disc": {"passive": "area", "name": "태양 고리", "desc": "원반 +2, 궤도 확대"},
+	"plague_cloud": {"passive": "duration", "name": "검은 역병", "desc": "구름 크기 1.6배, 피해 1.5배"},
+	"arcane_bolt": {"passive": "multi", "name": "룬 폭풍", "desc": "화살 2배, 3명 관통"},
+	"chain_anchor": {"passive": "armor", "name": "심연의 닻", "desc": "앞뒤를 모두 휩쓸고 범위 확대"},
+	"spin_scythe": {"passive": "might", "name": "피의 초승달", "desc": "낫 +2, 피해 1.5배"},
+	"battle_bell": {"passive": "area", "name": "대성당의 종", "desc": "충격파 2배 빠르게"},
+	"heal_pulse": {"passive": "vigor", "name": "생명의 성가", "desc": "파동 2배 빠르게, 피해 1.5배"},
+	"raise_dead": {"passive": "duration", "name": "해골 기사단", "desc": "하수인 +3, 더 크고 강하게, 소환 빠르게"},
+}
+
+
+## 보물 상자에서 각성할 스킬. 없으면 null.
+static func awaken_candidate(player: Node2D) -> Weapon:
+	for w: Weapon in player.weapons:
+		if w.awakened or w.level < Weapon.MAX_LEVEL or not AWAKEN.has(w.id):
+			continue
+		if player.passives.get(AWAKEN[w.id].passive, 0) >= 1:
+			return w
+	return null
+
+
 static func make_weapon(id: String) -> Weapon:
-	var w: Weapon = load(WEAPONS[id].script).new()
+	var w: Weapon = load("res://scripts/weapons/%s.gd" % id).new()
 	w.id = id
 	return w
 

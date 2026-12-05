@@ -19,6 +19,10 @@ class Proj:
 	var knock := 0.0
 	var crit := 0.0
 	var hit := {}
+	var owner: Node2D
+	var returning := false # 부메랑: 수명 절반이 지나면 주인에게 돌아옴
+	var total_life := 1.0
+	var spin := 0.0
 	var sprite: Sprite2D
 
 
@@ -56,6 +60,10 @@ func fire(tex: Texture2D, pos: Vector2, vel: Vector2, opts: Dictionary) -> Proj:
 	p.knock = opts.get("knock", 40.0)
 	p.crit = opts.get("crit", 0.05)
 	p.hit = {}
+	p.owner = opts.get("owner", null)
+	p.returning = opts.get("returning", false)
+	p.total_life = p.life
+	p.spin = opts.get("spin", 0.0)
 	p.sprite.texture = tex
 	p.sprite.scale = Vector2.ONE * opts.get("scale", 0.4)
 	p.sprite.self_modulate = opts.get("color", Color(1.6, 1.6, 1.6))
@@ -87,10 +95,21 @@ func update(delta: float) -> void:
 			if t != null:
 				var want := (t.pos - p.pos).normalized() * p.vel.length()
 				p.vel = p.vel.lerp(want, clampf(p.homing * delta, 0.0, 1.0))
+		if p.returning and p.life < p.total_life * 0.5 and is_instance_valid(p.owner):
+			if not p.hit.has(-1):
+				p.hit = {-1: true} # 돌아오는 길에 다시 맞힌다
+			var back: Vector2 = p.owner.position + Vector2(0, -10) - p.pos
+			p.vel = p.vel.lerp(back.normalized() * p.vel.length(), clampf(8.0 * delta, 0.0, 1.0))
+			if back.length() < 8.0:
+				p.alive = false
+				continue
 		p.pos += p.vel * delta
 		p.life -= delta
 		p.sprite.position = p.pos
-		p.sprite.rotation = p.vel.angle()
+		if p.spin != 0.0:
+			p.sprite.rotation += p.spin * delta
+		else:
+			p.sprite.rotation = p.vel.angle()
 		if p.life <= 0.0:
 			if p.explode_r > 0.0:
 				_explode(p)
@@ -121,7 +140,14 @@ func _hit(p: Proj, e: EnemyManager.Enemy) -> void:
 		e.burn_t = 2.0
 		e.burn_dps = maxf(e.burn_dps, p.burn_dps)
 	game.fx.hit_spark(e.pos + Vector2(0, -e.radius))
-	game.enemies.damage(e, d, p.pos - p.vel.normalized() * 4.0, p.knock, crit)
+	var src: Node2D = p.owner if is_instance_valid(p.owner) else null
+	game.enemies.damage(e, d, p.pos - p.vel.normalized() * 4.0, p.knock, crit, false, src)
+
+
+## 모든 투사체를 지운다 (판 정리, 점검 모드에서 직업 교체).
+func clear_all() -> void:
+	for p: Proj in active:
+		p.alive = false
 
 
 func _explode(p: Proj) -> void:
