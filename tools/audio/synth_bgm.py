@@ -1,6 +1,6 @@
 # KOKO 배경음악 합성기 (numpy 만 사용, scipy 없음)
 # 사용: python3 synth_bgm.py <프로젝트 루트>
-#  - 스크래치패드에 WAV 를 렌더한 뒤 ffmpeg(libvorbis)로 assets/audio/bgm/*.ogg 를 만든다.
+#  - 스크래치패드에 WAV 를 렌더한 뒤 ffmpeg(libvorbis)로 assets/audio/bgm/*_synth.ogg 를 만든다 (지금 게임은 CC0 곡 stage.ogg·boss.ogg 를 쓴다. 이 합성곡은 예비).
 #  - 길이는 마디 정수배, 음 꼬리는 처음으로 접어 넣어(fold) 반복 이음매에 딸깍 소리가 없다.
 #  - 접은 뒤에만 원형(FFT) 처리(필터·잔향·메아리)를 해서 꼬리가 다시 한 번 감기지 않게 한다.
 import numpy as np, wave, sys, os, subprocess
@@ -387,7 +387,7 @@ os.makedirs(OUT, exist_ok=True)
 for name, fn in (('stage', make_stage), ('boss', make_boss)):
     tr, x = fn()
     wav = os.path.join(TMP, 'bgm_' + name + '.wav')
-    ogg = os.path.join(OUT, name + '.ogg')
+    ogg = os.path.join(OUT, name + '_synth.ogg')
     write_wav(wav, x)
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', wav, '-c:a', 'libvorbis', '-q:a', '3', ogg], check=True)
     y = decode_ogg(ogg)

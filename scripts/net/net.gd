@@ -217,6 +217,9 @@ func _back_to_menu(msg: String) -> void:
 ## 내 직업 고르기 (방장은 바로, 참가자는 방장에게 요청). 이 직업의 성장(스킬트리·성소)도 함께 보낸다.
 func choose_class(cls: String) -> void:
 	var lo: Dictionary = Save.loadout(cls)
+	# 시험: 자동 플레이 참가자는 방장이 대신 움직인다 (참가자 쪽에는 적 정보가 없어 피할 수 없다)
+	if "--autoplay" in OS.get_cmdline_user_args():
+		lo["bot"] = true
 	if is_authority():
 		_set_class(1, cls, lo)
 	else:
@@ -279,11 +282,19 @@ func start_game() -> void:
 	if not everyone_ready():
 		print("[Net] start refused: waiting for class/meta from peers")
 		return
+	# 시험: 방장의 --fast=, --seed= 를 모두에게 같이 쓴다 (없으면 각자 기본: 사람 2배속, 자동 플레이 1배속)
+	var fast := -1.0
+	var seed := int(Time.get_unix_time_from_system() * 1000.0) ^ randi()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--fast="):
+			fast = maxf(float(a.get_slice("=", 1)), 0.1)
+		elif a.begins_with("--seed="):
+			seed = int(a.get_slice("=", 1))
 	var s := {
-		"seed": int(Time.get_unix_time_from_system() * 1000.0) ^ randi(),
+		"seed": seed,
 		"roster": roster.duplicate(true),
 		"difficulty": lobby.difficulty,
-		"fast": -1.0,
+		"fast": fast,
 		"start_choice": 0, # 협동은 처음부터 (테스트는 --start= 로 방장 시각을 정한다)
 	}
 	_begin.rpc(s)

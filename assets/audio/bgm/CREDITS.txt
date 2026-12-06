@@ -1,0 +1,34 @@
+KOKO 배경음악 출처
+==================
+
+두 곡 모두 CC0 1.0 (퍼블릭 도메인, https://creativecommons.org/publicdomain/zero/1.0/) 이다.
+작곡: Juhani Junkala (https://juhanijunkala.com/) — "400 Indie Game Music Loops" 모음에 실린 곡이다.
+라이선스 확인: 각 OpenGameArt 항목 페이지의 "License(s): CC0" 칸.
+stage 는 묶음 안 INFO.txt 에도 "released under CC0" 라고 적혀 있다. (2026-12-06 확인)
+
+stage.ogg
+- 원곡: "Witch's Lair" (JRPG Music Pack #3 [Evil] 의 Evil4)
+- 작곡: Juhani Junkala / 올린 이: SubspaceAudio
+- 주소: https://opengameart.org/content/jrpg-pack-3-evil
+- 라이선스: CC0
+- 길이 80.000초 (120 BPM, 40마디). 원래부터 끊김 없이 반복되는 곡이다.
+
+boss.ogg
+- 원곡: "Epic Boss Battle [Seamlessly Looping]" (OGA 제목 "Boss Battle Music")
+- 작곡: Juhani Junkala / 올린 이: SubspaceAudio
+- 주소: https://opengameart.org/content/boss-battle-music
+- 라이선스: CC0
+- 길이 123.43초 (140 BPM, 72마디). 원래부터 끊김 없이 반복되는 곡이다.
+
+가공 (ffmpeg)
+- 두 곡 모두 이미 끊김 없이 반복되는 곡이다. 그래서 앞뒤 자르기·페이드·겹치기·리샘플은 하지 않았다.
+  샘플 수도 원본과 똑같아서 반복 이음매가 그대로 남는다.
+- 음량은 고정 이득만 걸었다. 동적 loudnorm 은 이음매 근처 음량을 바꿀 수 있어 쓰지 않았다.
+  stage 는 -7.6 dB, boss 는 -11.2 dB 이다.
+  결과는 둘 다 통합 음량 약 -18 LUFS 다. 최고점은 stage -7.3 dBTP, boss -8.3 dBTP 이다.
+  원곡이 꽉 차게 믹스되어 있어서, -18 LUFS 에 맞추면 최고점이 -3 dBFS 보다 낮아진다.
+- 인코딩: libvorbis q2.5, 44.1 kHz 스테레오, 메타데이터 없음.
+- 실제 게임 음량은 scripts/core/music.gd 의 BASE_DB(-6 dB)로 정한다.
+  반복은 코드에서 stream.loop = true 로 켠다.
+- 예전 합성 음악을 만들던 tools/audio/synth_bgm.py 는 남겨 두었다.
+  다시 실행하면 이 파일들을 덮어쓰므로 주의한다.

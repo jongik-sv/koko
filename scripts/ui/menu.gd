@@ -14,6 +14,7 @@ const MG := Color(1.0, 0.31, 0.72)
 var _root: Control
 var _main: VBoxContainer
 var _lobby: VBoxContainer
+var _port := Net.DEFAULT_PORT # --port=N: 시험에서 여러 방을 한 PC에서 동시에 돌릴 때
 var _ip: LineEdit
 var _status: Label
 var _roster: Label
@@ -43,6 +44,8 @@ func _ready() -> void:
 			host = true
 		elif a.begins_with("--join="):
 			join_addr = a.get_slice("=", 1)
+		elif a.begins_with("--port="):
+			_port = int(a.get_slice("=", 1))
 		elif a == "--discover":
 			_auto_discover = true
 		elif a.begins_with("--open-meta="):
@@ -146,7 +149,7 @@ func _build() -> void:
 	_roster.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_roster.custom_minimum_size = Vector2(0, 70)
 	var cl := _label(_lobby, 10, Color(0.7, 0.68, 0.8))
-	cl.text = "내 직업"
+	cl.text = "내 직업 (버튼을 누르거나, 자세히 보고 고르기)"
 	cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var crow := HBoxContainer.new()
 	crow.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -171,6 +174,12 @@ func _build() -> void:
 		b.custom_minimum_size = Vector2(64, 22)
 		b.add_theme_font_size_override("font_size", 10)
 		_diff_btns.append(b)
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(14, 0)
+	drow.add_child(gap)
+	var big := _button(drow, "직업 자세히 보고 고르기 [C]", CY, _open_class_pick)
+	big.custom_minimum_size = Vector2(150, 22)
+	big.add_theme_font_size_override("font_size", 10)
 	var brow := HBoxContainer.new()
 	brow.alignment = BoxContainer.ALIGNMENT_CENTER
 	brow.add_theme_constant_override("separation", 8)
@@ -281,7 +290,7 @@ func _solo() -> void:
 
 func _host() -> void:
 	Discovery.stop_search()
-	var err := Net.host()
+	var err := Net.host(_port)
 	if err != OK:
 		_show_main("방을 만들지 못했습니다 (포트 %d 사용 중?)" % Net.DEFAULT_PORT)
 		return
@@ -300,7 +309,7 @@ func _join() -> void:
 	if addr == "":
 		return
 	Discovery.stop_search()
-	var err := Net.join(addr)
+	var err := Net.join(addr, _port)
 	if err != OK:
 		_show_main("접속을 시작하지 못했습니다")
 		return
@@ -330,8 +339,18 @@ func _refresh_lobby() -> void:
 	_roster.text = "\n".join(lines) if not lines.is_empty() else "연결 중..."
 	var mine: Dictionary = Net.roster.get(Net.my_id(), {})
 	for b in _class_btns:
-		var on: bool = mine.get("class", "") == b.get_meta("cls")
+		var cls: String = b.get_meta("cls")
+		var on: bool = mine.get("class", "") == cls
+		var col: Color = ClassDefs.DEFS[cls].color
+		b.text = ("✓ " if on else "") + ClassDefs.DEFS[cls].name
 		b.modulate = Color.WHITE if on else Color(0.6, 0.6, 0.7)
+		for st in ["normal", "hover", "pressed"]:
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = Color(col.r, col.g, col.b, 0.28) if on else Color(0.1, 0.08, 0.16, 0.95)
+			sb.border_color = col if (on or st == "hover") else col.darkened(0.5)
+			sb.set_border_width_all(3 if on else (2 if st == "hover" else 1))
+			sb.set_corner_radius_all(5)
+			b.add_theme_stylebox_override(st, sb)
 	_start_btn.visible = Net.is_authority()
 	_start_btn.disabled = not Net.everyone_ready()
 	for i in _diff_btns.size():
@@ -340,6 +359,29 @@ func _refresh_lobby() -> void:
 	if Net.is_authority() and _wait > 0 and Net.roster.size() >= _wait and Net.everyone_ready():
 		_wait = 0
 		get_tree().create_timer(2.0).timeout.connect(func() -> void: Net.start_game())
+
+
+## 혼자 하기와 같은 큰 직업 선택 화면을 로비 위에 연다. 고르면 명단에 올린다.
+var _class_pick: ClassSelectUi
+
+
+func _open_class_pick() -> void:
+	if _class_pick == null:
+		_class_pick = ClassSelectUi.new()
+		add_child(_class_pick)
+		_class_pick.set_lobby_mode()
+		_class_pick.chosen.connect(func(cls: String) -> void:
+			Net.choose_class(cls)
+			Sfx.play("levelup"))
+	var mine: Dictionary = Net.roster.get(Net.my_id(), {})
+	_class_pick.open(String(mine.get("class", Save.data.last_class)))
+
+
+func _unhandled_input(ev: InputEvent) -> void:
+	if ev is InputEventKey and ev.pressed and not ev.echo and ev.physical_keycode == KEY_C:
+		if _lobby != null and _lobby.is_visible_in_tree() and (_class_pick == null or not _class_pick._open):
+			_open_class_pick()
+			get_viewport().set_input_as_handled()
 
 
 func _exit_tree() -> void:

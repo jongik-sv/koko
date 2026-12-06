@@ -32,6 +32,7 @@ var blink_cd := 0.0
 ## 테스트 보고용: 받은 피해 합계, 가장 낮았던 체력 비율
 var dmg_taken := 0.0
 var min_hp_ratio := 1.0
+var downs := 0 # 이번 판 쓰러진 횟수 (협동 난이도 측정용)
 ## 최근 3초 받은 피해 (부딪힘 / 그 밖의 공격). 쓰러질 때 원인을 로그로 남긴다
 var _recent := {"contact": 0.0, "hit": 0.0}
 var _contact_flag := false
@@ -361,6 +362,7 @@ func take_damage(amount: float) -> void:
 		hp = 0.0
 		alive = false
 		_sprite.play("death")
+		downs += 1
 		if game.players.size() > 1:
 			downed = true
 			bleed_t = BLEED_TIME

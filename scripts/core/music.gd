@@ -5,7 +5,7 @@ extends Node
 
 const DIR := "res://assets/audio/bgm/"
 const TRACKS := ["stage", "boss"]
-const BASE_DB := -7.0       ## 기본 음량 (파일 최고점 -12 dBFS -> 실제 최고 약 -19 dB, 효과음 밑에 깔린다)
+const BASE_DB := -6.0       ## 기본 음량 (파일 -18 LUFS·최고점 약 -7~-8 dBTP -> 실제 최고 약 -13~-14 dB, 효과음 밑에 깔린다)
 const FADE := 1.5           ## 엇갈림 페이드 시간(초)
 const PAUSE_DUCK_DB := -6.0 ## 일시정지 중 낮추는 양
 

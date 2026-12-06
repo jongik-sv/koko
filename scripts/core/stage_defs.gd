@@ -21,6 +21,12 @@ const STAGES := {
 			{"tex": PROP + "dead_bush.png", "weight": 1.4},
 			{"tex": PROP + "mushrooms.png", "weight": 1.4},
 			{"tex": PROP + "brazier.png", "weight": 0.5},
+			# art/.../10. 폐허 맵 장식 5종 다시 (tools/art/slice_props10.py)
+			{"tex": PROP + "gravestone.png", "weight": 1.0},
+			{"tex": PROP + "statue_head.png", "weight": 0.6},
+			{"tex": PROP + "rubble.png", "weight": 1.2},
+			{"tex": PROP + "obelisk.png", "weight": 0.5},
+			{"tex": PROP + "root_block.png", "weight": 0.8},
 		],
 		# 20:00 에 최종 보스. 쓰러뜨리면 승리, fail_at 까지 못 잡으면 패배.
 		"fail_at": 1500.0,

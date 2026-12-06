@@ -14,6 +14,8 @@ var _open := false
 var _detail: Label
 var _diff_btns: Array[Button] = []
 var _start_btns: Array[Button] = []
+var _solo_only: Array[Control] = [] # 협동 로비에서 열 때 숨기는 것 (난이도·시작 시점은 방장 로비에서 정한다)
+var _back_btn: Button
 
 
 func _ready() -> void:
@@ -107,6 +109,7 @@ func _ready() -> void:
 	var dl := _label(_root, 9, Color(0.7, 0.68, 0.8))
 	dl.text = "난이도 [Tab]"
 	_place(dl, Control.PRESET_TOP_RIGHT, Vector2(-160, 10), Vector2(150, 12))
+	_solo_only.append(dl)
 	dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	for i in Game.DIFFS.size():
 		var db := Button.new()
@@ -117,12 +120,14 @@ func _ready() -> void:
 		db.pressed.connect(_set_diff.bind(i))
 		_root.add_child(db)
 		_diff_btns.append(db)
+		_solo_only.append(db)
 	_set_diff(Game.difficulty)
 
 	# 테스트용 시작 시점 (왼쪽 위)
 	var sl := _label(_root, 9, Color(0.7, 0.68, 0.8))
 	sl.text = "시작 시점 [S] (테스트)"
 	_place(sl, Control.PRESET_TOP_LEFT, Vector2(10, 10), Vector2(170, 12))
+	_solo_only.append(sl)
 	for i in Game.STARTS.size():
 		var sb := Button.new()
 		sb.text = Game.STARTS[i].name
@@ -132,6 +137,7 @@ func _ready() -> void:
 		sb.pressed.connect(_set_start.bind(i))
 		_root.add_child(sb)
 		_start_btns.append(sb)
+		_solo_only.append(sb)
 	_set_start(Game.start_choice)
 
 	# 메뉴로 돌아가기 (왼쪽 아래)
@@ -149,6 +155,7 @@ func _ready() -> void:
 		bb.add_theme_stylebox_override(st, sb)
 	_place(bb, Control.PRESET_BOTTOM_LEFT, Vector2(10, -30), Vector2(110, 22))
 	bb.pressed.connect(_go_back)
+	_back_btn = bb
 	_root.add_child(bb)
 	_root.hide()
 
@@ -207,6 +214,13 @@ func _place(c: Control, preset: int, off: Vector2, sz: Vector2) -> void:
 	c.offset_bottom = off.y + sz.y
 
 
+## 협동 로비에서 쓸 때: 난이도·시작 시점을 숨기고 돌아가기 글자를 바꾼다
+func set_lobby_mode() -> void:
+	for c in _solo_only:
+		c.hide()
+	_back_btn.text = "← 로비로 [Esc]"
+
+
 func open(preselect: String) -> void:
 	_open = true
 	_root.show()
@@ -251,8 +265,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 			_pick(k)
 			return
 		if ev.physical_keycode == KEY_ESCAPE:
-			_go_back()
 			get_viewport().set_input_as_handled()
+			_go_back()
 			return
 		if ev.physical_keycode == KEY_TAB:
 			_set_diff((Game.difficulty + 1) % Game.DIFFS.size())

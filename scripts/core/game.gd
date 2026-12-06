@@ -199,7 +199,36 @@ func _add_mouse_bindings() -> void:
 
 ## 난이도별 받는 피해 배율
 func difficulty_dmg() -> float:
-	return DIFFS[difficulty].dmg
+	return DIFFS[difficulty].dmg * party_dmg()
+
+
+## 협동 보정 (2026-12-06 측정: 같은 배율이면 2~4인은 1인당 받는 피해가 혼자의 절반 이하, 레벨도 더 높았다)
+##   적 수   ×(1 + 0.25·(N-1))   전송량 때문에 수는 조금만 늘리고
+##   적 체력 ×N·1.1 (2인 이상)  대신 더 단단하게 (엘리트·보스는 ×N 그대로)
+##   적 피해 ×1.15, 3번째 사람부터 1명마다 +0.05
+##   경험치  ÷1.2,  3번째 사람부터 1명마다 +0.05 (모두가 다 받으므로)
+## 인원마다 똑같이 곱하면 4인이 6분에 전멸해서(측정), 3번째 사람부터는 조금씩만 더한다.
+func party_crowd() -> float:
+	return 1.0 + 0.25 * (party_size() - 1)
+
+
+func _party_step(first: float, more: float) -> float:
+	var n := party_size()
+	if n <= 1:
+		return 1.0
+	return 1.0 + first + more * (n - 2)
+
+
+func party_dmg() -> float:
+	return _party_step(0.15, 0.05)
+
+
+func party_tough() -> float:
+	return party_size() * _party_step(0.1, 0.0)
+
+
+func party_xp() -> float:
+	return _party_step(0.2, 0.05)
 
 
 ## 적과 부딪혀 받는 피해는 시간이 갈수록 커진다 (방어·체력 패시브가 쌓여도 위협이 남게). 10분마다 +100%.
@@ -489,6 +518,8 @@ func _spawn_player(peer_id: int, cls: String) -> Player:
 	p.game = self
 	# 자동 플레이(테스트)는 이 컴퓨터의 캐릭터에만. 협동에서 남의 캐릭터는 그 사람이 조작한다
 	p.autoplay = _autoplay and (not _online or peer_id == Net.my_id())
+	if _online and not is_client() and Net.session.get("roster", {}).get(peer_id, {}).get("meta", {}).get("bot", false):
+		p.autoplay = true
 	p.position = Vector2.ZERO
 	_world.add_child(p)
 	if not is_client(): # 참가자 쪽 무기는 쓰이지 않는다 (판정과 장식은 방장 것을 받아 그린다)
@@ -746,7 +777,7 @@ func _director(delta: float) -> void:
 	if n == 0:
 		return
 	# 체력이 인원수만큼 오르므로 출현 수는 조금만 늘린다 (적을 적고 강하게: 협동 전송량도 줄어든다)
-	var crowd := 1.0 + 0.2 * (party_size() - 1)
+	var crowd := party_crowd()
 	var dr: float = DIFFS[difficulty].rate
 	var rate := (0.7 + time / 45.0 + maxf(time - 180.0, 0.0) / 60.0) * crowd * dr
 	var max_alive := int(minf(40.0 + time * 0.8, 550.0) * crowd * dr)
@@ -799,7 +830,7 @@ func _big_event_at(t: float) -> bool:
 
 
 func _hp_mult() -> float:
-	return (1.0 + time / 150.0) * party_size() * DIFFS[difficulty].hp
+	return (1.0 + time / 150.0) * party_tough() * DIFFS[difficulty].hp
 
 
 func _spawn_one(kind: String, pos: Vector2) -> void:
@@ -867,9 +898,17 @@ func _on_enemy_killed(pos: Vector2, kind: String, xp: int, elite: bool) -> void:
 		pickups.drop("coin", pos, 1)
 
 
+var _xp_frac := 0.0
+
+
 func give_party_xp(v: int) -> void:
 	# 압축하면 무기 성장(실제 시간)이 판 시계를 못 따라가므로 경험치를 조금 더 준다
-	var amount := int(round(v * (fast * 1.3 if fast > 1.0 else 1.0)))
+	# 소수점은 모아 두었다가 준다 (작은 보석 값이 반올림으로 사라지거나 부풀지 않게)
+	_xp_frac += v * (fast * 1.3 if fast > 1.0 else 1.0) / party_xp()
+	var amount := int(_xp_frac)
+	_xp_frac -= amount
+	if amount <= 0:
+		return
 	for p in players:
 		p.add_xp(amount)
 
@@ -1045,6 +1084,8 @@ func _end(win: bool, reason := "") -> void:
 		["다시 하기", CY_COLOR, restart], ["메뉴로", MENU_COLOR, _to_menu]])
 	print("[game] end win=%s time=%.0f level=%d kills=%d" % [win, time, local_player.level, kills])
 	if _quit_at > 0.0:
+		_print_report()
+	if _quit_at > 0.0:
 		get_tree().quit()
 
 
@@ -1165,7 +1206,7 @@ func _exit_tree() -> void:
 func _print_report() -> void:
 	if _online and not is_client():
 		for p in players:
-			print("[coop] t=%.0f peer=%d class=%s lv=%d hp=%.0f/%.0f alive=%s downed=%s weapons=%d" % [time, p.peer_id, p.class_id, p.level, p.hp, p.max_hp, p.alive, p.downed, p.weapons.size()])
+			print("[coop] t=%.0f peer=%d class=%s lv=%d hp=%.0f/%.0f alive=%s downed=%s weapons=%d minhp=%d%% taken/min=%.0f downs=%d" % [time, p.peer_id, p.class_id, p.level, p.hp, p.max_hp, p.alive, p.downed, p.weapons.size(), int(p.min_hp_ratio * 100.0), p.dmg_taken / maxf(time / 60.0, 0.1), p.downs])
 	var p := local_player
 	var ws: Array[String] = []
 	for w in p.weapons:
