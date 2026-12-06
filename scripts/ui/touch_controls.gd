@@ -1,6 +1,6 @@
 class_name TouchControls
 extends Control
-## 휴대폰 조작: 왼쪽에 닿은 곳에 생기는 가상 조이스틱, 오른쪽 아래 궁극기·점멸 버튼, 오른쪽 위 일시정지.
+## 휴대폰 조작: 왼쪽에 닿은 곳에 생기는 가상 조이스틱, 오른쪽 아래 궁극기·순간이동 버튼, 오른쪽 위 일시정지.
 ##
 ## 손가락마다(터치 번호) 따로 처리해서, 조이스틱을 누른 채로 다른 손가락으로 버튼을 누를 수 있다.
 ## Godot 는 첫 번째 손가락만 마우스로 흉내 내므로, 두 번째 손가락으로 카드나 화면 글을 누르면
@@ -134,12 +134,12 @@ func _draw() -> void:
 	if ready:
 		draw_circle(uc, ULT_R - 5.0, Color(1.0, 0.31, 0.72, 0.35 + 0.15 * sin(Time.get_ticks_msec() * 0.008)))
 	draw_string(_font, uc + Vector2(-ULT_R, 4), "궁극기", HORIZONTAL_ALIGNMENT_CENTER, ULT_R * 2.0, 10, Color.WHITE if ready else Color(0.8, 0.75, 0.85))
-	# 점멸: 재사용 대기 동안 어둡게
+	# 순간이동: 재사용 대기 동안 어둡게
 	var bc := _blink_center()
 	var cd: float = p.blink_cd / Player.BLINK_CD
 	draw_circle(bc, BLINK_R, Color(0.06, 0.1, 0.16, 0.75))
 	draw_arc(bc, BLINK_R - 2.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - cd), 40, Color(0.25, 0.89, 1.0), 2.5)
-	var bt := "점멸" if cd <= 0.0 else str(ceili(p.blink_cd))
+	var bt := "순간이동" if cd <= 0.0 else str(ceili(p.blink_cd))
 	draw_string(_font, bc + Vector2(-BLINK_R, 4), bt, HORIZONTAL_ALIGNMENT_CENTER, BLINK_R * 2.0, 9, Color.WHITE if cd <= 0.0 else Color(0.6, 0.65, 0.75))
 	# 일시정지
 	var pc := _pause_center()

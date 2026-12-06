@@ -10,13 +10,13 @@ func update(delta: float) -> void:
 	_pulse -= delta
 	if _pulse <= 0.0:
 		_pulse = 1.5
-		var r: float = 26.0 * area()
+		var r: float = 36.0 * area()
 		game.enemies.in_radius(player.position, r, _tmp)
 		for e: EnemyManager.Enemy in _tmp.duplicate():
-			hit(e, 4.0 + level * 2.0, player.position, 50.0)
+			hit(e, 8.0 + level * 4.0, player.position, 50.0)
 
 
 func next_desc() -> String:
 	if level == 0:
 		return "부딪힌 적에게 받은 피해를 되돌리고, 주기적으로 가시를 세웁니다."
-	return "반사 피해 +15%, 가시 피해 +2"
+	return "반사 피해 +15%, 가시 피해 +4"

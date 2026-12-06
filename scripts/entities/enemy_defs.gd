@@ -12,12 +12,41 @@ extends RefCounted
 ##   heavy   밀려나지 않는다 (미니 엘리트)
 ##   squad   [종류, 수] 나올 때 그 종류를 주변에 함께 데려온다 (분대)
 ##   chest   처치하면 보물 상자 + 보석 3개 (미니 엘리트)
-##   boss    처치하면 승리. 행동은 BossTreant 가 맡는다
+##   boss    5분에 나오는 스테이지 보스. 쓰러뜨리면 스테이지 클리어. 행동은 "ai" (EnemyManager._make_boss_ai)
+##   art     전용 그림 경로 (있으면 tex 대신 쓴다: 그림이 오기 전에는 다른 적 그림을 색만 바꿔 쓴다)
 ##   death_pool  죽을 때 독 웅덩이 (초당 피해)  charge_status  돌진에 닿으면 거는 상태이상
 ##   weak / resist / immune  속성(Elem) 약점 +25% 피해, 저항 -25%, 면역은 상태이상만 안 걸림
 ##   mod     스프라이트 기본 색 (임시 그림 구분, 광폭화 등)
+##   ranged  {range, cd, shot_speed, shot_dmg, count, spread, look, status}
+##           거리를 두고 맴돌다가, 0.45초 조준(붉게 번쩍) 뒤 투사체를 쏜다. 너무 가까우면 물러선다
 
 const DIR := "res://assets/sprites/enemies/"
+
+## 강화 (무작위 버프). EnemyManager._roll_affixes 가 붙이고 효과도 EnemyManager 가 처리한다.
+## 엘리트(보물 상자 미니 엘리트 + 암흑 기사 대장, 보스 제외)는 늘 1개, 3스테이지부터 2개.
+## 1스테이지 엘리트에는 강철·재생·보호막이 붙지 않는다.
+## 일반 적은 2% (스테이지마다 +1%p, 최대 6%) 확률로 1개, 동시에 8마리까지. 강화된 일반 적은 체력 ×1.6, 크기 ×1.15.
+## 강화 하나당 경험치 ×2, 금화 1개 더 (엘리트는 보석 4개 + 금화 더).
+##   name 이름, col 몸 색 (스프라이트 modulate 에 곱한다: 참가자에게도 그대로 보인다)
+##   값 키는 일반 / 엘리트(_e) 순서. 엘리트는 오래 싸우므로 대체로 약하게.
+const AFFIXES := {
+	# 이동 속도 배율
+	"swift": {"name": "신속", "col": Color(1.4, 1.3, 0.5), "spd": 1.45, "spd_e": 1.25},
+	# 받는 피해 배율 (지속 피해는 그대로 들어간다), 밀려나지 않음
+	"iron": {"name": "강철", "col": Color(0.7, 0.88, 1.35), "taken": 0.6, "taken_e": 0.72},
+	# 초당 최대 체력 회복 비율 (화상·중독 중에는 절반)
+	"regen": {"name": "재생", "col": Color(0.55, 1.5, 0.6), "heal": 0.04, "heal_e": 0.01},
+	# 접촉 피해 배율. 체력이 rage_at 아래로 내려가면 속도 배율 rage_spd 로 날뛴다
+	"rage": {"name": "분노", "col": Color(1.65, 0.5, 0.42), "dmg": 1.25, "rage_at": 0.5, "rage_spd": 1.5, "rage_spd_e": 1.3},
+	# 앞의 몇 대(지속 피해 제외)를 막는다. 엘리트는 다 깨지면 refill 초 뒤 다시 찬다
+	"shield": {"name": "보호막", "col": Color(1.25, 1.25, 1.55), "hits": 3, "hits_e": 4, "refill": 10.0},
+	# 죽으면 예고 원 뒤에 터진다 (피할 수 있게). 피해 = 접촉 피해 × mult
+	"volatile": {"name": "폭발", "col": Color(1.75, 0.85, 0.3), "r": 40.0, "r_e": 60.0, "delay": 1.0, "mult": 1.5},
+	# 죽으면 작은 것 둘 (체력 hp 배, 크기 0.72배). 보물 상자 엘리트·분열/분대 종류에는 붙지 않는다
+	"split": {"name": "분열", "col": Color(1.35, 0.68, 1.55), "hp": 0.45},
+	# 가까운 플레이어를 냉각 (바닥에 얼음 원). 원거리 적에는 붙지 않는다
+	"frost": {"name": "냉기", "col": Color(0.6, 1.15, 1.75), "r": 46.0, "r_e": 66.0},
+}
 
 const DEFS := {
 	# 0~5분: 그림자 + 박쥐
@@ -50,6 +79,20 @@ const DEFS := {
 		"hp": 30.0, "speed": 44.0, "dmg": 14.0, "radius": 9.0, "xp": 3,
 		"tint": Color(1.0, 0.9, 0.7), "undead": true,
 		"weak": ["holy"], "immune": ["poison"],
+	},
+	# 원거리: 해골 궁수 (1스테이지 1분부터), 그림자 술사 (2스테이지부터)
+	"skel_archer": {
+		"name": "해골 궁수", "tex": DIR + "skeleton.png", "scale": 0.5,
+		"hp": 16.0, "speed": 40.0, "dmg": 8.0, "radius": 8.0, "xp": 3,
+		"tint": Color(0.9, 1.0, 0.7), "mod": Color(0.85, 1.05, 0.8), "undead": true,
+		"weak": ["holy"], "immune": ["poison"],
+		"ranged": {"range": 165.0, "cd": 3.0, "shot_speed": 125.0, "shot_dmg": 6.0, "count": 1, "spread": 0.0, "look": "arrow"},
+	},
+	"shade_caster": {
+		"name": "그림자 술사", "tex": DIR + "shadow_purple.png", "scale": 0.55,
+		"hp": 26.0, "speed": 36.0, "dmg": 8.0, "radius": 9.0, "xp": 4,
+		"tint": Color(0.8, 0.4, 1.0), "mod": Color(1.2, 0.9, 1.3),
+		"ranged": {"range": 190.0, "cd": 3.6, "shot_speed": 85.0, "shot_dmg": 5.0, "count": 3, "spread": 0.35, "look": "dark", "status": "vuln"},
 	},
 	# 10~15분: 유령 + 가고일
 	"ghost": {
@@ -97,6 +140,31 @@ const DEFS := {
 		"hp": 6000.0, "speed": 32.0, "dmg": 30.0, "radius": 16.0, "xp": 0,
 		"tint": Color(1.0, 0.3, 0.8), "elite": true, "charge": true, "charge_status": "vuln",
 		"resist": ["dark"],
+	},
+	# 스테이지 보스 (Game.BOSS_ORDER 순서로 돌아가며). 체력은 Game.boss_hp_scale 로 스테이지마다 곱한다
+	"boss_frost_witch": {
+		"name": "서리 마녀 셀린", "tex": DIR + "ghost.png", "art": DIR + "boss_frost_witch.png", "scale": 1.1,
+		"hp": 46000.0, "speed": 40.0, "dmg": 8.0, "radius": 18.0, "xp": 0,
+		"tint": Color(0.5, 0.85, 1.0), "elite": true, "boss": true, "heavy": true,
+		"ai": "frost_witch", "slow_mult": 0.8, "weak": ["fire"], "resist": ["cold"],
+	},
+	"boss_web_queen": {
+		"name": "심연 직조자 아라크네아", "tex": DIR + "shadow_purple.png", "art": DIR + "boss_web_queen.png", "scale": 1.15,
+		"hp": 50000.0, "speed": 52.0, "dmg": 10.0, "radius": 20.0, "xp": 0,
+		"tint": Color(0.7, 0.3, 1.0), "elite": true, "boss": true, "heavy": true,
+		"ai": "web_queen", "slow_mult": 0.8, "weak": ["fire", "light"], "immune": ["poison"],
+	},
+	"boss_cinder_colossus": {
+		"name": "잿불 거상 이그니스", "tex": DIR + "boss_treant.png", "art": DIR + "boss_cinder_colossus.png", "scale": 1.3,
+		"hp": 52000.0, "speed": 34.0, "dmg": 10.0, "radius": 26.0, "xp": 0,
+		"tint": Color(1.0, 0.5, 0.2), "elite": true, "boss": true, "heavy": true,
+		"ai": "cinder_colossus", "slow_mult": 0.7, "weak": ["cold"], "resist": ["fire"], "immune": ["burn"],
+	},
+	"boss_bone_monarch": {
+		"name": "뼈의 군주 모르그", "tex": DIR + "skeleton.png", "art": DIR + "boss_bone_monarch.png", "scale": 1.15,
+		"hp": 52000.0, "speed": 42.0, "dmg": 9.0, "radius": 20.0, "xp": 0,
+		"tint": Color(1.0, 0.9, 0.6), "elite": true, "boss": true, "heavy": true,
+		"ai": "bone_monarch", "slow_mult": 0.8, "undead": true, "weak": ["holy"], "immune": ["poison"],
 	},
 	# 20:00 최종 보스. 체력은 자동 플레이 측정 DPS 로 맞춘다 (BossTreant 참고).
 	"boss_treant": {

@@ -11,11 +11,11 @@ func base_cooldown() -> float:
 
 func update(delta: float) -> void:
 	if player.dash_t > 0.0:
-		game.enemies.in_radius(player.position, 14.0 * area(), _tmp)
+		game.enemies.in_radius(player.position, 20.0 * area(), _tmp)
 		for e: EnemyManager.Enemy in _tmp.duplicate():
 			if not _hit.has(e.id):
 				_hit[e.id] = true
-				hit(e, 12.0 + level * 5.0, player.position - player.dash_vel.normalized() * 8.0, 170.0)
+				hit(e, 22.0 + level * 8.0, player.position - player.dash_vel.normalized() * 8.0, 170.0)
 	_t -= delta
 	if _t <= 0.0:
 		if player.move_dir.length_squared() < 0.04:
@@ -30,4 +30,4 @@ func update(delta: float) -> void:
 func next_desc() -> String:
 	if level == 0:
 		return "이동 방향으로 돌진해 적을 밀어내고 길을 엽니다."
-	return "피해 +5, 거리 +5, 재사용 대기 감소"
+	return "피해 +8, 거리 +5, 재사용 대기 감소"

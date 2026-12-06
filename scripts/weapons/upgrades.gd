@@ -65,15 +65,15 @@ const PASSIVES := {
 
 ## 각성 짝: 스킬 id -> 짝 패시브, 각성 이름, 설명. 아이콘은 items/awaken_<id>.png (art/4. 각성 무기 아이콘)
 const AWAKEN := {
-	"flail": {"passive": "vigor", "name": "별똥 철퇴", "desc": "철퇴 +2, 피해 1.5배"},
+	"flail": {"passive": "vigor", "name": "별똥 철퇴", "desc": "철퇴 +2, 피해 1.3배"},
 	"grimoire": {"passive": "wisdom", "name": "끝없는 장서", "desc": "페이지 2배, 무한 관통"},
 	"holy_disc": {"passive": "area", "name": "태양 고리", "desc": "원반 +2, 궤도 확대"},
-	"plague_cloud": {"passive": "duration", "name": "검은 역병", "desc": "구름 크기 1.6배, 피해 1.5배"},
+	"plague_cloud": {"passive": "duration", "name": "검은 역병", "desc": "구름 크기 1.3배, 피해 1.3배"},
 	"arcane_bolt": {"passive": "multi", "name": "룬 폭풍", "desc": "화살 2배, 3명 관통"},
 	"chain_anchor": {"passive": "armor", "name": "심연의 닻", "desc": "앞뒤를 모두 휩쓸고 범위 확대"},
-	"spin_scythe": {"passive": "might", "name": "피의 초승달", "desc": "낫 +2, 피해 1.5배"},
-	"battle_bell": {"passive": "area", "name": "대성당의 종", "desc": "충격파 2배 빠르게"},
-	"heal_pulse": {"passive": "vigor", "name": "생명의 성가", "desc": "파동 2배 빠르게, 피해 1.5배"},
+	"spin_scythe": {"passive": "might", "name": "피의 초승달", "desc": "낫 +2, 피해 1.3배"},
+	"battle_bell": {"passive": "area", "name": "대성당의 종", "desc": "종이 2배 빠르게 울려 충격파도 2배"},
+	"heal_pulse": {"passive": "vigor", "name": "생명의 성가", "desc": "고동 2배 빠르게 (회복도 2배), 피해 1.3배"},
 	"raise_dead": {"passive": "duration", "name": "해골 기사단", "desc": "하수인 +3, 더 크고 강하게, 소환 빠르게"},
 }
 

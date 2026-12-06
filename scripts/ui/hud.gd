@@ -38,10 +38,14 @@ var _banner: Label
 var _banner_sub: Label
 var _banner_t := 0.0
 var _flash: ColorRect
+var _stage_banner: StageBanner # 스테이지 클리어 축하 띠
+var _stage_tw: Tween
 var _overlay_title: Label
 var _overlay_body: Label
 var _overlay_buttons: HBoxContainer # 일시정지·결과 화면 버튼 (마우스·터치용)
-var _party: Control # 파티 체력 (왼쪽 위): 나 + 동료들
+var _party: Control # 파티 체력 (왼쪽 위): 동료들 (나는 쓰러졌을 때만)
+var _orb: HpOrb # 내 체력 구슬 (왼쪽 아래, 휴대폰은 왼쪽 위)
+var _vignette: ColorRect # 체력이 적으면 화면 가장자리가 붉게 맥박친다
 var _font: Font
 var _mouse_widgets: Array[Control] = [] # 터치 모드에서는 숨기는 마우스용 버튼과 게이지
 var touch: TouchControls
@@ -54,6 +58,15 @@ func _ready() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
+
+	# 체력이 적을 때 화면 가장자리 붉은 맥박 (다른 HUD 아래에 깔린다)
+	_vignette = _rect(root, Color.WHITE)
+	_vignette.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var vm := ShaderMaterial.new()
+	vm.shader = Shader.new()
+	vm.shader.code = VIGNETTE_SHADER
+	_vignette.material = vm
+	_vignette.hide()
 
 	# 경험치 바 (화면 맨 위 전폭)
 	var xp_bg := _rect(root, Color(0.06, 0.05, 0.1, 0.9))
@@ -68,7 +81,7 @@ func _ready() -> void:
 
 	_time = _label(root, 16, Color.WHITE)
 	_time.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_place(_time, Control.PRESET_CENTER_TOP, Vector2(-70, 12), Vector2(140, 20))
+	_place(_time, Control.PRESET_CENTER_TOP, Vector2(-100, 12), Vector2(200, 20))
 
 	_level = _label(root, 11, CY)
 	_level.position = Vector2(8, 12)
@@ -84,21 +97,27 @@ func _ready() -> void:
 	_kills.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_place(_kills, Control.PRESET_TOP_RIGHT, Vector2(-128, 12), Vector2(120, 14))
 
-	# 궁극기 게이지 (왼쪽 아래)
+	# 내 체력 구슬 (왼쪽 아래 구석)
+	_orb = HpOrb.new()
+	_orb.setup(24.0)
+	_place(_orb, Control.PRESET_BOTTOM_LEFT, Vector2(6, -6 - _orb.size.y), _orb.size)
+	root.add_child(_orb)
+
+	# 궁극기 게이지 (체력 구슬 오른쪽)
 	var ult_bg := _rect(root, Color(0.06, 0.05, 0.1, 0.9))
-	_place(ult_bg, Control.PRESET_BOTTOM_LEFT, Vector2(8, -16), Vector2(90, 6))
+	_place(ult_bg, Control.PRESET_BOTTOM_LEFT, Vector2(76, -16), Vector2(90, 6))
 	_ult_fill = _rect(ult_bg, MG)
 	_ult_fill.position = Vector2(1, 1)
 	_ult_fill.size = Vector2(0, 4)
 	_ult_label = _label(root, 9, Color(0.85, 0.8, 0.95))
-	_place(_ult_label, Control.PRESET_BOTTOM_LEFT, Vector2(8, -30), Vector2(0, 0))
+	_place(_ult_label, Control.PRESET_BOTTOM_LEFT, Vector2(76, -30), Vector2(0, 0))
 	# 마우스용: 궁극기 게이지를 누르면 궁극기, 오른쪽 위 버튼은 일시정지
 	var ult_btn := _hit_button(root, "")
-	_place(ult_btn, Control.PRESET_BOTTOM_LEFT, Vector2(4, -34), Vector2(110, 30))
+	_place(ult_btn, Control.PRESET_BOTTOM_LEFT, Vector2(72, -34), Vector2(110, 30))
 	ult_btn.pressed.connect(func() -> void: ult_pressed.emit())
-	# 점멸 버튼 (궁극기 게이지 오른쪽). 아래에서 차오르는 막대가 재사용 대기
+	# 순간이동 버튼 (궁극기 게이지 오른쪽). 아래에서 차오르는 막대가 재사용 대기
 	var blink_bg := _rect(root, Color(0.06, 0.05, 0.1, 0.9))
-	_place(blink_bg, Control.PRESET_BOTTOM_LEFT, Vector2(120, -34), Vector2(30, 28))
+	_place(blink_bg, Control.PRESET_BOTTOM_LEFT, Vector2(188, -34), Vector2(30, 28))
 	_blink_fill = _rect(blink_bg, Color(0.25, 0.89, 1.0, 0.35))
 	_blink_fill.position = Vector2(1, 1)
 	_blink_fill.size = Vector2(28, 26)
@@ -107,7 +126,7 @@ func _ready() -> void:
 	_blink_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_blink_label.size = Vector2(30, 28)
 	var blink_btn := _hit_button(root, "")
-	_place(blink_btn, Control.PRESET_BOTTOM_LEFT, Vector2(120, -34), Vector2(30, 28))
+	_place(blink_btn, Control.PRESET_BOTTOM_LEFT, Vector2(188, -34), Vector2(30, 28))
 	blink_btn.pressed.connect(func() -> void: blink_pressed.emit())
 	var pause_btn := _hit_button(root, "II")
 	_place(pause_btn, Control.PRESET_TOP_RIGHT, Vector2(-26, 28), Vector2(18, 16))
@@ -116,7 +135,7 @@ func _ready() -> void:
 	_status_row = HBoxContainer.new()
 	_status_row.add_theme_constant_override("separation", 2)
 	_status_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_place(_status_row, Control.PRESET_BOTTOM_LEFT, Vector2(8, -54), Vector2(120, 16))
+	_place(_status_row, Control.PRESET_BOTTOM_LEFT, Vector2(76, -54), Vector2(120, 16))
 	root.add_child(_status_row)
 	for nm: String in STATUS_ICONS:
 		var tr := TextureRect.new()
@@ -185,6 +204,11 @@ func _ready() -> void:
 	_banner_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_place(_banner_sub, Control.PRESET_CENTER, Vector2(-250, -50), Vector2(500, 16))
 	_banner_sub.modulate.a = 0.0
+	# 스테이지 클리어 축하 띠 (궁극기 띠와 따로 움직인다. 누르기를 막지 않는다)
+	_stage_banner = StageBanner.new()
+	_stage_banner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_stage_banner.hide()
+	root.add_child(_stage_banner)
 
 	# 일시정지 / 결과 화면
 	_overlay = _rect(root, Color(0.03, 0.02, 0.06, 0.82))
@@ -271,11 +295,27 @@ func toast(text: String) -> void:
 	_toast_t = 2.2
 
 
+## 스테이지 클리어: 화면 가운데에 큰 금빛 띠를 약 2.2초 띄운다 (누르기를 막지 않는다).
+## HUD 에 묶인 트윈으로 움직여서 레벨업 창이 게임을 멈춰도 끝까지 돈다.
+func stage_banner(title: String, sub := "") -> void:
+	if game != null and game.sync != null and Net.is_authority():
+		game.sync.push_event("banner", [title, sub])
+	if _stage_tw != null and _stage_tw.is_valid():
+		_stage_tw.kill()
+	_stage_banner.start(title, sub)
+	_stage_tw = create_tween()
+	_stage_tw.tween_method(_stage_banner.step, 0.0, StageBanner.DUR, StageBanner.DUR)
+	_stage_tw.tween_callback(_stage_banner.hide)
+
+
 ## 한 줄에 한 명: 직업 색 점, 이름, 체력 막대(보호막은 위에 덧칠). 쓰러지면 남은 시간과 부활 진행.
+## 내 체력은 구슬이 보여 주므로, 나는 쓰러졌거나 죽었을 때만 줄에 넣는다.
 func _draw_party() -> void:
 	var y := 0.0
 	for p: Player in game.players:
 		var me: bool = p == game.local_player
+		if me and p.alive and not p.downed:
+			continue
 		var c: Color = p.cdef.color
 		var name: String = p.display_name if p.display_name != "" else p.cdef.name
 		_party.draw_circle(Vector2(3, y + 5), 3.0, c)
@@ -301,6 +341,10 @@ func _draw_party() -> void:
 
 func refresh(delta: float) -> void:
 	var p: Player = game.local_player
+	_orb.track(p, delta)
+	_vignette.visible = _orb.low > 0.0
+	if _vignette.visible:
+		_vignette.material.set_shader_parameter("amount", _orb.low)
 	if p != null:
 		var w: float = _xp_fill.get_parent().size.x - 2.0
 		_xp_fill.size.x = w * clampf(float(p.xp) / p.xp_next, 0.0, 1.0)
@@ -310,15 +354,18 @@ func refresh(delta: float) -> void:
 			_ult_label.text = "%s %.1f초" % [p.cdef.ult_name, p.ult_t]
 			_ult_fill.size.x = 88.0 * clampf(p.ult_t / p.ult_total, 0.0, 1.0)
 		elif p.ult_charge >= 100.0:
-			_ult_label.text = "궁극기 준비! [Space]"
+			_ult_label.text = "궁극기 준비! [Q]"
 		else:
 			_ult_label.text = "궁극기 %d%%" % int(p.ult_charge)
 	_party.queue_redraw()
-	var t: float = game.time
-	_time.text = "%02d:%02d" % [int(t) / 60, int(t) % 60]
+	var t: float = maxf(game.stage_t(), 0.0)
+	if t >= Game.STAGE_LEN:
+		_time.text = "스테이지 %d  보스전" % game.stage_no
+	else:
+		_time.text = "스테이지 %d  %02d:%02d" % [game.stage_no, int(t) / 60, int(t) % 60]
 	if game.fast != 1.0:
 		_time.text += "  ×%s" % str(snappedf(game.fast, 0.1)).trim_suffix(".0")
-	_kills.text = "처치 %d   금화 %d" % [game.kills, game.gold]
+	_kills.text = "처치 %d   금화 %d" % [game.kills, p.gold if p != null else 0]
 	# 보스·엘리트 체력: 참가자는 방장이 보낸 값 (game.boss_hud = [이름, 비율])
 	var bh: Array = game.boss_hud
 	if not game.is_client():
@@ -342,7 +389,7 @@ func refresh(delta: float) -> void:
 		_blink_fill.size.y = 26.0 * (1.0 - cd)
 		_blink_fill.position.y = 1.0 + 26.0 * cd
 		_blink_fill.color = Color(0.25, 0.89, 1.0, 0.7 if cd <= 0.0 else 0.25)
-		_blink_label.text = "점멸" if cd <= 0.0 else "%.0f" % ceilf(p.blink_cd)
+		_blink_label.text = "순간\n이동" if cd <= 0.0 else "%.0f" % ceilf(p.blink_cd)
 	if _banner_t > 0.0:
 		_banner_t -= delta
 		var k := 1.6 - _banner_t # 지난 시간
@@ -370,6 +417,13 @@ func set_touch_mode(on: bool) -> void:
 	for w in _mouse_widgets:
 		w.visible = not on
 	_debug.visible = not on # 오른쪽 아래 궁극기 버튼과 겹친다
+	if on:
+		# 왼쪽 60% 는 어디든 조이스틱이 생기므로 아래쪽은 엄지에 가린다.
+		# 구슬은 작게 왼쪽 위(레벨 글자 아래)로, 동료 목록은 그 오른쪽, 상태 아이콘은 구슬 아래로
+		_orb.setup(18.0)
+		_place(_orb, Control.PRESET_TOP_LEFT, Vector2(4, 24), _orb.size)
+		_party.position = Vector2(_orb.size.x + 10, 28)
+		_place(_status_row, Control.PRESET_TOP_LEFT, Vector2(8, 26 + _orb.size.y), Vector2(120, 16))
 
 
 func overlay_visible() -> bool:
@@ -419,3 +473,391 @@ func _place(c: Control, preset: int, off: Vector2, sz: Vector2) -> void:
 	c.offset_top = off.y
 	c.offset_right = off.x + sz.x
 	c.offset_bottom = off.y + sz.y
+
+
+## 스테이지 클리어 띠: 어두운 띠가 가운데서 양옆으로 펼쳐지고 금빛 선이 위아래를 두른다.
+## 큰 제목이 튀어나오고(커졌다 줄어듦) 빛줄기가 한 번 훑고, 금빛 반짝이가 사방으로 튄다. 그림 파일 없이 도형만 쓴다.
+class StageBanner extends Control:
+	const DUR := 2.2
+	const BAND_Y := -102.0 # 화면 가운데 기준 띠 위쪽 (캐릭터 머리 위)
+	const BAND_H := 66.0
+	const GOLD := Color(1.0, 0.82, 0.36)
+	var _t := 0.0
+	var _title: Label
+	var _sub: Label
+	## 반짝이: [방향, 빠르기, 크기, 색, 늦게 시작, 수명]
+	var _sparks: Array = []
+	var _rng := RandomNumberGenerator.new() # 게임 난수(GameRng)를 건드리지 않게 따로
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_title = _mk(30, Color(1.0, 0.88, 0.42), 8, Color(0.42, 0.14, 0.02))
+		_title.label_settings.shadow_color = Color(1.0, 0.62, 0.15, 0.45)
+		_title.label_settings.shadow_size = 14
+		_title.label_settings.shadow_offset = Vector2.ZERO
+		_put(_title, BAND_Y + 6.0, 40.0)
+		_sub = _mk(12, Color(0.98, 0.95, 1.0), 4, Color(0.06, 0.03, 0.1))
+		_put(_sub, BAND_Y + 45.0, 16.0)
+
+	func _mk(sz: int, c: Color, outline: int, oc: Color) -> Label:
+		var l := Label.new()
+		var ls := LabelSettings.new()
+		ls.font_size = sz
+		ls.font_color = c
+		ls.outline_size = outline
+		ls.outline_color = oc
+		l.label_settings = ls
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(l)
+		return l
+
+	## 가운데 기준 폭 640 줄. 크기를 정한 뒤 회전·크기 중심을 가운데로
+	func _put(l: Label, y: float, h: float) -> void:
+		l.set_anchors_preset(Control.PRESET_CENTER)
+		l.offset_left = -320.0
+		l.offset_right = 320.0
+		l.offset_top = y
+		l.offset_bottom = y + h
+		l.pivot_offset = Vector2(320.0, h * 0.5)
+
+	func start(title: String, sub: String) -> void:
+		_title.text = title
+		_sub.text = sub
+		_sub.visible = sub != ""
+		_sparks.clear()
+		_rng.randomize()
+		for i in 34:
+			# 대부분 옆으로 튀게 (띠를 따라), 몇 개는 위아래로
+			var side := 1.0 if i % 2 == 0 else -1.0
+			var ang := _rng.randf_range(-0.55, 0.55) + (0.0 if side > 0.0 else PI)
+			if i % 7 == 0:
+				ang = _rng.randf_range(-PI, 0.0)
+			var c := GOLD if i % 3 != 0 else Color(1.0, 0.97, 0.85)
+			_sparks.append([Vector2.from_angle(ang), _rng.randf_range(90.0, 260.0), _rng.randf_range(2.0, 4.5), c,
+				_rng.randf_range(0.0, 0.25) + (0.0 if i < 24 else 0.7), _rng.randf_range(0.8, 1.3)])
+		step(0.0)
+		show()
+
+	func step(t: float) -> void:
+		_t = t
+		var out := clampf((DUR - t) / 0.4, 0.0, 1.0) # 끝에 사라짐
+		# 제목: 0.2배에서 1.35배로 튀어나왔다가 1배로, 이후 살짝 숨쉬기
+		var s := 1.0 + 0.02 * sin(t * 5.0)
+		if t < 0.16:
+			s = lerpf(0.2, 1.35, t / 0.16)
+		elif t < 0.34:
+			s = lerpf(1.35, 1.0, (t - 0.16) / 0.18)
+		_title.scale = Vector2.ONE * s
+		_title.modulate.a = clampf(t / 0.08, 0.0, 1.0) * out
+		var ks := clampf((t - 0.28) / 0.25, 0.0, 1.0)
+		_sub.modulate.a = ks * out
+		_sub.position.y = (BAND_Y + 45.0) + size.y * 0.5 + (1.0 - ks) * 8.0
+		queue_redraw()
+
+	func _draw() -> void:
+		var out := clampf((DUR - _t) / 0.4, 0.0, 1.0)
+		var cx := size.x * 0.5
+		var top := size.y * 0.5 + BAND_Y
+		var kin := 1.0 - pow(1.0 - clampf(_t / 0.3, 0.0, 1.0), 3.0)
+		var hw := size.x * 0.5 * kin
+		# 띠: 가운데 진하고 양끝으로 옅어진다
+		var dark := Color(0.06, 0.03, 0.1, 0.78 * out)
+		var clear := Color(dark.r, dark.g, dark.b, 0.0)
+		_grad(cx - hw, cx, top, BAND_H, clear, dark)
+		_grad(cx, cx + hw, top, BAND_H, dark, clear)
+		# 위아래 금빛 선
+		var g := Color(GOLD.r, GOLD.g, GOLD.b, 0.95 * out)
+		var g0 := Color(g.r, g.g, g.b, 0.0)
+		for y: float in [top - 1.0, top + BAND_H - 1.0]:
+			_grad(cx - hw, cx, y, 2.0, g0, g)
+			_grad(cx, cx + hw, y, 2.0, g, g0)
+		# 빛줄기: 띠를 왼쪽에서 오른쪽으로 한 번 훑는다
+		var kw := clampf((_t - 0.22) / 0.7, 0.0, 1.0)
+		if kw > 0.0 and kw < 1.0:
+			var x := lerpf(cx - hw - 80.0, cx + hw + 40.0, kw)
+			var a := 0.3 * sin(kw * PI) * out
+			draw_colored_polygon(PackedVector2Array([Vector2(x + 26.0, top), Vector2(x + 64.0, top),
+				Vector2(x + 38.0, top + BAND_H), Vector2(x, top + BAND_H)]), Color(1.0, 0.97, 0.85, a))
+			draw_colored_polygon(PackedVector2Array([Vector2(x + 70.0, top), Vector2(x + 80.0, top),
+				Vector2(x + 54.0, top + BAND_H), Vector2(x + 44.0, top + BAND_H)]), Color(1.0, 0.97, 0.85, a * 0.6))
+		# 반짝이: 제목 가운데서 사방으로, 마름모가 작아지며 사라진다
+		var o := Vector2(cx, top + 26.0)
+		for sp: Array in _sparks:
+			var age: float = _t - float(sp[4])
+			var life: float = sp[5]
+			if age <= 0.0 or age >= life:
+				continue
+			var k := age / life
+			var d: Vector2 = sp[0]
+			var p := o + d * float(sp[1]) * (1.0 - pow(1.0 - k, 2.0)) + Vector2(0.0, 30.0 * k * k)
+			var r: float = float(sp[2]) * (1.0 - k)
+			if r < 0.4:
+				continue # 너무 작은 마름모는 삼각형 나누기가 실패한다
+			var c: Color = sp[3]
+			c.a = (1.0 - k) * out
+			draw_colored_polygon(PackedVector2Array([p + Vector2(0, -r * 1.6), p + Vector2(r, 0), p + Vector2(0, r * 1.6), p + Vector2(-r, 0)]), c)
+
+	## 가로 그라데이션 사각형 (왼쪽 색 a → 오른쪽 색 b)
+	func _grad(x0: float, x1: float, y: float, h: float, a: Color, b: Color) -> void:
+		if x1 - x0 < 0.5:
+			return
+		draw_polygon(PackedVector2Array([Vector2(x0, y), Vector2(x1, y), Vector2(x1, y + h), Vector2(x0, y + h)]),
+			PackedColorArray([a, b, b, a]))
+
+
+const VIGNETTE_SHADER := """
+shader_type canvas_item;
+uniform float amount = 0.0;
+void fragment() {
+	vec2 p = UV * 2.0 - 1.0;
+	float v = smoothstep(0.5, 1.35, length(p * vec2(0.85, 1.0)));
+	COLOR = vec4(0.7, 0.0, 0.04, v * amount);
+}
+"""
+
+## 구슬 안쪽: 유리 속 붉은 물. 물높이 = 체력 비율, 물결치는 수면, 방금 잃은 체력(옅은 띠)이
+## 천천히 빠지고, 보호막은 물 위에 푸른 층으로 얹힌다. 회복하면 잠깐 초록, 쓰러지면 잿빛.
+const ORB_SHADER := """
+shader_type canvas_item;
+uniform float fill = 1.0;
+uniform float ghost = 1.0;
+uniform float shield = 0.0;
+uniform float flash = 0.0;
+uniform float low = 0.0;
+uniform float hit = 0.0;
+uniform float gray = 0.0;
+
+float surface(float level, float x, float t) {
+	// 가득 차거나 비면 물결을 줄여 구슬 가장자리에 틈이 보이지 않게
+	float amp = 0.028 * smoothstep(0.0, 0.06, level) * smoothstep(1.0, 0.94, level);
+	return level + amp * (sin(x * 5.0 + t * 2.3) * 0.65 + sin(x * 11.0 - t * 3.4) * 0.35);
+}
+
+void fragment() {
+	vec2 p = UV * 2.0 - 1.0;
+	float d = length(p);
+	float aa = fwidth(d) * 1.5;
+	float mask = 1.0 - smoothstep(1.0 - aa, 1.0, d);
+	float h = 1.0 - UV.y; // 바닥 0, 꼭대기 1
+	float t = TIME;
+	float s_hp = surface(fill, p.x, t);
+	float s_gh = surface(ghost, p.x, t + 0.7);
+	float s_sh = surface(min(fill + shield, 1.0), p.x, t + 1.3);
+	// 빈 유리: 아주 어두운 자줏빛, 가운데가 조금 밝다
+	vec3 col = mix(vec3(0.09, 0.03, 0.05), vec3(0.02, 0.01, 0.02), d);
+	// 방금 잃은 체력: 옅은 주홍 띠
+	if (h < s_gh && h >= s_hp) {
+		col = mix(col, vec3(0.95, 0.45, 0.32), 0.6);
+	}
+	if (h < s_hp) {
+		// 물: 바닥은 검붉고 수면 쪽이 밝다, 천천히 도는 소용돌이 무늬
+		float k = clamp(h / max(fill, 0.05), 0.0, 1.0);
+		vec3 deep = vec3(0.28, 0.0, 0.03);
+		vec3 bright = vec3(0.92, 0.07, 0.1);
+		col = mix(deep, bright, pow(k, 0.8));
+		float swirl = sin(p.x * 6.0 + sin(p.y * 4.0 + t * 0.9) * 2.0 + t * 0.6) * sin(p.y * 7.0 - t * 0.7);
+		col += vec3(0.12, 0.01, 0.02) * swirl;
+		// 수면 바로 아래 밝은 줄
+		col = mix(col, vec3(1.0, 0.45, 0.4), smoothstep(0.045, 0.0, s_hp - h) * 0.75);
+		// 회복: 잠깐 초록빛
+		col = mix(col, vec3(0.25, 0.95, 0.45) * (0.55 + 0.45 * k), flash * 0.8);
+	}
+	// 보호막: 물 위 푸르스름한 층, 가볍게 반짝인다
+	if (shield > 0.0 && h >= s_hp && h < s_sh) {
+		float glint = 0.5 + 0.5 * sin(p.x * 14.0 + h * 30.0 - t * 4.0);
+		col = mix(col, vec3(0.55, 0.78, 1.0), 0.65 + 0.15 * glint);
+		col = mix(col, vec3(0.95, 0.98, 1.0), smoothstep(0.035, 0.0, s_sh - h) * 0.8);
+	}
+	// 공 모양 그늘: 가장자리로 갈수록 어둡게
+	col *= mix(1.0, 0.42, smoothstep(0.45, 1.0, d));
+	// 체력이 적으면 안쪽 테두리가 붉게 맥박친다, 맞으면 잠깐 밝게
+	col += vec3(0.9, 0.05, 0.05) * low * smoothstep(0.7, 1.0, d);
+	col += vec3(0.35, 0.1, 0.1) * hit;
+	// 쓰러짐·죽음: 잿빛
+	float lum = dot(col, vec3(0.3, 0.55, 0.15));
+	col = mix(col, vec3(lum) * 0.7, gray);
+	// 유리 광택: 왼쪽 위 넓고 부드러운 빛 + 작은 반짝점, 오른쪽 아래 반사광
+	vec2 q = p - vec2(-0.32, -0.42);
+	float gl = smoothstep(0.42, 0.0, length(q * vec2(1.0, 1.7)));
+	col += vec3(1.0, 0.95, 0.95) * gl * 0.32;
+	col += vec3(1.0) * smoothstep(0.11, 0.0, length(p - vec2(-0.42, -0.5))) * 0.65;
+	float rim_light = smoothstep(0.78, 0.97, d) * smoothstep(0.2, 0.9, p.x + p.y);
+	col += vec3(1.0, 0.75, 0.7) * rim_light * 0.18;
+	COLOR = vec4(col, mask);
+}
+"""
+
+
+## 디아블로풍 체력 구슬 (그림 파일 없이 셰이더와 도형으로 그린다).
+## 뒤판 그림자 → 유리 속 물(셰이더) → 청동 테두리·받침·수치 글자 순서로 겹친다.
+class HpOrb extends Control:
+	var r := 24.0
+	var low := 0.0 # 0~1, 체력이 적을 때 맥박 세기 (HUD 가 화면 가장자리에도 쓴다)
+	var _glass: ColorRect
+	var _front: Control
+	var _font: Font
+	var _ghost := 1.0
+	var _ghost_hold := 0.0
+	var _last_k := -1.0
+	var _last_max := -1.0
+	var _rise := 0.0
+	var _rise_t := 0.0
+	var _flash := 0.0
+	var _hit := 0.0
+	var _t := 0.0
+	var _txt := ""
+	var _state := 0 # 0 살아 있음, 1 쓰러짐, 2 죽음
+	var _bleed := 0.0
+	var _revive := 0.0
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_font = ThemeDB.fallback_font
+		_glass = ColorRect.new()
+		_glass.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var m := ShaderMaterial.new()
+		m.shader = Shader.new()
+		m.shader.code = ORB_SHADER
+		_glass.material = m
+		add_child(_glass)
+		_front = Control.new()
+		_front.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_front.draw.connect(_draw_front)
+		add_child(_front)
+
+	## 반지름을 정하고 크기를 맞춘다 (테두리·받침 몫 8 을 둘레에 더한다)
+	func setup(radius: float) -> void:
+		r = radius
+		size = Vector2.ONE * (r + 8.0) * 2.0
+		_glass.position = Vector2.ONE * 8.0
+		_glass.size = Vector2.ONE * r * 2.0
+		_front.size = size
+		queue_redraw()
+
+	func _mat() -> ShaderMaterial:
+		return _glass.material as ShaderMaterial
+
+	## 매 프레임: 내 캐릭터 값(참가자는 방장이 보낸 hp·max_hp·shield)으로 상태를 갱신한다
+	func track(p: Player, delta: float) -> void:
+		_t += delta
+		if p == null:
+			return
+		var mx: float = maxf(p.max_hp, 1.0)
+		var k := clampf(p.hp / mx, 0.0, 1.0)
+		_state = 2 if not p.alive and not p.downed else (1 if p.downed else 0)
+		_bleed = p.bleed_t
+		_revive = p.revive_progress
+		if _state != 0:
+			k = 0.0
+		if _last_k < 0.0 or not is_equal_approx(mx, _last_max):
+			# 처음이거나 최대 체력이 바뀌었으면(레벨업 등) 번쩍이지 않고 그대로 맞춘다
+			_ghost = maxf(_ghost if _last_k >= 0.0 else k, k)
+			_rise = 0.0
+		elif k > _last_k:
+			# 작은 회복(흡혈 등)이 이어져도 매번 번쩍이지 않게 0.25초 동안 모아서 본다
+			_rise += k - _last_k
+			if _rise > 0.02:
+				_flash = 1.0
+				_rise = 0.0
+		elif k < _last_k:
+			_ghost_hold = 0.45
+			# 자잘한 도트 피해에는 흔들지 않는다 (최대 체력 1.5% 이상 한 번에 잃을 때만)
+			if _last_k - k > 0.015:
+				_hit = 1.0
+		_rise_t -= delta
+		if _rise_t <= 0.0:
+			_rise_t = 0.25
+			_rise = 0.0
+		_last_k = k
+		_last_max = mx
+		# 잃은 체력 띠: 잠깐 머물렀다가 천천히 빠진다. 회복하면 바로 따라 올라간다
+		if k >= _ghost:
+			_ghost = k
+		elif _ghost_hold > 0.0:
+			_ghost_hold -= delta
+		else:
+			_ghost = move_toward(_ghost, k, delta * maxf(0.12, (_ghost - k) * 1.6))
+		_flash = maxf(_flash - delta * 2.2, 0.0)
+		_hit = maxf(_hit - delta * 5.0, 0.0)
+		# 30% 아래: 낮을수록 세고 빠르게 맥박
+		low = 0.0
+		if _state == 0 and k < 0.3:
+			var sev := 1.0 - k / 0.3
+			low = (0.35 + 0.45 * sev) * (0.55 + 0.45 * sin(_t * (5.0 + 4.0 * sev)))
+		var m := _mat()
+		m.set_shader_parameter("fill", k)
+		m.set_shader_parameter("ghost", _ghost)
+		m.set_shader_parameter("shield", 0.0 if _state != 0 else clampf(p.shield / mx, 0.0, 1.0))
+		m.set_shader_parameter("flash", _flash)
+		m.set_shader_parameter("low", maxf(low, 0.0))
+		m.set_shader_parameter("hit", _hit)
+		m.set_shader_parameter("gray", 0.0 if _state == 0 else 1.0)
+		if _state == 1:
+			_txt = "쓰러짐 %d" % ceili(_bleed)
+		elif _state == 2:
+			_txt = "사망"
+		elif p.shield > 0.0:
+			_txt = "%d+%d" % [ceili(p.hp), ceili(p.shield)]
+		else:
+			_txt = "%d / %d" % [ceili(p.hp), ceili(mx)]
+		# 맞으면 살짝 흔들린다
+		_glass.position = Vector2.ONE * 8.0 + Vector2(sin(_t * 70.0), cos(_t * 53.0)) * _hit * 1.2
+		_front.queue_redraw()
+
+	## 뒤판: 구슬 뒤 그림자와 받침대 바닥
+	func _draw() -> void:
+		var c := size * 0.5
+		draw_circle(c + Vector2(0, 1.5), r + 5.0, Color(0, 0, 0, 0.45))
+		draw_circle(c, r + 1.0, Color(0.03, 0.02, 0.03))
+
+	## 앞판: 청동 테두리, 아래를 감싸는 받침, 둘레 징, 위 장식, 수치 글자
+	func _draw_front() -> void:
+		var c := size * 0.5
+		var dark := Color(0.12, 0.09, 0.08)
+		var bronze := Color(0.5, 0.38, 0.24)
+		var light := Color(0.86, 0.7, 0.45)
+		# 테두리: 두꺼운 어두운 띠 + 안팎 밝은 선, 위쪽이 빛을 받아 더 밝다
+		_front.draw_arc(c, r + 2.0, 0.0, TAU, 72, dark, 4.0, true)
+		_front.draw_arc(c, r + 0.4, 0.0, TAU, 72, bronze, 1.0, true)
+		_front.draw_arc(c, r + 4.0, 0.0, TAU, 72, Color(0.32, 0.24, 0.16), 1.0, true)
+		_front.draw_arc(c, r + 0.4, PI * 1.08, PI * 1.92, 32, light, 1.0, true)
+		# 아래를 감싸 쥐는 받침 (양 끝은 갈고리처럼 뾰족)
+		var a0 := PI * 0.14
+		var a1 := PI * 0.86
+		_front.draw_arc(c, r + 5.0, a0, a1, 40, dark, 3.4, true)
+		_front.draw_arc(c, r + 6.4, a0 + 0.05, a1 - 0.05, 40, bronze, 1.0, true)
+		for a: float in [a0, a1]:
+			var dir := Vector2.from_angle(a)
+			var tip := c + dir * (r + 5.0) + dir.orthogonal() * (-1.0 if a == a0 else 1.0) * 5.0
+			var b0 := c + dir * (r + 3.0)
+			var b1 := c + dir * (r + 7.2)
+			_front.draw_colored_polygon(PackedVector2Array([b0, tip, b1]), bronze)
+		# 둘레 징 10개
+		for i in 10:
+			var a := TAU * float(i) / 10.0 - PI * 0.5
+			var pos := c + Vector2.from_angle(a) * (r + 2.0)
+			_front.draw_circle(pos, 1.25, light if sin(a) < 0.0 else bronze)
+		# 꼭대기 마름모 장식
+		var top := c + Vector2(0, -(r + 3.5))
+		_front.draw_colored_polygon(PackedVector2Array([top + Vector2(0, -4.0), top + Vector2(3.0, 0), top + Vector2(0, 3.0), top + Vector2(-3.0, 0)]), dark)
+		_front.draw_colored_polygon(PackedVector2Array([top + Vector2(0, -2.6), top + Vector2(1.8, 0), top + Vector2(0, 1.8), top + Vector2(-1.8, 0)]), Color(0.95, 0.2, 0.22))
+		# 체력이 적으면 테두리 바깥이 붉게 빛난다
+		if low > 0.0:
+			_front.draw_arc(c, r + 3.0, 0.0, TAU, 72, Color(1.0, 0.12, 0.1, low * 0.8), 2.5, true)
+			_front.draw_arc(c, r + 5.5, 0.0, TAU, 72, Color(1.0, 0.1, 0.1, low * 0.3), 3.0, true)
+		# 회복: 테두리에 초록 빛
+		if _flash > 0.0:
+			_front.draw_arc(c, r + 3.0, 0.0, TAU, 72, Color(0.4, 1.0, 0.55, _flash * 0.85), 2.5, true)
+		# 쓰러짐: 남은 시간(빨강)과 부활 진행(초록) 고리
+		if _state == 1:
+			_front.draw_arc(c, r + 2.0, -PI * 0.5, -PI * 0.5 + TAU * clampf(_bleed / Player.BLEED_TIME, 0.0, 1.0), 48, Color(1.0, 0.25, 0.25), 2.0, true)
+			if _revive > 0.0:
+				_front.draw_arc(c, r - 2.0, -PI * 0.5, -PI * 0.5 + TAU * _revive, 48, Color(0.4, 1.0, 0.6), 2.5, true)
+		# 수치: 구슬 한가운데 (아래에 두면 체력이 적을 때 남은 물을 가린다)
+		var fs := 8 if r >= 22.0 else 7
+		var w := r * 2.0 + 8.0
+		var tp := c + Vector2(-w * 0.5, float(fs) * 0.4)
+		var tc := Color(1.0, 0.85, 0.85) if low <= 0.0 else Color(1.0, 0.55 + 0.3 * (1.0 - low), 0.55)
+		_front.draw_string_outline(_font, tp, _txt, HORIZONTAL_ALIGNMENT_CENTER, w, fs, 3, Color(0.05, 0.02, 0.03, 0.95))
+		_front.draw_string(_font, tp, _txt, HORIZONTAL_ALIGNMENT_CENTER, w, fs, tc)

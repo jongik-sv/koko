@@ -1,0 +1,423 @@
+class_name Equipment
+extends RefCounted
+## 장비 (스테이지 사이 '정비' 화면에서 판 안 금화로 산다). 데이터와 계산만 여기 둔다.
+## 장비 칸은 5개(무기·갑옷·목걸이·반지 둘). 아이템 종류(slot)는 weapon/armor/amulet/ring 이고 반지는 ring1·ring2 어느 칸에나 낀다. 효과(mods) 키는 meta.gd 맨 위 설명과 같다.
+## 아이템은 네트워크로 그대로 보낼 수 있게 String/int/float/Dictionary/Array 만 쓴다 (색은 등급 번호로).
+##
+## 아이템 Dictionary:
+##   {id, base, slot, tier, name, desc, price, mods, icon}
+##   id    : 이번 판에서 유일한 문자열 (기반_등급_난수)
+##   tier  : 0 일반, 1 희귀, 2 영웅, 3 전설 (TIER_NAME, TIER_COLOR 의 번호)
+##   price : 살 때 값. 팔 때는 절반 (sell_price)
+##   icon  : res://assets/sprites/equip/<기반>.png (아직 없으면 화면에서 도형으로 대신 그린다)
+## JSON 을 거치면 int 가 float 로 바뀌므로 읽을 때는 늘 int()/float() 로 감싼다.
+
+const SLOTS := ["weapon", "armor", "amulet", "ring1", "ring2"]
+## 아이템 종류 (상점 상품을 종류마다 하나씩 보장할 때 쓴다)
+const KINDS := ["weapon", "armor", "amulet", "ring"]
+const SLOT_NAME := {"weapon": "무기", "armor": "갑옷", "amulet": "목걸이", "ring": "반지", "ring1": "반지 1", "ring2": "반지 2", "trinket": "장신구"}
+## 예전 저장의 장신구 기반 -> 새 종류 (rebuild 가 BASES 의 slot 을 따르므로 기반 id 는 그대로 둔다)
+
+## 등급: 이름, 색, 기본 값, 효과 배수
+const TIER_NAME := ["일반", "희귀", "영웅", "전설"]
+const TIER_COLOR := [
+	Color(0.82, 0.82, 0.88),
+	Color(0.35, 0.72, 1.0),
+	Color(0.82, 0.45, 1.0),
+	Color(1.0, 0.72, 0.22),
+]
+const TIER_PRICE := [40, 90, 180, 350]
+## 좋은 효과(+)에 곱한다. 일반 +8% -> 전설 +24%
+const TIER_MULT := [1.0, 1.5, 2.2, 3.0]
+
+## 정수로만 의미가 있는 키 (player.gd 가 int() 로 읽는다). 등급 배수를 곱하지 않는다
+const INT_KEYS := ["amount", "minion"]
+## 값이 비율이 아니라 절대값인 키 (0.05 = 5%p)
+const ABS_KEYS := ["crit", "armor"]
+
+## 아이템 기반 24개 (칸마다 8개). 효과는 '일반' 등급 기준 값이다.
+## 나쁜 효과(-)는 등급이 올라도 sqrt(배수)만큼만 커진다 (전설 맞바꿈 아이템이 체력 -30% 가 되지 않게).
+## 방어(armor)는 갑옷 칸에만 둔다: 전설이어도 +9% 정도라 직업·패시브·성장과 합쳐도 0.8 상한까지 쉽게 가지 않는다.
+## min_tier: 그 등급 아래로는 나오지 않는다 (투사체 +1 같은 정수 효과는 비싼 등급에서만)
+## pm: 값 배수 (효과가 조금 센 기반은 조금 비싸다)
+const BASES := [
+	# ---------------- 무기: 공격
+	{"id": "w_ember_blade", "slot": "weapon", "name": "잿불 검", "desc": "식지 않는 잿불이 날에 깃든 검", "mods": {"might": 0.08}, "pm": 1.0},
+	{"id": "w_gale_bow", "slot": "weapon", "name": "바람결 활", "desc": "시위가 바람처럼 가볍다", "mods": {"haste": 0.08}, "pm": 1.0},
+	{"id": "w_moon_sickle", "slot": "weapon", "name": "초승달 낫", "desc": "달빛에 벼린 날이 급소를 찾는다", "mods": {"crit": 0.02, "might": 0.04}, "pm": 1.05},
+	{"id": "w_giant_maul", "slot": "weapon", "name": "거인의 철퇴", "desc": "무겁지만 한 방이 크다", "mods": {"might": 0.1, "speed": -0.05}, "pm": 1.0},
+	{"id": "w_twin_fang", "slot": "weapon", "name": "쌍송곳니 단검", "desc": "두 자루가 한 번에 날아간다. 한 발은 가볍다", "mods": {"amount": 1, "might": -0.1, "haste": 0.03}, "pm": 1.1, "min_tier": 2},
+	{"id": "w_storm_staff", "slot": "weapon", "name": "폭풍 지팡이", "desc": "끝에 매달린 구슬에서 번개가 튄다", "mods": {"area": 0.06, "duration": 0.05}, "pm": 1.0},
+	{"id": "w_venom_whip", "slot": "weapon", "name": "독사 채찍", "desc": "스친 자리마다 독이 스민다", "mods": {"status": 0.1}, "pm": 0.95},
+	{"id": "w_blood_axe", "slot": "weapon", "name": "피에 굶주린 도끼", "desc": "주인의 피까지 탐낸다", "mods": {"might": 0.09, "crit": 0.015, "hp": -0.08, "leech": 0.008}, "pm": 1.1},
+	# ---------------- 갑옷: 방어·이동
+	{"id": "a_leather_vest", "slot": "armor", "name": "질긴 가죽 조끼", "desc": "수없이 기운 자국이 남은 조끼", "mods": {"hp": 0.08}, "pm": 0.95},
+	{"id": "a_iron_mail", "slot": "armor", "name": "강철 사슬갑옷", "desc": "촘촘한 고리가 이빨을 막는다", "mods": {"armor": 0.03}, "pm": 1.05},
+	{"id": "a_wind_cloak", "slot": "armor", "name": "바람 망토", "desc": "걸음마다 등을 떠미는 바람", "mods": {"speed": 0.05}, "pm": 1.0},
+	{"id": "a_bulwark_plate", "slot": "armor", "name": "성벽 판금", "desc": "움직이는 성벽. 대신 느리다", "mods": {"armor": 0.03, "hp": 0.05, "speed": -0.05}, "pm": 1.1},
+	{"id": "a_thorn_coat", "slot": "armor", "name": "가시덩굴 외투", "desc": "다가오는 자를 찌르는 덩굴", "mods": {"armor": 0.015, "might": 0.04}, "pm": 1.0},
+	{"id": "a_sage_robe", "slot": "armor", "name": "현자의 로브", "desc": "별자리가 수놓인 깊은 남색 로브", "mods": {"duration": 0.06, "area": 0.04}, "pm": 1.0},
+	{"id": "a_berserk_harness", "slot": "armor", "name": "광전사의 가죽끈", "desc": "몸을 내주고 분노를 얻는다", "mods": {"might": 0.07, "haste": 0.04, "armor": -0.04}, "pm": 1.0},
+	{"id": "a_spirit_shroud", "slot": "armor", "name": "망령의 수의", "desc": "떠도는 혼이 하나 더 따라온다", "mods": {"minion": 1, "hp": 0.04}, "pm": 1.0, "min_tier": 1},
+	# ---------------- 목걸이: 보조
+	{"id": "t_lodestone", "slot": "amulet", "name": "자석석 목걸이", "desc": "흩어진 보석이 저절로 끌려온다", "mods": {"magnet": 0.25}, "pm": 0.85},
+	{"id": "t_hourglass", "slot": "amulet", "name": "모래시계 펜던트", "desc": "모래가 조금 느리게 떨어진다", "mods": {"haste": 0.05, "duration": 0.04}, "pm": 1.0},
+	{"id": "t_phoenix_plume", "slot": "amulet", "name": "불사조 깃털 목걸이", "desc": "아직 식지 않은 깃털", "mods": {"hp": 0.04, "ult_charge": 0.08}, "pm": 1.0},
+	{"id": "t_witch_charm", "slot": "amulet", "name": "마녀의 부적", "desc": "매듭마다 저주가 한 겹씩", "mods": {"status": 0.07, "duration": 0.04}, "pm": 1.0},
+	{"id": "n_blood_pendant", "slot": "amulet", "name": "핏방울 펜던트", "desc": "벤 만큼 피가 돌아온다", "mods": {"leech": 0.02}, "pm": 1.15},
+	# ---------------- 반지: 보조 (두 개까지)
+	{"id": "t_eagle_ring", "slot": "ring", "name": "독수리 눈 반지", "desc": "약점을 놓치지 않는 호박색 눈", "mods": {"crit": 0.025}, "pm": 1.0},
+	{"id": "t_rune_stone", "slot": "ring", "name": "폭주 룬 반지", "desc": "새긴 룬이 쉬지 않고 맥동한다", "mods": {"ult_charge": 0.1, "ult_time": 0.08}, "pm": 1.0},
+	{"id": "t_gambler_dice", "slot": "ring", "name": "도박꾼의 반지", "desc": "주사위 눈이 박혀 있다. 크게 걸고 크게 맞는다", "mods": {"crit": 0.035, "armor": -0.03}, "pm": 1.0},
+	{"id": "t_prism_lens", "slot": "ring", "name": "프리즘 반지", "desc": "빛을 넓게 흩뿌리는 수정", "mods": {"area": 0.08}, "pm": 1.0},
+	{"id": "r_vampire_ring", "slot": "ring", "name": "흡혈귀의 반지", "desc": "차갑고, 피 냄새가 난다", "mods": {"leech": 0.015, "hp": -0.03}, "pm": 1.05},
+]
+
+const ICON_DIR := "res://assets/sprites/equip/"
+
+## 효과 이름 (describe_mods). 순서도 이 순서
+const MOD_NAME := {
+	"might": "피해", "haste": "공격 속도", "crit": "치명타", "area": "범위", "amount": "투사체",
+	"duration": "지속시간", "status": "상태이상", "hp": "최대 체력", "armor": "받는 피해",
+	"speed": "이동 속도", "magnet": "획득 범위", "minion": "하수인", "ult_charge": "궁극기 충전",
+	"ult_time": "궁극기 지속", "leech": "생명력 흡수",
+}
+const WEAPON_MOD_NAME := {"dmg": "피해", "area": "범위", "amt": "발 수", "cd": "재사용 속도"}
+
+
+# ---------------------------------------------------------------- 경제
+## 가정 (판 안 금화):
+##  - 주 수입은 스테이지 클리어 보상(아래). 처치 금화(처치의 약 2.1%가 1금화), 보물 상자 +20, 금화 카드 +25 는 덤이다.
+##  - 스테이지 1 뒤: 50 -> 일반(40 안팎) 하나.
+##  - 스테이지 4-5 뒤: 155~190 -> 영웅(180 안팎) 하나쯤. 팔아서 받는 돈(절반)이 더해져 등급을 갈아 올린다.
+##  - 전설(350)은 스테이지 7-8 무렵 한 번에, 또는 모아서 산다.
+##  - 판은 스테이지 10 까지 (Game.MAX_STAGE). 10 뒤 공식은 예전 끝없는 판에서 쓰던 것으로 남아 있다.
+##  - 협동은 각자 지갑. 동료 장비도 팀 전력이 되므로 사람 수가 많으면 1인당 조금 줄인다 (4인 ×0.85).
+const PARTY_GOLD := [1.0, 1.0, 0.95, 0.9, 0.85]
+
+
+## 스테이지 하나를 깼을 때 한 사람이 받는 금화
+static func stage_clear_gold(stage: int, party_size: int) -> int:
+	var s := maxi(stage, 1)
+	var g := 50.0 + 35.0 * float(mini(s, 10) - 1) + 20.0 * float(maxi(s - 10, 0))
+	var pf: float = PARTY_GOLD[clampi(party_size, 1, PARTY_GOLD.size() - 1)]
+	return int(snappedf(g * pf, 5.0))
+
+
+## 다시 뽑기 값: 싸게 시작해서 같은 정비 화면에서 누를수록 5씩 오른다 (스테이지 1: 7, 12, 17 ...)
+static func reroll_cost(stage: int, rerolls_done: int) -> int:
+	return 5 + 2 * maxi(stage, 1) + 5 * maxi(rerolls_done, 0)
+
+
+## 팔 때 값 = 산 값의 절반 (내림)
+static func sell_price(item: Variant) -> int:
+	if not item is Dictionary or (item as Dictionary).is_empty():
+		return 0
+	return int(float(item.get("price", 0)) * 0.5)
+
+
+## 이 아이템을 사면 실제로 내는 돈. 장비는 판이 끝나도 가방에 남으므로 같은 칸에 있던 것은 팔지 않고 가방으로 간다.
+## 살 수 있는지 = 금화 >= net_cost (UI 와 방장 판정이 같은 규칙을 쓰도록)
+static func net_cost(_equip: Dictionary, item: Dictionary) -> int:
+	return int(item.get("price", 0))
+
+
+## 스테이지가 오를수록 좋은 등급이 잘 나온다. 등급별 가중치 [일반, 희귀, 영웅, 전설]
+##  스테이지 1: 85/15/0/0   3: 67/23/5/0   5: 49/31/15/3   8: 22/40/30/10   10+: 10/40/35/15 근처
+static func tier_weights(stage: int) -> Array:
+	var s := float(maxi(stage, 1) - 1)
+	return [
+		maxf(10.0, 85.0 - 9.0 * s),
+		minf(40.0, 15.0 + 4.0 * s),
+		clampf(5.0 * (s - 1.0), 0.0, 35.0),
+		clampf(2.5 * (s - 2.0), 0.0, 15.0),
+	]
+
+
+static func roll_tier(stage: int, rng: RandomNumberGenerator) -> int:
+	var w := tier_weights(stage)
+	var total := 0.0
+	for v: float in w:
+		total += v
+	var r := rng.randf() * total
+	for i in w.size():
+		r -= float(w[i])
+		if r < 0.0:
+			return i
+	return 0
+
+
+# ---------------------------------------------------------------- 아이템 만들기
+
+static func base_def(base_id: String) -> Dictionary:
+	for b: Dictionary in BASES:
+		if b.id == base_id:
+			return b
+	return {}
+
+
+static func bases_of(slot: String) -> Array:
+	return BASES.filter(func(b: Dictionary) -> bool: return b.slot == slot)
+
+
+## 기반 + 등급 -> 아이템. 같은 rng 로 부르면 같은 id 가 나온다 (방장만 부른다)
+static func make_item(base_id: String, tier: int, rng: RandomNumberGenerator) -> Dictionary:
+	var b := base_def(base_id)
+	if b.is_empty():
+		return {}
+	var t := clampi(maxi(tier, int(b.get("min_tier", 0))), 0, TIER_NAME.size() - 1)
+	var mult: float = TIER_MULT[t]
+	var mods := {}
+	for k: String in b.mods:
+		var v: float = float(b.mods[k])
+		if k in INT_KEYS:
+			mods[k] = int(v)
+		elif v >= 0.0:
+			mods[k] = snappedf(v * mult, 0.005 if k in ABS_KEYS else 0.01)
+		else:
+			mods[k] = snappedf(v * sqrt(mult), 0.005 if k in ABS_KEYS else 0.01)
+	var price := int(snappedf(float(TIER_PRICE[t]) * float(b.get("pm", 1.0)), 5.0))
+	return {
+		"id": "%s_%d_%d" % [b.id, t, rng.randi() % 1000000],
+		"base": b.id,
+		"slot": b.slot,
+		"tier": t,
+		"name": b.name,
+		"desc": b.desc,
+		"price": price,
+		"mods": mods,
+		"icon": ICON_DIR + String(b.id) + ".png",
+	}
+
+
+## 정비 화면 상품 n개. 앞의 4개는 종류(무기·갑옷·목걸이·반지)마다 하나씩 보장하고 나머지는 아무 칸. 같은 기반은 한 번만.
+## 순서는 rng 로 섞는다 (전역 난수를 쓰지 않으므로 같은 시드면 같은 결과)
+static func roll_offers(stage: int, rng: RandomNumberGenerator, n := 5) -> Array:
+	var out: Array = []
+	var used := {}
+	for i in n:
+		var slot: String = KINDS[i] if i < KINDS.size() else KINDS[rng.randi() % KINDS.size()]
+		var tier := roll_tier(stage, rng)
+		# 등급을 먼저 정하고, 그 등급에 나올 수 있는 기반만 고른다 (min_tier)
+		var ok := func(b: Dictionary) -> bool: return not used.has(b.id) and int(b.get("min_tier", 0)) <= tier
+		var pool := bases_of(slot).filter(ok)
+		if pool.is_empty():
+			pool = BASES.filter(ok)
+		if pool.is_empty():
+			pool = BASES.filter(func(b: Dictionary) -> bool: return not used.has(b.id))
+		if pool.is_empty():
+			break
+		var b: Dictionary = pool[rng.randi() % pool.size()]
+		used[b.id] = true
+		out.append(make_item(b.id, tier, rng))
+	# Fisher-Yates (rng 사용)
+	for i in range(out.size() - 1, 0, -1):
+		var j := rng.randi() % (i + 1)
+		var tmp: Variant = out[i]
+		out[i] = out[j]
+		out[j] = tmp
+	return out
+
+
+## 저장·네트워크로 온 아이템을 기반+등급에서 다시 만든다 (효과·값은 늘 이 계산을 따른다: 숫자 흐트러짐·위조 막기).
+## id 는 그대로 둔다. 잘못된 아이템이면 {}
+static func rebuild(item: Variant) -> Dictionary:
+	if not item is Dictionary:
+		return {}
+	var b := base_def(str(item.get("base", "")))
+	if b.is_empty():
+		return {}
+	var it := make_item(b.id, int(item.get("tier", 0)), RandomNumberGenerator.new())
+	it.id = str(item.get("id", it.id))
+	return it
+
+
+## 칸 -> 아이템 묶음을 rebuild (칸이 맞지 않으면 뺀다). 예전 'trinket' 칸은 새 칸으로 옮긴다
+static func rebuild_equip(eq: Variant) -> Dictionary:
+	var out := {}
+	if not eq is Dictionary:
+		return out
+	for slot: String in SLOTS + ["trinket"]:
+		var it := rebuild((eq as Dictionary).get(slot))
+		if it.is_empty():
+			continue
+		var to := slot if fits(it, slot) else target_slot(out, it)
+		if to != "" and not out.has(to):
+			out[to] = it
+	return out
+
+
+## 칸 -> 그 칸에 끼는 아이템 종류 (ring1·ring2 -> ring)
+static func kind_of(slot: String) -> String:
+	return "ring" if slot.begins_with("ring") else slot
+
+
+## 아이템이 이 칸에 맞는가
+static func fits(item: Variant, slot: String) -> bool:
+	return item is Dictionary and slot in SLOTS and str(item.get("slot", "")) == kind_of(slot)
+
+
+## 아이템 종류에 맞는 칸들 (반지는 둘)
+static func slots_for(item: Variant) -> Array:
+	if not item is Dictionary:
+		return []
+	return SLOTS.filter(func(s: String) -> bool: return fits(item, s))
+
+
+## 이 아이템을 끼울 칸. prefer 가 맞으면 그 칸, 아니면 빈 칸, 다 차 있으면 등급이 낮은 쪽 (반지)
+static func target_slot(equip: Dictionary, item: Variant, prefer := "") -> String:
+	var cands := slots_for(item)
+	if cands.is_empty():
+		return ""
+	if prefer in cands:
+		return prefer
+	# 이미 낀 같은 아이템이면 그 칸 그대로
+	for s: String in cands:
+		if equip.get(s) is Dictionary and str(equip[s].get("id", "")) == str(item.get("id", "?")):
+			return s
+	for s: String in cands:
+		if not equip.get(s) is Dictionary:
+			return s
+	var best: String = cands[0]
+	for s: String in cands:
+		if tier_of(equip[s]) < tier_of(equip[best]):
+			best = s
+	return best
+
+
+## 장비 묶음에 아이템을 끼운다 (같은 id 가 다른 칸에 있으면 그 칸은 비운다). 끼운 칸, 실패면 ""
+static func wear(equip: Dictionary, item: Dictionary, prefer := "") -> String:
+	var to := target_slot(equip, item, prefer)
+	if to == "":
+		return ""
+	for s: String in SLOTS:
+		if s != to and equip.get(s) is Dictionary and str(equip[s].get("id", "")) == str(item.get("id", "")):
+			equip.erase(s)
+	equip[to] = item
+	return to
+
+
+## 메뉴 상점(해골 금화) 값: 판 안 값의 1.5배. 가방에서 팔면 판 안 값의 30%
+const COIN_BUY := 1.5
+const COIN_SELL := 0.3
+## 가방 칸 수 (장착한 것 포함)
+const BAG_MAX := 24
+
+
+static func coin_price(item: Variant) -> int:
+	if not item is Dictionary:
+		return 0
+	return int(snappedf(float(item.get("price", 0)) * COIN_BUY, 5.0))
+
+
+static func coin_sell(item: Variant) -> int:
+	if not item is Dictionary:
+		return 0
+	return int(float(item.get("price", 0)) * COIN_SELL)
+
+
+# ---------------------------------------------------------------- 효과 합치기
+
+## 장착한 장비(칸 -> 아이템)의 효과 합
+static func mods_of(equip: Dictionary) -> Dictionary:
+	var m := {}
+	for slot: String in SLOTS:
+		var it: Variant = equip.get(slot)
+		if it is Dictionary and not (it as Dictionary).is_empty():
+			m = merge(m, it.get("mods", {}))
+	return m
+
+
+## 효과 두 개를 합친다 (Meta._add 와 같은 규칙): 숫자는 더하고, 문자열(cap 등)은 a 것을 쓴다 (a 에 없을 때만 b 것)
+static func merge(a: Dictionary, b: Dictionary) -> Dictionary:
+	var m := a.duplicate()
+	for k: Variant in b:
+		var v: Variant = b[k]
+		if v is String or v is StringName:
+			if not m.has(k):
+				m[k] = v
+		elif v is int or v is float or v is bool:
+			var cur: Variant = m.get(k, 0.0)
+			if cur is String or cur is StringName:
+				continue
+			m[k] = float(cur) + float(v)
+	return m
+
+
+## 효과 -> "피해 +12%  치명타 +3%". 0인 효과는 뺀다
+static func describe_mods(mods: Variant) -> String:
+	if not mods is Dictionary:
+		return ""
+	var md: Dictionary = mods
+	var parts: Array[String] = []
+	for k: String in MOD_NAME:
+		if md.has(k):
+			var s := _describe_one(k, md[k])
+			if s != "":
+				parts.append(s)
+	for k: Variant in md:
+		var ks := str(k)
+		if MOD_NAME.has(ks):
+			continue
+		var s := _describe_one(ks, md[k])
+		if s != "":
+			parts.append(s)
+	return "  ".join(parts)
+
+
+static func _describe_one(k: String, v: Variant) -> String:
+	if v is String or v is StringName or not (v is int or v is float):
+		return ""
+	var f := float(v)
+	if is_zero_approx(f):
+		return ""
+	if k in INT_KEYS:
+		return "%s %+d" % [MOD_NAME[k], int(round(f))]
+	var pct := int(round(f * 100.0))
+	if pct == 0:
+		return ""
+	if k == "armor":
+		# 방어는 '받는 피해 -5%' 로 보인다
+		return "%s %+d%%" % [MOD_NAME[k], -pct]
+	if MOD_NAME.has(k):
+		return "%s %+d%%" % [MOD_NAME[k], pct]
+	# 무기별 키 (dmg:<무기> 등)
+	if k.contains(":"):
+		var kind := k.get_slice(":", 0)
+		var wid := k.get_slice(":", 1)
+		if WEAPON_MOD_NAME.has(kind):
+			var wn := _weapon_name(wid)
+			if kind == "amt":
+				return "%s %s %+d" % [wn, WEAPON_MOD_NAME[kind], int(round(f))]
+			return "%s %s %+d%%" % [wn, WEAPON_MOD_NAME[kind], pct]
+	return ""
+
+
+## 무기 이름 (Upgrades 를 직접 부르지 않는다: 장비 계산이 무기 스크립트에 묶이지 않게)
+static func _weapon_name(wid: String) -> String:
+	var up: Script = load("res://scripts/weapons/upgrades.gd")
+	if up != null:
+		var ws: Variant = up.get_script_constant_map().get("WEAPONS")
+		if ws is Dictionary and (ws as Dictionary).has(wid):
+			return str(ws[wid].get("name", wid))
+	return wid
+
+
+# ---------------------------------------------------------------- 화면용 도우미
+
+static func tier_of(item: Variant) -> int:
+	if not item is Dictionary:
+		return 0
+	return clampi(int(item.get("tier", 0)), 0, TIER_NAME.size() - 1)
+
+
+static func tier_color(t: int) -> Color:
+	return TIER_COLOR[clampi(t, 0, TIER_COLOR.size() - 1)]
+
+
+static func tier_name(t: int) -> String:
+	return TIER_NAME[clampi(t, 0, TIER_NAME.size() - 1)]
+
+
+static func slot_name(slot: String) -> String:
+	return SLOT_NAME.get(slot, slot)

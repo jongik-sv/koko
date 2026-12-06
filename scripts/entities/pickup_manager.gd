@@ -11,6 +11,7 @@ class Pickup:
 	var value := 1
 	var pos := Vector2.ZERO
 	var pulled := false
+	var to: Node2D = null # 자석으로 끌려가는 대상 (금화는 자석을 먹은 사람 몫). 없으면 가장 가까운 사람
 	var speed := 0.0
 	var sprite: Sprite2D
 
@@ -63,8 +64,9 @@ func drop(kind: String, pos: Vector2, value := 1) -> void:
 	p.alive = true
 	p.kind = kind
 	p.value = value
-	p.pos = pos
+	p.pos = game.props.resolve(pos, 5.0) if game != null and game.props != null else pos # 장애물 안에 떨어지지 않게
 	p.pulled = false
+	p.to = null
 	p.speed = 0.0
 	p.sprite.texture = _gem_tex(value) if kind == "xp" else _tex[kind]
 	p.sprite.scale = Vector2.ONE * (0.42 if kind == "xp" else 0.55)
@@ -74,10 +76,35 @@ func drop(kind: String, pos: Vector2, value := 1) -> void:
 	active.append(p)
 
 
+## 스테이지가 끝나면: 남은 보석·금화·상자를 가장 가까운 플레이어가 곧바로 줍는다
+func collect_all() -> void:
+	for p: Pickup in active:
+		if not p.alive:
+			continue
+		var pl: Node2D = game.nearest_player(p.pos)
+		if pl == null:
+			p.alive = false
+			continue
+		_collect(p, pl)
+
+
 func pull_all_xp() -> void:
 	for p: Pickup in active:
 		if p.alive and p.kind == "xp":
 			p.pulled = true
+
+
+## 자석: 맵의 모든 보석과 금화를 끌어온다. 금화는 by(자석을 먹은 사람)에게 간다 (협동에서 금화는 각자 지갑)
+## 물약·상자는 끌어오지 않는다 (체력이 가득할 때 물약이 낭비되지 않게, 상자는 직접 열러 가게)
+func pull_all_loot(by: Node2D) -> void:
+	for p: Pickup in active:
+		if not p.alive:
+			continue
+		if p.kind == "xp":
+			p.pulled = true
+		elif p.kind == "coin":
+			p.pulled = true
+			p.to = by
 
 
 func update(delta: float) -> void:
@@ -93,6 +120,8 @@ func update(delta: float) -> void:
 			continue
 		i += 1
 		var pl: Node2D = game.nearest_player(p.pos)
+		if p.to != null and is_instance_valid(p.to) and p.to.alive:
+			pl = p.to
 		if pl == null:
 			continue
 		var to: Vector2 = pl.position + Vector2(0, -8) - p.pos
@@ -117,12 +146,12 @@ func _collect(p: Pickup, pl: Node2D) -> void:
 		"potion":
 			pl.heal(pl.max_hp * 0.3)
 		"magnet":
-			pull_all_xp()
-			game.hud.toast("자석! 모든 보석을 끌어옵니다")
+			pull_all_loot(pl)
+			game.hud.toast("자석! 모든 보석과 금화를 끌어옵니다")
 		"chest":
 			game.open_chest(pl)
 		"coin":
-			game.gold += p.value
+			pl.add_gold(p.value)
 			game.fx.play("cel_coin", p.pos, 1.0, Color(1.4, 1.3, 1.0), 14.0, true, 0.0, 6.0)
 
 

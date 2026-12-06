@@ -23,7 +23,7 @@ func fire() -> void:
 		m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 		s.material = m
 		game.pickups.add_child(s)
-	var r: float = (22.0 + level * 2.0) * area() * aw(1.0, 1.6)
+	var r: float = (22.0 + level * 2.0) * area() * aw(1.0, 1.3) # 각성 크기 1.6 → 1.3 (2026-12-07)
 	s.texture = FRAMES[GameRng.rng.randi() % FRAMES.size()]
 	s.scale = Vector2.ONE * r / 22.0
 	s.self_modulate = aw(Color(0.9, 1.4, 0.7, 0.8), Color(1.2, 0.5, 1.6, 0.9))

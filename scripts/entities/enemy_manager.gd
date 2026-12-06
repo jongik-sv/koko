@@ -33,11 +33,13 @@ class Enemy:
 	var vuln_amt := 0.0
 	var mark_t := 0.0 # 죽음의 표식
 	var thorn_acc := 0.0
+	var contact_cd := 0.0 # 접촉 피해 재사용 대기 (닿으면 한 대 치고 잠깐 쉰다)
 	var tgt := Vector2.ZERO # 가고일: 내리꽂을 위치
 	var lift := 0.0 # 가고일: 떠오른 높이 (표시만)
 	var ghost_t := 0.0 # 유령: 반투명 주기
 	var phased := false # 유령: 반투명 중 (받는 피해 절반)
-	var ai: BossTreant = null # 보스 전용 행동
+	var walk := true # 땅을 걷는다: 맵 장애물에 막힌다 (유령·박쥐·가고일·보스는 넘어 다닌다)
+	var ai: Variant = null # 보스 전용 행동 (BossTreant 또는 BossBase 하위: update, winding, on_death)
 	var sprite: Sprite2D
 	# 속성 상태이상 (Elem). spawn() 에서 모두 초기화한다 (풀에서 재사용하므로).
 	var chill_n := 0 # 냉각 중첩 0~3
@@ -59,7 +61,20 @@ class Enemy:
 	var stag := 0.0 # 보스·엘리트 무력화 게이지
 	var stag_need := 100.0
 	var stag_t := 0.0 # 무력화: 멈추고 받는 피해 +30%
+	# 강화 (EnemyDefs.AFFIXES). spawn() 에서 모두 초기화한다.
+	var affixes: Array = [] # 붙은 강화 키
+	var champ := false # 엘리트 쪽 수치를 쓰는지 (보물 상자 미니 엘리트, 암흑 기사 대장)
+	var base_scale := 1.0 # 스프라이트 기본 크기 (피격 찌그러짐 뒤 돌아갈 크기)
+	var shield_n := 0
+	var shield_t := 0.0 # 엘리트 보호막이 다시 차오를 때까지
+	var aura_cd := 0.0 # 냉기 오라: 다음 냉각까지
+	var regen_fx := 0.0
+	var enraged := false
+	var aura: Sprite2D = null # 바닥 원 (엘리트·냉기) 또는 보호막 방울. 관리자 직속이라 참가자에게도 보인다
 
+
+## 접촉 피해 간격 (초). 한 번에 초당 피해 × 이 값만큼 준다
+const CONTACT_CD := 0.5
 
 var game: Node
 var active: Array = []
@@ -75,12 +90,32 @@ var _hit_until := {} # 플레이어 instance id -> 예고 공격 피해를 다�
 const MAX_DIVERS := 2
 const HIT_GRACE := 0.5 # 예고 공격에 맞은 뒤 이 시간 동안은 예고 공격 피해를 더 받지 않는다 (겹친 원 연타 방지)
 
+# 강화 (EnemyDefs.AFFIXES)
+const AFFIX_CHANCE := 0.02 # 일반 적 1스테이지 확률. 스테이지마다 +1%p (9스테이지부터 10%)
+const AFFIX_CHANCE_MAX := 0.10
+const AFFIX_NORMAL_CAP := 8 # 동시에 살아 있는 강화 일반 적 최대 수 (협동 전송량, 난이도). 7스테이지부터 1마리씩 늘어 10스테이지 12
+const AFFIX_HP := 1.6 # 강화된 일반 적 체력 배율
+var _affix_mode := 0 # 0 보통, 1 시험(--affix-test: 일반 적 35%, 12마리), -1 끄기(--no-affix)
+var _affix_normals := 0 # 살아 있는 강화 일반 적 수 (update 에서 센다)
+var _no_roll := 0 # 보스 행동 중 소환하는 적에는 강화를 붙이지 않는다
+var _elite_q: Array[String] = [] # 이번 프레임 나온 강화 엘리트 이름 (게임 쪽 알림 뒤에 덮어 알린다)
+var _blasts: Array = [] # 폭발 강화: [위치, 반지름, 남은 시간, 피해, 이름]
+var _aura_pool: Array[Sprite2D] = []
+var _aura_add := CanvasItemMaterial.new()
+
 
 func _ready() -> void:
 	y_sort_enabled = true
+	_aura_add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	for a in OS.get_cmdline_user_args():
+		if a == "--affix-test":
+			_affix_mode = 1
+		elif a == "--no-affix":
+			_affix_mode = -1
 
 
-func spawn(kind: String, pos: Vector2, hp_mult := 1.0) -> Enemy:
+## roll: 강화를 굴릴지. 분대원·분열 조각은 false (보스 소환은 _no_roll 로 막는다)
+func spawn(kind: String, pos: Vector2, hp_mult := 1.0, roll := true) -> Enemy:
 	var def: Dictionary = EnemyDefs.DEFS[kind]
 	var e: Enemy = _pool.pop_back() if not _pool.is_empty() else null
 	if e == null:
@@ -96,7 +131,7 @@ func spawn(kind: String, pos: Vector2, hp_mult := 1.0) -> Enemy:
 	e.pos = pos
 	e.knock = Vector2.ZERO
 	e.radius = def.radius
-	e.speed = def.speed
+	e.speed = def.speed * (1.0 if def.get("boss", false) or game == null or not game.has_method("stage_speed") else game.stage_speed())
 	e.dmg = def.dmg
 	e.elite = def.get("elite", false)
 	e.alive = true
@@ -127,6 +162,7 @@ func spawn(kind: String, pos: Vector2, hp_mult := 1.0) -> Enemy:
 	e.stag_need = 100.0 if def.get("boss", false) else 60.0
 	e.stag_t = 0.0
 	e.thorn_acc = 0.0
+	e.contact_cd = 0.0
 	e.phase = GameRng.rng.randf() * TAU
 	e.charge_cd = 3.0
 	e.charge_state = 0
@@ -135,12 +171,17 @@ func spawn(kind: String, pos: Vector2, hp_mult := 1.0) -> Enemy:
 	e.lift = 0.0
 	e.ghost_t = GameRng.rng.randf() * 4.0
 	e.phased = false
+	e.walk = not (def.get("ghost", false) or def.has("dive") or def.get("weave", false) or def.get("boss", false))
 	e.ai = null
 	if def.has("dive"):
 		e.charge_cd = 1.5 + GameRng.rng.randf() * 2.0
 	elif def.get("ghost", false):
 		e.charge_cd = 2.0 + GameRng.rng.randf() * 3.0 # 냉기 구슬 첫 발
+	elif def.has("ranged"):
+		e.charge_cd = 1.0 + GameRng.rng.randf() * def.ranged.cd
 	var tex_path: String = def.tex
+	if def.has("art") and ResourceLoader.exists(def.art):
+		tex_path = def.art
 	if def.has("texs"):
 		tex_path = def.texs[GameRng.rng.randi() % def.texs.size()]
 	var tex: Texture2D = _tex.get(tex_path)
@@ -154,20 +195,286 @@ func spawn(kind: String, pos: Vector2, hp_mult := 1.0) -> Enemy:
 	e.sprite.self_modulate = Color.WHITE
 	e.sprite.modulate = def.get("mod", Color.WHITE)
 	e.sprite.show()
+	e.affixes = []
+	e.champ = false
+	e.base_scale = def.scale
+	e.shield_n = 0
+	e.shield_t = 0.0
+	e.aura_cd = 0.0
+	e.regen_fx = 0.0
+	e.enraged = false
+	_free_aura(e)
 	active.append(e)
 	if def.get("boss", false):
-		e.ai = BossTreant.new(self, e)
+		e.ai = _make_boss_ai(def.get("ai", "treant"), e)
+	elif roll and _no_roll == 0:
+		_roll_affixes(e)
 	# 분대: 같은 체력 배율로 부하를 주변에 함께 내보낸다
 	if def.has("squad"):
 		var sq: Array = def.squad
 		for k in int(sq[1]):
 			var off := Vector2.RIGHT.rotated(TAU * k / float(sq[1])) * (e.radius * 2.6)
-			spawn(sq[0], pos + off, hp_mult)
+			spawn(sq[0], pos + off, hp_mult, false)
 	return e
+
+
+# ---------------------------------------------------------------- 강화 (무작위 버프)
+
+## 엘리트(보물 상자 미니 엘리트, 암흑 기사 대장)는 늘, 일반 적은 가끔 강화를 붙인다
+func _roll_affixes(e: Enemy) -> void:
+	if _affix_mode < 0:
+		return
+	var def := e.def
+	var champ: bool = def.get("chest", false) or def.get("elite", false)
+	var sn: int = game.stage_no if game != null else 1
+	var n := 0
+	if champ:
+		n = 3 if sn >= 7 else (2 if sn >= 3 else 1)
+	else:
+		var chance := minf(AFFIX_CHANCE + 0.01 * (sn - 1), AFFIX_CHANCE_MAX)
+		var cap := AFFIX_NORMAL_CAP + maxi(sn - 6, 0)
+		if _affix_mode == 1:
+			chance = 0.35
+			cap = 12
+		if _affix_normals < cap and GameRng.rng.randf() < chance:
+			n = 1
+			_affix_normals += 1 # 같은 프레임에 여럿 나와도 상한을 넘지 않게 (update 에서 다시 센다)
+	if n == 0:
+		return
+	var cand: Array = []
+	for k: String in EnemyDefs.AFFIXES:
+		if k == "split" and (champ or def.has("split") or def.has("squad")):
+			continue
+		if k == "frost" and def.has("ranged"):
+			continue
+		# 1스테이지 엘리트는 싸움을 늘이는 방어 강화를 받지 않는다 (화력이 약한 초반 빌드가 보스와 겹쳐 무너지지 않게)
+		if champ and sn == 1 and k in ["iron", "regen", "shield", "rage"]:
+			continue
+		cand.append(k)
+	for i in n:
+		var a: String = cand[GameRng.rng.randi() % cand.size()]
+		cand.erase(a)
+		e.affixes.append(a)
+	_apply_affixes(e, champ)
+
+
+func _apply_affixes(e: Enemy, champ: bool) -> void:
+	var AF := EnemyDefs.AFFIXES
+	e.champ = champ
+	var names: Array[String] = []
+	var col := Color(0, 0, 0, 0)
+	for a: String in e.affixes:
+		var ad: Dictionary = AF[a]
+		names.append(ad.name)
+		col += ad.col
+		match a:
+			"swift":
+				e.speed *= ad.spd_e if champ else ad.spd
+			"rage":
+				e.dmg *= ad.dmg
+			"shield":
+				e.shield_n = ad.hits_e if champ else ad.hits
+			"iron":
+				e.base_scale *= 1.06
+	col /= float(e.affixes.size())
+	col.a = 1.0
+	# 이름은 정의를 복사해 바꾼다: HUD 체력바·협동 참가자 체력바가 def.name 을 그대로 쓴다
+	var d: Dictionary = e.def.duplicate()
+	d["name"] = "%s %s" % [" · ".join(names), e.def.name]
+	if not champ:
+		e.max_hp *= AFFIX_HP
+		e.hp = e.max_hp
+		d["hp"] = float(e.def.hp) * AFFIX_HP # 투사체 피해 배율(_shot_scale)·분열 체력은 원래 배율대로
+		e.base_scale *= 1.15
+		e.radius *= 1.1
+	e.def = d
+	e.sprite.modulate = e.def.get("mod", Color.WHITE) * col
+	e.sprite.scale = Vector2.ONE * e.base_scale
+	_make_aura(e, col)
+	if champ:
+		_elite_q.append(d.name)
+		game.fx.react_text(e.pos + Vector2(0, -e.radius * 3.4), " · ".join(names), Color(1.0, 0.85, 0.4))
+	print("[affix] spawn kind=%s affixes=%s elite=%s stage=%d t=%.0f" % [e.kind, ",".join(e.affixes), champ, game.stage_no, game.time])
+
+
+## 바닥 원·보호막 방울: 강화 적 하나에 스프라이트 하나 (전송량). 모양은 바뀌지 않게 두어 위치만 보낸다
+func _make_aura(e: Enemy, col: Color) -> void:
+	var path := ""
+	var size := 0.0
+	var tint := Color.WHITE
+	var top := false
+	if "frost" in e.affixes:
+		var ad: Dictionary = EnemyDefs.AFFIXES.frost
+		path = FX2 + "fd_ice_0.png"
+		size = (ad.r_e if e.champ else ad.r) * 2.0
+		tint = Color(0.7, 0.95, 1.25, 0.2)
+	elif e.champ:
+		path = FX2 + "fd_holy_0.png"
+		size = e.radius * 3.6
+		tint = Color(col.r * 0.9, col.g * 0.9, col.b * 0.9, 0.9)
+	elif "shield" in e.affixes:
+		path = FX2 + "wp_frost_ring_0.png"
+		size = e.radius * 3.0
+		tint = Color(1.5, 1.4, 1.0, 0.75)
+		top = true
+	if path == "" or not ResourceLoader.exists(path):
+		return
+	var tex: Texture2D = _tex.get(path)
+	if tex == null:
+		tex = load(path)
+		_tex[path] = tex
+	var s: Sprite2D = _aura_pool.pop_back() if not _aura_pool.is_empty() else null
+	if s == null:
+		s = Sprite2D.new()
+		s.material = _aura_add
+		add_child(s)
+	s.texture = tex
+	s.scale = Vector2.ONE * (size / float(tex.get_width()))
+	s.self_modulate = tint
+	s.z_index = 1 if top else -1
+	# 방울은 몸 가운데에 (y 정렬은 발 위치로 하고 그림만 올린다)
+	s.offset = Vector2(0, -e.radius * 1.1 / s.scale.y) if top else Vector2.ZERO
+	s.position = e.pos + (Vector2(0, 1) if top else Vector2.ZERO)
+	s.show()
+	e.aura = s
+
+
+func _free_aura(e: Enemy) -> void:
+	if e.aura != null:
+		e.aura.hide()
+		_aura_pool.append(e.aura)
+		e.aura = null
+
+
+## 강화 효과 (매 프레임, 살아 있는 강화 적만)
+func _affix_tick(e: Enemy, delta: float) -> void:
+	var AF := EnemyDefs.AFFIXES
+	for a: String in e.affixes:
+		match a:
+			"regen":
+				if e.hp < e.max_hp:
+					var rate: float = AF.regen.heal_e if e.champ else AF.regen.heal
+					if e.burn_t > 0.0 or e.poison_t > 0.0:
+						rate *= 0.5
+					e.hp = minf(e.max_hp, e.hp + e.max_hp * rate * delta)
+					e.regen_fx -= delta
+					if e.regen_fx <= 0.0:
+						e.regen_fx = 1.6
+						game.fx.ring(e.pos, e.radius * 1.6, Color(0.5, 1.6, 0.6), 0.35)
+			"rage":
+				if not e.enraged and e.hp < e.max_hp * float(AF.rage.rage_at):
+					e.enraged = true
+					e.speed *= AF.rage.rage_spd_e if e.champ else AF.rage.rage_spd
+					e.base_scale *= 1.1
+					e.sprite.scale = Vector2.ONE * e.base_scale
+					game.fx.react_text(e.pos + Vector2(0, -e.radius * 3.0), "분노!", Color(1.0, 0.35, 0.3))
+			"shield":
+				if e.champ and e.shield_n <= 0:
+					e.shield_t -= delta
+					if e.shield_t <= 0.0:
+						e.shield_n = AF.shield.hits_e
+						game.fx.ring(e.pos + Vector2(0, -e.radius), e.radius * 2.0, Color(1.5, 1.4, 1.0), 0.4)
+			"frost":
+				e.aura_cd -= delta
+				if e.aura_cd <= 0.0:
+					e.aura_cd = 0.5
+					var r: float = AF.frost.r_e if e.champ else AF.frost.r
+					for p in game.players:
+						if is_instance_valid(p) and p.alive and p.position.distance_to(e.pos) < r + p.radius:
+							p.apply_status("chill")
+
+
+## 보호막: 지속 피해가 아닌 타격 한 번을 막는다. 막았으면 true
+func _shield_block(e: Enemy) -> bool:
+	if e.shield_n <= 0:
+		return false
+	e.shield_n -= 1
+	e.flash = 0.06
+	game.fx.ring(e.pos + Vector2(0, -e.radius), e.radius * 1.5, Color(1.5, 1.4, 1.0), 0.18)
+	if e.shield_n == 0:
+		game.fx.react_text(e.pos + Vector2(0, -e.radius * 3.0), "보호막 깨짐", Color(1.0, 0.9, 0.5))
+		e.shield_t = EnemyDefs.AFFIXES.shield.refill
+		if not e.champ:
+			_free_aura(e) # 일반 적은 방울이 사라진다 (다시 차지 않음)
+	return true
+
+
+## 강화 적이 죽을 때: 폭발 예고, 분열, 추가 보상
+func _affix_death(e: Enemy) -> void:
+	var AF := EnemyDefs.AFFIXES
+	var n := e.affixes.size()
+	if "volatile" in e.affixes:
+		var ad: Dictionary = AF.volatile
+		var r: float = ad.r_e if e.champ else ad.r
+		var t: float = ad.delay
+		var dmg: float = e.dmg * float(ad.mult) * _shot_scale(e)
+		game.fx.telegraph(e.pos, r, t)
+		add_danger(e.pos, r, t + 0.15)
+		_blasts.append([e.pos, r, t, dmg, e.kind])
+	if "split" in e.affixes:
+		var m: float = e.max_hp / float(e.def.hp) * float(AF.split.hp)
+		for s in 2:
+			var off := Vector2.RIGHT.rotated(GameRng.rng.randf() * TAU) * 6.0
+			var c := spawn(e.kind, e.pos + off, m, false)
+			c.base_scale *= 0.72
+			c.radius *= 0.75
+			c.sprite.scale = Vector2.ONE * c.base_scale
+			c.sprite.modulate = c.def.get("mod", Color.WHITE) * Color(1.2, 0.85, 1.3)
+			c.knock = off * 20.0
+	# 보상: 엘리트는 보석·금화 더, 일반 적은 금화 하나 + 물약 조금 (경험치는 _kill 에서 ×2 씩)
+	if e.champ:
+		for k in 4 * n:
+			game.pickups.drop("xp", e.pos + Vector2.RIGHT.rotated(TAU * (k + 0.5) / (4 * n)) * 30.0, 10)
+		game.pickups.drop("coin", e.pos + Vector2(0, 12), 4 * n)
+	else:
+		game.pickups.drop("coin", e.pos + Vector2(6, 4), n)
+		if GameRng.rng.randf() < 0.05:
+			game.pickups.drop("potion", e.pos + Vector2(-6, 4))
+
+
+func _update_blasts(delta: float) -> void:
+	var i := 0
+	while i < _blasts.size():
+		var b: Array = _blasts[i]
+		b[2] -= delta
+		if b[2] > 0.0:
+			i += 1
+			continue
+		_blasts.remove_at(i)
+		game.fx.ring(b[0], b[1], Color(1.8, 0.9, 0.35), 0.35)
+		game.fx.play("rx_overload", b[0], b[1] / 22.0, Color(1.5, 1.0, 0.7), 14.0, true, 0.0, 6.0)
+		game.fx.shake(2.0)
+		hit_players(b[0], b[1], b[3], b[4] + " affix blast")
+
+
+## 보스 행동 고르기 (EnemyDefs 의 "ai")
+func _make_boss_ai(ai: String, e: Enemy) -> RefCounted:
+	match ai:
+		"frost_witch":
+			return BossFrostWitch.new(self, e)
+		"web_queen":
+			return BossWebQueen.new(self, e)
+		"cinder_colossus":
+			return BossCinderColossus.new(self, e)
+		"bone_monarch":
+			return BossBoneMonarch.new(self, e)
+	return BossTreant.new(self, e)
 
 
 func update(delta: float) -> void:
 	_update_shots(delta)
+	_update_blasts(delta)
+	# 강화 엘리트 알림: 게임 쪽 "엘리트 등장" 알림 뒤에 강화 이름을 넣은 알림으로 덮는다
+	if not _elite_q.is_empty():
+		game.hud.toast("엘리트 등장: %s" % " / ".join(_elite_q))
+		_elite_q.clear()
+	var di := 0
+	while di < dangers.size():
+		dangers[di][2] -= delta
+		if dangers[di][2] <= 0.0:
+			dangers.remove_at(di)
+		else:
+			di += 1
 	_update_pools(delta)
 	# 죽은 적 정리
 	var i := 0
@@ -177,13 +484,17 @@ func update(delta: float) -> void:
 			active[i] = active[active.size() - 1]
 			active.pop_back()
 			e.sprite.hide()
+			_free_aura(e)
 			_pool.append(e)
 		else:
 			i += 1
 	_grid.clear()
 	_diving = 0
+	_affix_normals = 0
 	for e: Enemy in active:
 		_grid.insert(e.pos, e)
+		if not e.affixes.is_empty() and not e.champ:
+			_affix_normals += 1
 		if e.charge_state != 0 and e.def.has("dive"):
 			_diving += 1
 
@@ -209,6 +520,8 @@ func update(delta: float) -> void:
 			continue
 		if e.chill_t > 0.0:
 			spd *= 1.0 - e.chill_n * (0.067 if _big(e) else 0.15)
+		if not e.affixes.is_empty():
+			_affix_tick(e, delta)
 		# 빙결·기절·무력화: 제자리에 멈추고 행동·접촉 피해를 쉰다
 		var held := e.freeze_t > 0.0 or e.stun_t > 0.0 or e.stag_t > 0.0
 		if held:
@@ -230,8 +543,10 @@ func update(delta: float) -> void:
 				e.charge_cd -= delta
 				if e.charge_cd <= 0.0:
 					e.charge_cd = 7.0 + GameRng.rng.randf() * 3.0
-					if dist < 140.0 and _shots.size() < MAX_SHOTS:
+					if dist < 140.0 and _shots.size() < MAX_GHOST_SHOTS:
 						_shoot(e.pos + Vector2(0, -e.radius), (target.position - e.pos).normalized() * 62.0, e.dmg * 0.25, "chill")
+		if e.def.has("ranged") and target != null:
+			dir = _ranged_ai(e, target, dir, dist, delta, held)
 		if held:
 			dir = Vector2.ZERO
 		elif e.def.get("charge", false):
@@ -242,11 +557,17 @@ func update(delta: float) -> void:
 			spd = _dive_ai(e, target, dist, spd, delta)
 			if e.charge_state == 2:
 				dir = Vector2.ZERO
-		if e.ai != null and not held:
+		if e.ai != null and held:
+			_no_roll += 1
+			e.ai.hold_tick(e, delta) # 빙결·기절 중에도 이미 띄운 예고는 제시간에 터진다 (예고 원과 어긋나지 않게)
+			_no_roll -= 1
+		elif e.ai != null:
+			_no_roll += 1
 			spd *= e.ai.update(e, delta, target)
+			_no_roll -= 1
 			if not e.alive:
 				continue
-		if e.def.get("heavy", false):
+		if e.def.get("heavy", false) or "iron" in e.affixes:
 			e.knock = Vector2.ZERO
 		# 서로 밀어내기 (유령, 내리꽂는 가고일은 무리를 통과한다)
 		var sep := Vector2.ZERO
@@ -268,21 +589,30 @@ func update(delta: float) -> void:
 				cnt += 1
 				if cnt >= 6:
 					break
+		if e.walk and spd > 0.0:
+			dir = game.props.steer(e.pos, dir, e.radius, 1.0 if (e.id & 1) == 1 else -1.0) # 장애물 둘레로 돌아간다
 		e.pos += dir * spd * delta + sep * 0.5 + e.knock * delta
+		e.pos = game.clamp_arena(e.pos, e.radius)
+		if e.walk:
+			e.pos = game.props.resolve(e.pos, e.radius)
 		e.knock = e.knock.move_toward(Vector2.ZERO, 700.0 * delta)
-		# 접촉 피해
-		if target != null and not held and dist < e.radius + target.radius:
-			var th: float = target.apply_contact(e.dmg * delta)
+		# 접촉 피해: 닿아 있는 동안 매 프레임 깎지 않고, 0.5초마다 한 대(초당 피해 × 0.5)씩 친다 (초당 피해는 예전과 같다).
+		# (같은 방향으로 함께 움직이면 계속 붙어 있어 체력이 한꺼번에 녹던 문제)
+		e.contact_cd = maxf(e.contact_cd - delta, 0.0)
+		if target != null and not held and dist < e.radius + target.radius and e.contact_cd <= 0.0:
+			e.contact_cd = CONTACT_CD
+			# 튕겨 내기는 하지 않는다 (해 보니 붙어 있는 시간이 줄어 받는 피해가 절반 아래로 떨어져 너무 쉬워짐)
+			var th: float = target.apply_contact(e.dmg * CONTACT_CD)
 			if e.charge_state == 2 and e.def.has("charge_status"):
 				target.apply_status(e.def.charge_status)
 			if not target.alive:
 				print("[enemy] player down by %s contact t=%.0f" % [e.kind, game.time])
 			if th > 0.0:
-				e.thorn_acc += e.dmg * delta * th * target.might()
+				e.thorn_acc += e.dmg * CONTACT_CD * th * target.might()
 				if e.thorn_acc >= 4.0:
 					var amt := e.thorn_acc
 					e.thorn_acc = 0.0
-					damage(e, amt, target.position, 30.0, false, true, target)
+					_tagged_damage("가시", e, amt, target.position, 30.0, true, target, "")
 		if e.vuln_t > 0.0:
 			e.vuln_t -= delta
 		if e.mark_t > 0.0:
@@ -293,17 +623,26 @@ func update(delta: float) -> void:
 			e.burn_tick -= delta
 			if e.burn_tick <= 0.0:
 				e.burn_tick = 0.5
-				damage(e, e.burn_dps * 0.5, Vector2.INF, 0.0, false, true, null, Elem.FIRE, false)
+				_tagged_damage("dot:화상", e, e.burn_dps * 0.5, Vector2.INF, 0.0, true, null, Elem.FIRE)
 		# 표시
 		var sp := e.sprite
 		sp.position = e.pos + Vector2(0, -e.lift)
+		if e.aura != null:
+			e.aura.position = e.pos + (Vector2(0, 1) if e.aura.z_index > 0 else Vector2.ZERO)
 		if is_ghost:
 			sp.modulate.a = 0.35 if e.phased else 0.85
 		if absf(dir.x) > 0.1:
 			sp.flip_h = dir.x < 0.0
 		if e.flash > 0.0:
+			# 피격: 하얗게 번쩍 + 납작하게 찌그러짐 (번쩍이는 동안만 같은 모양이라 참가자 전송량이 늘지 않는다)
 			e.flash -= delta
-			sp.self_modulate = Color(3.0, 3.0, 3.0)
+			var sc: float = e.base_scale
+			if e.flash > 0.0:
+				sp.self_modulate = Color(3.6, 3.3, 3.3) if _big(e) or e.ai != null else Color(3.0, 3.0, 3.0)
+				sp.scale = Vector2(sc * 1.12, sc * 0.9) if _big(e) or e.ai != null else Vector2(sc * 1.22, sc * 0.82)
+			else:
+				sp.scale = Vector2(sc, sc)
+				sp.self_modulate = _status_tint(e)
 		elif e.mark_t > 0.0:
 			sp.self_modulate = Color(2.0, 0.5, 1.4)
 		elif e.charge_state == 1:
@@ -312,6 +651,46 @@ func update(delta: float) -> void:
 			sp.self_modulate = Color(1.8, 1.2, 0.7)
 		else:
 			sp.self_modulate = _status_tint(e)
+
+
+## 원거리 적: 사거리 안쪽 가장자리를 맴돌며 쏜다. 너무 가까우면 물러서고, 멀면 다가간다.
+## charge_state 1 = 조준 중 (붉게 번쩍, 멈춤). 조준이 끝나면 쏜다.
+func _ranged_ai(e: Enemy, target: Node2D, dir: Vector2, dist: float, delta: float, held: bool) -> Vector2:
+	var rd: Dictionary = e.def.ranged
+	var rng_: float = rd.range
+	if held:
+		e.charge_state = 0
+		return dir
+	if e.charge_state == 1:
+		e.charge_t -= delta
+		if e.charge_t <= 0.0:
+			e.charge_state = 0
+			var n := int(rd.get("count", 1))
+			var spread: float = rd.get("spread", 0.0)
+			var aim := (target.position - e.pos).angle()
+			for k in n:
+				if _shots.size() >= MAX_SHOTS:
+					break
+				var a := aim + (k - (n - 1) * 0.5) * spread
+				_shoot(e.pos + Vector2(0, -e.radius), Vector2.RIGHT.rotated(a) * float(rd.shot_speed), float(rd.shot_dmg) * _shot_scale(e), rd.get("status", ""), rd.get("look", "orb"))
+		return Vector2.ZERO
+	e.charge_cd -= delta
+	if e.charge_cd <= 0.0 and dist < rng_ * 1.15:
+		e.charge_cd = float(rd.cd) * (0.85 + GameRng.rng.randf() * 0.3)
+		e.charge_state = 1
+		e.charge_t = 0.45
+		return Vector2.ZERO
+	if dist < rng_ * 0.6:
+		return -dir # 물러선다
+	if dist < rng_:
+		# 옆걸음 (적마다 방향이 다르다)
+		return dir.rotated(PI * 0.5 if sin(e.phase) > 0.0 else -PI * 0.5) * 0.6
+	return dir
+
+
+## 투사체 피해도 접촉 피해처럼 체력 배율을 조금 따라간다 (후반에 간지러우면 안 되므로)
+func _shot_scale(e: Enemy) -> float:
+	return clampf(sqrt(e.max_hp / float(e.def.hp)), 1.0, 3.0)
 
 
 func _charge_ai(e: Enemy, dir: Vector2, spd: float, delta: float) -> float:
@@ -385,6 +764,11 @@ func _dive_ai(e: Enemy, target: Node2D, dist: float, spd: float, delta: float) -
 ## pos 에서 r 안에 있는 살아 있는 플레이어에게 amount 피해. 맞힌 수를 돌려준다.
 ## 보스·가고일의 예고 공격 판정. 플레이어 참조를 들고 있지 않고 쏘는 순간 찾는다.
 ## tag: 로그용 공격 이름. 이 공격으로 쓰러지면 로그를 남긴다 (밸런스 확인용).
+## 스테이지 피해 배율 (Game.stage_dmg). 투사체·예고 공격·바닥 웅덩이에 곱한다 (닿는 피해는 Game.contact_scale 에서)
+func _stage_dmg() -> float:
+	return game.stage_dmg() if game != null and game.has_method("stage_dmg") else 1.0
+
+
 func hit_players(pos: Vector2, r: float, amount: float, tag := "", status := "") -> int:
 	var n := 0
 	for p in game.players:
@@ -393,7 +777,7 @@ func hit_players(pos: Vector2, r: float, amount: float, tag := "", status := "")
 			if game.time < _hit_until.get(pid, -1.0):
 				continue
 			_hit_until[pid] = game.time + HIT_GRACE
-			p.take_damage(amount)
+			p.take_damage(amount * _stage_dmg())
 			if status != "":
 				p.apply_status(status)
 			n += 1
@@ -407,6 +791,8 @@ func hit_players(pos: Vector2, r: float, amount: float, tag := "", status := "")
 ## 지속 피해(화상·중독·출혈 틱)와 반응 피해는 proc=false 로 불러 연쇄를 막는다.
 func damage(e: Enemy, amount: float, from_pos := Vector2.INF, knock := 0.0, crit := false, dot := false, src: Node2D = null, elem := "", proc := true) -> void:
 	if not e.alive:
+		return
+	if e.shield_n > 0 and not dot and _shield_block(e):
 		return
 	var be := Elem.base(elem)
 	if proc and be != "":
@@ -432,10 +818,19 @@ func damage(e: Enemy, amount: float, from_pos := Vector2.INF, knock := 0.0, crit
 			amount *= 2.0
 		elif src.class_id == "priest" and e.def.get("undead", false):
 			amount *= 1.5
+	if not dot and "iron" in e.affixes:
+		amount *= EnemyDefs.AFFIXES.iron.taken_e if e.champ else EnemyDefs.AFFIXES.iron.taken
+	var hp_before := maxf(e.hp, 0.0)
 	e.hp -= amount
+	var tg := dmg_tag if dmg_tag != "" else "기타"
+	dmg_by[tg] = dmg_by.get(tg, 0.0) + minf(amount, hp_before)
+	# 흡혈 장비 등: 실제로 깎인 체력만 (넘친 피해·보호막에 막힌 피해 제외). 방장에서만 돈다
+	if src != null and is_instance_valid(src) and src.has_method("on_damage_dealt"):
+		src.on_damage_dealt(minf(amount, hp_before))
 	if not dot:
-		e.flash = 0.07
-	if knock > 0.0 and from_pos != Vector2.INF and not e.elite:
+		# 엘리트·보스는 더 오래 번쩍여 묵직하게
+		e.flash = 0.12 if _big(e) or e.ai != null else 0.08
+	if knock > 0.0 and from_pos != Vector2.INF and not e.elite and "iron" not in e.affixes:
 		e.knock += (e.pos - from_pos).normalized() * knock
 	game.fx.damage_number(e.pos + Vector2(0, -e.radius * 2.0), amount, crit, dot, elem)
 	if proc and elem != "" and e.hp > 0.0:
@@ -447,6 +842,7 @@ func damage(e: Enemy, amount: float, from_pos := Vector2.INF, knock := 0.0, crit
 func _kill(e: Enemy) -> void:
 	e.alive = false
 	e.sprite.hide()
+	_free_aura(e)
 	if e.ai != null:
 		e.ai.on_death(e) # 승리 처리(enemy_killed) 전에 로그를 남긴다
 		e.ai = null
@@ -457,9 +853,13 @@ func _kill(e: Enemy) -> void:
 	if e.def.has("split"):
 		for s in 2:
 			var off := Vector2.RIGHT.rotated(GameRng.rng.randf() * TAU) * 6.0
-			var c := spawn(e.def.split, e.pos + off, e.max_hp / e.def.hp)
+			var c := spawn(e.def.split, e.pos + off, e.max_hp / e.def.hp, false)
 			c.knock = off * 20.0
-	enemy_killed.emit(e.pos, e.kind, e.def.xp, e.elite)
+	var xp: int = e.def.xp
+	if not e.affixes.is_empty():
+		xp *= 1 << e.affixes.size() # 강화 하나당 ×2
+		_affix_death(e)
+	enemy_killed.emit(e.pos, e.kind, xp, e.elite)
 
 
 ## p 에서 r 안에 닿는 살아 있는 적을 out 에 담는다.
@@ -537,21 +937,28 @@ func toughest_in_range(p: Vector2, max_r: float) -> Enemy:
 	return best
 
 
-## HUD 체력바에 보일 적: 보스가 있으면 보스, 아니면 엘리트.
+## HUD 체력바에 보일 적: 보스가 있으면 보스, 아니면 엘리트, 아니면 강화된 미니 엘리트.
+## 체력바 이름은 def.name 이라 강화 이름("신속 · 강철 거대 해골")이 참가자 화면에도 그대로 나온다.
 func elite_alive() -> Enemy:
 	var found: Enemy = null
+	var champ: Enemy = null
 	for e: Enemy in active:
 		if e.alive and e.def.get("boss", false):
 			return e
 		if found == null and e.alive and e.elite:
 			found = e
-	return found
+		elif champ == null and e.alive and e.champ:
+			champ = e
+	return found if found != null else champ
 
 
 # ---------------------------------------------------------------- 속성 상태이상과 반응
 
 ## 반응 횟수 (시험 로그용)
 var rx_count := {}
+## 측정: 지금 피해를 주는 출처 (무기 id, "ult", "rx:반응", "dot:화상" ...)와 출처별로 실제로 깎은 체력 (방장에서만 센다)
+var dmg_tag := ""
+var dmg_by := {}
 var _chain_depth := 0
 var _tmp3: Array = []
 
@@ -585,7 +992,7 @@ func _tick_status(e: Enemy, delta: float) -> void:
 		e.poison_tick -= delta
 		if e.poison_tick <= 0.0:
 			e.poison_tick = 0.5
-			damage(e, e.poison_n * e.poison_unit * 0.5, Vector2.INF, 0.0, false, true, null, Elem.POISON, false)
+			_tagged_damage("dot:중독", e, e.poison_n * e.poison_unit * 0.5, Vector2.INF, 0.0, true, null, Elem.POISON)
 		if e.poison_t <= 0.0:
 			e.poison_n = 0
 	if e.bleed_t > 0.0 and e.alive:
@@ -595,7 +1002,7 @@ func _tick_status(e: Enemy, delta: float) -> void:
 			e.bleed_tick = 0.5
 			# 움직이는 동안 2배 (멈춰 있으면 절반만)
 			var moving := e.freeze_t <= 0.0 and e.stun_t <= 0.0 and e.stag_t <= 0.0
-			damage(e, e.bleed_dps * 0.5 * (2.0 if moving else 1.0), Vector2.INF, 0.0, false, true, null, Elem.BLADE, false)
+			_tagged_damage("dot:출혈", e, e.bleed_dps * 0.5 * (2.0 if moving else 1.0), Vector2.INF, 0.0, true, null, Elem.BLADE)
 
 
 func _apply_status(e: Enemy, elem: String, amount: float, knock: float, src: Node2D) -> void:
@@ -693,7 +1100,7 @@ func _react(e: Enemy, be: String, amount: float, knock: float) -> float:
 			if e.freeze_t > 0.0:
 				# 증기 폭발: 얼음이 터지며 주변에 화염 피해, 빙결은 풀린다
 				e.freeze_t = 0.0
-				_splash(e, 44.0, amount * 1.0, 60.0)
+				_splash(e, 44.0, amount * 1.0, 60.0, "rx:증기 폭발")
 				game.fx.play("rx_steam", e.pos, 1.0, Color(1.3, 1.3, 1.3), 14.0, true, 0.0, 10.0)
 				name = "증기 폭발"
 				col = Color(1.0, 0.75, 0.5)
@@ -708,7 +1115,7 @@ func _react(e: Enemy, be: String, amount: float, knock: float) -> float:
 				if o != null:
 					var pts: Array[Vector2] = [e.pos + Vector2(0, -e.radius), o.pos + Vector2(0, -o.radius)]
 					game.fx.lightning(pts, Color(1.4, 2.4, 3.2))
-					damage(o, amount * 0.5, e.pos, 0.0, false, false, null, Elem.LIGHT, false)
+					_tagged_damage("rx:전도", o, amount * 0.5, e.pos, 0.0, false, null, Elem.LIGHT)
 				game.fx.play("rx_conduction", e.pos, 1.0, Color(1.3, 1.5, 1.8), 16.0, true, 0.0, e.radius)
 				name = "전도"
 				col = Color(0.6, 0.9, 1.0)
@@ -748,7 +1155,8 @@ func _react(e: Enemy, be: String, amount: float, knock: float) -> float:
 				col = Color(1.0, 0.85, 0.4)
 	if name == "과부하":
 		# 과부하: 감전과 화염이 만나 작은 폭발과 넉백
-		_splash(e, 38.0, amount * 0.6, 160.0)
+		# 2026-12-07 0.6 → 0.4: 화염구 폭발과 겹쳐 마법사 피해의 12~15% 를 차지했다
+		_splash(e, 38.0, amount * 0.4, 160.0, "rx:과부하")
 		game.fx.play("rx_overload", e.pos, 0.9, Color(1.3, 1.3, 1.2), 14.0, true, 0.0, 10.0)
 		col = Color(1.0, 0.9, 0.4)
 	if name != "":
@@ -759,11 +1167,19 @@ func _react(e: Enemy, be: String, amount: float, knock: float) -> float:
 
 
 ## 반응 피해: 주변 적에게 (상태이상·반응 없이)
-func _splash(e: Enemy, r: float, amount: float, knock: float) -> void:
+func _splash(e: Enemy, r: float, amount: float, knock: float, tag := "rx") -> void:
 	in_radius(e.pos, r, _tmp3)
 	for o: Enemy in _tmp3.duplicate():
 		if o != e and o.alive:
-			damage(o, amount, e.pos, knock, false, false, null, Elem.FIRE, false)
+			_tagged_damage(tag, o, amount, e.pos, knock, false, null, Elem.FIRE)
+
+
+## 출처를 잠깐 바꿔 피해를 준다 (반응·지속 피해 측정용). 반응·상태이상은 다시 걸지 않는다
+func _tagged_damage(tag: String, e: Enemy, amount: float, from_pos: Vector2, knock: float, dot: bool, src: Node2D, elem: String) -> void:
+	var tg := dmg_tag
+	dmg_tag = tag
+	damage(e, amount, from_pos, knock, false, dot, src, elem, false)
+	dmg_tag = tg
 
 
 ## 상태이상 중 죽은 적: 화상은 불똥, 감전은 번개, 중독은 독을 옮긴다
@@ -781,7 +1197,7 @@ func _on_status_death(e: Enemy) -> void:
 		if o != null:
 			var pts: Array[Vector2] = [e.pos + Vector2(0, -e.radius), o.pos + Vector2(0, -o.radius)]
 			game.fx.lightning(pts, Color(2.6, 2.6, 1.2))
-			damage(o, e.shock_hit, e.pos, 0.0, false, false, null, Elem.LIGHT, false)
+			_tagged_damage("rx:감전 전이", o, e.shock_hit, e.pos, 0.0, false, null, Elem.LIGHT)
 	if e.poison_n >= 2:
 		var half := e.poison_n / 2
 		in_radius(e.pos, 50.0, _tmp3)
@@ -821,13 +1237,23 @@ func _status_tint(e: Enemy) -> Color:
 # ---------------------------------------------------------------- 적의 속성 공격 (냉기 구슬, 독 웅덩이)
 
 const FX2 := "res://assets/sprites/fx2/"
-const MAX_SHOTS := 6 # 동시에 날아다니는 냉기 구슬 최대 수 (많으면 피하기 어려움)
+const MAX_SHOTS := 30 # 동시에 날아다니는 적 투사체 최대 수
+const MAX_BOSS_SHOTS := 70 # 보스 탄막은 더 많이 (일반 적 상한과 따로)
+const MAX_GHOST_SHOTS := 6 # 그중 냉기 구슬 (많으면 피하기 어려움)
 const MAX_POOLS := 6
 var _shots: Array = [] # [sprite, pos, vel, 남은 시간, 피해, 상태]
 var _shot_pool: Array[Sprite2D] = []
 var _pools: Array = [] # [sprite, pos, 남은 시간, 반지름, 초당 피해]
 var _pool_sprites: Array[Sprite2D] = []
 var _orb_tex: Array[Texture2D] = []
+## 보스 투사체 그림: 모양 -> [fx2 이름, 크기, 색, 수명, 그림 기본 방향(라디안)]
+const SHOT_LOOKS := {
+	"ice": ["bfx_ice_lance", 0.5, Color(1.2, 1.3, 1.5), 3.0, 0.0],
+	"web": ["bfx_web_blob", 0.5, Color(1.2, 1.0, 1.3), 3.2, 0.0],
+	"fire": ["bfx_meteor", 0.42, Color(1.3, 1.1, 1.0), 3.2, PI * 0.25],
+	"bone": ["bfx_bone_spear", 0.5, Color(1.1, 1.1, 1.0), 2.6, 0.0],
+}
+var _look_tex := {} # 모양 -> Array[Texture2D]
 var _pool_tex: Array[Texture2D] = []
 var _anim_clock := 0.0
 
@@ -841,7 +1267,9 @@ func _fx2_tex(arr: Array[Texture2D], name: String, n: int) -> Array[Texture2D]:
 	return arr
 
 
-func _shoot(pos: Vector2, vel: Vector2, dmg: float, status: String) -> void:
+func _shoot(pos: Vector2, vel: Vector2, dmg: float, status: String, look := "frost") -> void:
+	if dmg > 0.0:
+		dmg *= _stage_dmg()
 	var s: Sprite2D = _shot_pool.pop_back() if not _shot_pool.is_empty() else null
 	if s == null:
 		s = Sprite2D.new()
@@ -855,10 +1283,38 @@ func _shoot(pos: Vector2, vel: Vector2, dmg: float, status: String) -> void:
 		s.texture = tex[0]
 	s.scale = Vector2.ONE * 1.4
 	s.self_modulate = Color(1.3, 1.6, 2.0)
+	var life := 3.0
+	match look:
+		"arrow":
+			s.scale = Vector2(2.4, 0.55) # 길쭉한 빛살
+			s.self_modulate = Color(2.0, 1.7, 1.0)
+			life = 1.8
+		"dark":
+			s.scale = Vector2.ONE * 1.6
+			s.self_modulate = Color(1.6, 0.5, 2.0)
+			life = 3.2
+	if SHOT_LOOKS.has(look):
+		var lk: Array = SHOT_LOOKS[look]
+		var arr: Array[Texture2D] = _look_tex.get(look, [] as Array[Texture2D])
+		_look_tex[look] = _fx2_tex(arr, lk[0], 4)
+		if not _look_tex[look].is_empty():
+			s.texture = _look_tex[look][0]
+			s.scale = Vector2.ONE * float(lk[1])
+			s.self_modulate = lk[2]
+		life = lk[3]
 	s.position = pos
-	s.rotation = vel.angle()
+	s.rotation = vel.angle() - (float(SHOT_LOOKS[look][4]) if SHOT_LOOKS.has(look) else 0.0)
 	s.show()
-	_shots.append([s, pos, vel, 3.0, dmg, status])
+	_shots.append([s, pos, vel, life, dmg, status, look])
+
+
+## 보여 주기만 하는 투사체 (판정 없음): 하늘에서 떨어지는 유성 등. t 초 뒤 to 에 닿는다
+func show_falling(look: String, to: Vector2, t: float, from_off := Vector2(-70, -120)) -> void:
+	if _shots.size() >= MAX_BOSS_SHOTS:
+		return
+	var from := to + from_off
+	_shoot(from, (to - from) / maxf(t, 0.05), -1.0, "", look)
+	_shots[_shots.size() - 1][3] = t
 
 
 func _update_shots(delta: float) -> void:
@@ -870,16 +1326,25 @@ func _update_shots(delta: float) -> void:
 		sh[3] -= delta
 		var s: Sprite2D = sh[0]
 		s.position = sh[1]
-		if not _orb_tex.is_empty():
+		if _look_tex.has(sh[6]):
+			var la: Array = _look_tex[sh[6]]
+			if not la.is_empty():
+				s.texture = la[int(_anim_clock * 10.0 + i) % la.size()]
+		elif not _orb_tex.is_empty() and sh[6] != "arrow":
 			s.texture = _orb_tex[int(_anim_clock * 10.0 + i) % _orb_tex.size()]
 		var gone: bool = sh[3] <= 0.0
-		if not gone:
+		# 맵 장애물에 막힌다 (바닥 쪽 점으로. 장애물 안에서 쏜 것은 빠져나갈 때까지 둔다)
+		if not gone and sh[4] >= 0.0 and game.props.blocks(sh[1] + Vector2(0, 10)) and not game.props.blocks(sh[1] - sh[2] * delta + Vector2(0, 10)):
+			game.fx.play("dust", sh[1] + Vector2(0, 6), 0.7, Color(0.8, 0.75, 0.9), 16.0, false)
+			gone = true
+		if not gone and sh[4] >= 0.0: # 피해가 음수면 보여 주기만 (판정 없음)
 			for p in game.players:
 				if is_instance_valid(p) and p.alive and p.position.distance_to(sh[1] + Vector2(0, 10)) < p.radius + 5.0:
 					p.take_damage(sh[4])
 					if sh[5] != "":
 						p.apply_status(sh[5])
-					game.fx.play("en_frost_hit", sh[1], 1.2, Color(1.3, 1.5, 1.8), 16.0, true)
+					var hc := Color(1.3, 1.5, 1.8) if sh[6] == "frost" else (Color(2.0, 1.6, 1.0) if sh[6] == "arrow" else Color(1.6, 0.6, 2.0))
+					game.fx.play("en_frost_hit", sh[1], 1.2, hc, 16.0, true)
 					gone = true
 					break
 		if gone:
@@ -891,6 +1356,26 @@ func _update_shots(delta: float) -> void:
 
 
 ## 정화(사제): 범위 안 적 투사체를 지운다
+## 스테이지가 끝나면: 남은 적을 보상 없이 터뜨려 없앤다 (보물·분열·장판 없음)
+func clear_all() -> void:
+	var n := 0
+	for e: Enemy in active:
+		if e.alive:
+			e.alive = false
+			e.sprite.hide()
+			_free_aura(e)
+			if e.ai != null:
+				e.ai = null
+			# 연출은 24개까지만 (협동 묶음 하나에 이벤트가 80개까지라 넘치면 빠진다)
+			if n < 24:
+				game.fx.death_burst(e.pos, e.def.tint, false)
+			n += 1
+	clear_shots(Vector2.ZERO, INF)
+	_blasts.clear()
+	for pl: Array in _pools:
+		pl[2] = 0.0
+
+
 func clear_shots(pos: Vector2, r: float) -> void:
 	var i := 0
 	while i < _shots.size():
@@ -903,6 +1388,7 @@ func clear_shots(pos: Vector2, r: float) -> void:
 
 
 func _add_pool(pos: Vector2, dps: float) -> void:
+	dps *= _stage_dmg()
 	var s: Sprite2D = _pool_sprites.pop_back() if not _pool_sprites.is_empty() else null
 	if s == null:
 		s = Sprite2D.new()
@@ -940,6 +1426,8 @@ func _update_pools(delta: float) -> void:
 
 ## 판 정리: 적 투사체와 웅덩이를 모두 지운다
 func clear_hazards() -> void:
+	dangers.clear()
+	_blasts.clear()
 	clear_shots(Vector2.ZERO, INF)
 	for pl: Array in _pools:
 		pl[0].hide()
@@ -948,12 +1436,27 @@ func clear_hazards() -> void:
 
 
 ## 자동 플레이용: pos 로 다가오는 적 투사체가 있거나 독 웅덩이 안이면 비켜설 방향
+## 보스 예고 원·장판 (자동 조작이 피하는 데만 쓴다): [위치, 반지름, 남은 시간]
+var dangers: Array = []
+
+
+func add_danger(pos: Vector2, r: float, t: float) -> void:
+	if dangers.size() < 80:
+		dangers.append([pos, r, t])
+
+
 func shot_dodge(pos: Vector2, r: float) -> Vector2:
+	for d: Array in dangers:
+		var away: Vector2 = pos + Vector2(0, 10) - d[0]
+		if away.length() < d[1] + 12.0:
+			return away.normalized() if away.length() > 0.5 else Vector2.RIGHT
 	for pl: Array in _pools:
 		var away: Vector2 = pos + Vector2(0, 10) - pl[1]
 		if away.length() < pl[3] + 8.0:
 			return away.normalized() if away.length() > 0.5 else Vector2.RIGHT
 	for sh: Array in _shots:
+		if sh[4] < 0.0:
+			continue
 		var to: Vector2 = pos - sh[1]
 		var v: Vector2 = sh[2]
 		if to.length() < r and to.dot(v) > 0.0:

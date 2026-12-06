@@ -2,6 +2,7 @@ class_name ClassSelectUi
 extends CanvasLayer
 ## 판 시작 전 직업 선택 화면. 모든 직업을 처음부터 고를 수 있다.
 ## 조작: 숫자 키, 좌우 + 확인(Enter), 마우스 클릭. 난이도는 Tab 또는 오른쪽 위 버튼.
+## 혼자 하기: 직업을 고르면 다음 장에서 시작 스테이지를 고른다 (스테이지 지도, scripts/ui/stage_picker.gd).
 
 signal chosen(class_id: String)
 ## 메뉴로 돌아가기 (친구와 협동하려면 메뉴에서 방 만들기 / 참가하기)
@@ -12,10 +13,17 @@ var _cards: Array[Button] = []
 var _sel := 0
 var _open := false
 var _detail: Label
+var _arts: Array[ClassPortrait] = []
 var _diff_btns: Array[Button] = []
-var _start_btns: Array[Button] = []
-var _solo_only: Array[Control] = [] # 협동 로비에서 열 때 숨기는 것 (난이도·시작 시점은 방장 로비에서 정한다)
+var _solo_only: Array[Control] = [] # 협동 로비에서 열 때 숨기는 것 (난이도·시작 스테이지는 방장 로비에서 정한다)
 var _back_btn: Button
+var _lobby_mode := false
+# 둘째 장: 시작 스테이지 지도
+var _stage_root: Control
+var _picker: StagePicker
+var _stage_cls := ""
+var _stage_cls_label: Label
+var _stage_diff_label: Label
 
 
 func _ready() -> void:
@@ -40,13 +48,13 @@ func _ready() -> void:
 
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 5)
-	_place(row, Control.PRESET_CENTER_TOP, Vector2(-311, 64), Vector2(622, 222))
+	_place(row, Control.PRESET_CENTER_TOP, Vector2(-311, 62), Vector2(622, 234))
 	_root.add_child(row)
 	for i in ClassDefs.ORDER.size():
 		var cls: String = ClassDefs.ORDER[i]
 		var d: Dictionary = ClassDefs.DEFS[cls]
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(99, 222)
+		b.custom_minimum_size = Vector2(99, 234)
 		b.focus_mode = Control.FOCUS_NONE
 		b.pressed.connect(_pick.bind(i))
 		b.mouse_entered.connect(_select.bind(i))
@@ -63,15 +71,12 @@ func _ready() -> void:
 		var role := _label(v, 9, d.color)
 		role.text = d.role
 		role.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		var art := TextureRect.new()
-		art.texture = load(d.dir + d.prefix + "_idle_0.png")
-		art.modulate = d.get("tint", Color.WHITE)
-		art.custom_minimum_size = Vector2(0, 58)
-		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		# 캐릭터 그림: 픽셀 그대로 2배, 고른 카드는 움직이고 발밑이 빛난다
+		var art := ClassPortrait.new()
+		art.setup(cls, 2)
+		art.custom_minimum_size = Vector2(0, 77)
 		v.add_child(art)
+		_arts.append(art)
 		var nm := _label(v, 12, d.color)
 		nm.text = d.name
 		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -103,7 +108,7 @@ func _ready() -> void:
 	_detail = _label(_root, 10, Color(0.88, 0.86, 0.95))
 	_detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_place(_detail, Control.PRESET_CENTER_TOP, Vector2(-300, 292), Vector2(600, 60))
+	_place(_detail, Control.PRESET_CENTER_TOP, Vector2(-300, 300), Vector2(600, 52))
 
 	# 난이도 (오른쪽 위)
 	var dl := _label(_root, 9, Color(0.7, 0.68, 0.8))
@@ -123,23 +128,6 @@ func _ready() -> void:
 		_solo_only.append(db)
 	_set_diff(Game.difficulty)
 
-	# 테스트용 시작 시점 (왼쪽 위)
-	var sl := _label(_root, 9, Color(0.7, 0.68, 0.8))
-	sl.text = "시작 시점 [S] (테스트)"
-	_place(sl, Control.PRESET_TOP_LEFT, Vector2(10, 10), Vector2(170, 12))
-	_solo_only.append(sl)
-	for i in Game.STARTS.size():
-		var sb := Button.new()
-		sb.text = Game.STARTS[i].name
-		sb.focus_mode = Control.FOCUS_NONE
-		sb.add_theme_font_size_override("font_size", 9)
-		_place(sb, Control.PRESET_TOP_LEFT, Vector2(10 + i * 58, 24), Vector2(55, 18))
-		sb.pressed.connect(_set_start.bind(i))
-		_root.add_child(sb)
-		_start_btns.append(sb)
-		_solo_only.append(sb)
-	_set_start(Game.start_choice)
-
 	# 메뉴로 돌아가기 (왼쪽 아래)
 	var bb := Button.new()
 	bb.text = "← 메뉴로 [Esc]"
@@ -158,19 +146,116 @@ func _ready() -> void:
 	_back_btn = bb
 	_root.add_child(bb)
 	_root.hide()
+	_build_stage_page()
+
+
+## 둘째 장: 스테이지 지도 (깬 스테이지 + 다음 하나에서 시작)
+func _build_stage_page() -> void:
+	_stage_root = Control.new()
+	_stage_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_stage_root)
+	var bg := ColorRect.new()
+	bg.color = Color(0.04, 0.03, 0.08, 1.0)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_stage_root.add_child(bg)
+	# 바닥: 폐허 바닥을 어둡게 깔아 지도 느낌을 낸다
+	var st: Dictionary = StageDefs.STAGES["ruins"]
+	var ftex: Texture2D = load(st.floor_alt) if ResourceLoader.exists(st.floor_alt) else load(st.floor)
+	if ftex != null:
+		var fl := TextureRect.new()
+		fl.texture = ftex
+		fl.stretch_mode = TextureRect.STRETCH_TILE
+		fl.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		fl.modulate = Color(0.3, 0.28, 0.4, 0.55)
+		fl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		fl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_stage_root.add_child(fl)
+		var shade := ColorRect.new()
+		shade.color = Color(0.03, 0.02, 0.06, 0.55)
+		shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_stage_root.add_child(shade)
+	var title := _label(_stage_root, 22, Color(1.0, 0.82, 0.3), 5, Color(0.55, 0.05, 0.4))
+	title.text = "시작 스테이지"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_place(title, Control.PRESET_CENTER_TOP, Vector2(-150, 14), Vector2(300, 28))
+	var sub := _label(_stage_root, 10, Color(0.8, 0.77, 0.9))
+	sub.text = "깬 스테이지와 그다음 스테이지에서 시작할 수 있습니다   (←→ · 클릭, Enter 로 출발)"
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_place(sub, Control.PRESET_CENTER_TOP, Vector2(-300, 46), Vector2(600, 14))
+	_stage_cls_label = _label(_stage_root, 10, Color.WHITE)
+	_stage_cls_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_place(_stage_cls_label, Control.PRESET_TOP_RIGHT, Vector2(-170, 10), Vector2(160, 14))
+	_stage_diff_label = _label(_stage_root, 9, Color(0.7, 0.68, 0.8))
+	_stage_diff_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_place(_stage_diff_label, Control.PRESET_TOP_RIGHT, Vector2(-170, 25), Vector2(160, 12))
+	_picker = StagePicker.new()
+	_place(_picker, Control.PRESET_CENTER_TOP, Vector2(-300, 62), Vector2(600, 222))
+	_stage_root.add_child(_picker)
+	var go := _wide_button("출발!  [Enter]", Color(1.0, 0.79, 0.29), 13)
+	_place(go, Control.PRESET_CENTER_BOTTOM, Vector2(-80, -66), Vector2(160, 30))
+	go.pressed.connect(_start_from_stage)
+	_stage_root.add_child(go)
+	var back := _wide_button("← 직업 다시 고르기 [Esc]", Color(0.85, 0.82, 0.95), 10)
+	_place(back, Control.PRESET_BOTTOM_LEFT, Vector2(10, -30), Vector2(150, 22))
+	back.pressed.connect(_stage_back)
+	_stage_root.add_child(back)
+	_stage_root.hide()
+
+
+func _wide_button(text: String, c: Color, fs: int) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size", fs)
+	b.add_theme_color_override("font_color", c)
+	b.add_theme_color_override("font_hover_color", c.lightened(0.2))
+	for st in ["normal", "hover", "pressed"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.12, 0.1, 0.18, 0.97) if st != "normal" else Color(0.1, 0.08, 0.16, 0.95)
+		sb.border_color = c if st != "normal" else c.darkened(0.45)
+		sb.set_border_width_all(2 if st != "normal" else 1)
+		sb.set_corner_radius_all(5)
+		b.add_theme_stylebox_override(st, sb)
+	return b
+
+
+func _open_stage_page(cls: String) -> void:
+	_stage_cls = cls
+	var d: Dictionary = ClassDefs.DEFS[cls]
+	_stage_cls_label.text = "직업  %s" % d.name
+	_stage_cls_label.label_settings.font_color = d.color
+	_stage_diff_label.text = "난이도  %s" % Game.DIFFS[Game.difficulty].name
+	_root.hide()
+	_stage_root.show()
+	_picker.setup(Save.best_stage(), Save.max_start_stage(), Game.start_stage)
+
+
+func _stage_back() -> void:
+	_stage_root.hide()
+	_root.show()
+
+
+func _start_from_stage() -> void:
+	if not _open or not _stage_root.visible:
+		return
+	_open = false
+	Game.start_stage = _picker.selected
+	Save.set_start_stage(_picker.selected)
+	_stage_root.hide()
+	print("[select] class=%s start_stage=%d" % [_stage_cls, Game.start_stage])
+	chosen.emit(_stage_cls)
 
 
 func _go_back() -> void:
 	if not _open:
 		return
+	if _stage_root != null and _stage_root.visible:
+		_stage_back()
+		return
 	_open = false
 	_root.hide()
 	back.emit()
-
-
-func _set_start(i: int) -> void:
-	Game.start_choice = i
-	_style_group(_start_btns, i, [Color(0.25, 0.89, 1.0), Color(1.0, 0.79, 0.29), Color(1.0, 0.31, 0.72)])
 
 
 func _style_group(btns: Array[Button], sel: int, colors: Array) -> void:
@@ -214,8 +299,9 @@ func _place(c: Control, preset: int, off: Vector2, sz: Vector2) -> void:
 	c.offset_bottom = off.y + sz.y
 
 
-## 협동 로비에서 쓸 때: 난이도·시작 시점을 숨기고 돌아가기 글자를 바꾼다
+## 협동 로비에서 쓸 때: 난이도를 숨기고(시작 스테이지는 방장이 로비에서) 돌아가기 글자를 바꾼다
 func set_lobby_mode() -> void:
+	_lobby_mode = true
 	for c in _solo_only:
 		c.hide()
 	_back_btn.text = "← 로비로 [Esc]"
@@ -241,6 +327,7 @@ func _select(i: int) -> void:
 			sb.shadow_color = Color(c.r, c.g, c.b, 0.45 if on else 0.0)
 			sb.shadow_size = 8 if on else 0
 			_cards[k].add_theme_stylebox_override(st, sb)
+		_arts[k].active = on
 	var d: Dictionary = ClassDefs.DEFS[ClassDefs.ORDER[_sel]]
 	var names: Array[String] = []
 	for id: String in d.skills:
@@ -249,7 +336,10 @@ func _select(i: int) -> void:
 
 
 func _pick(i: int) -> void:
-	if not _open:
+	if not _open or (_stage_root != null and _stage_root.visible):
+		return
+	if not _lobby_mode:
+		_open_stage_page(ClassDefs.ORDER[i])
 		return
 	_open = false
 	_root.hide()
@@ -258,6 +348,15 @@ func _pick(i: int) -> void:
 
 func _unhandled_input(ev: InputEvent) -> void:
 	if not _open:
+		return
+	if _stage_root != null and _stage_root.visible:
+		# 스테이지 지도: ←→ 는 지도가 받는다
+		if ev is InputEventKey and ev.pressed and not ev.echo and ev.physical_keycode == KEY_ESCAPE:
+			get_viewport().set_input_as_handled()
+			_stage_back()
+		elif ev.is_action_pressed("confirm"):
+			get_viewport().set_input_as_handled()
+			_start_from_stage()
 		return
 	if ev is InputEventKey and ev.pressed and not ev.echo:
 		var k: int = ev.physical_keycode - KEY_1
@@ -270,9 +369,6 @@ func _unhandled_input(ev: InputEvent) -> void:
 			return
 		if ev.physical_keycode == KEY_TAB:
 			_set_diff((Game.difficulty + 1) % Game.DIFFS.size())
-			return
-		if ev.physical_keycode == KEY_S:
-			_set_start((Game.start_choice + 1) % Game.STARTS.size())
 			return
 	if ev.is_action_pressed("move_left"):
 		_select(maxi(_sel - 1, 0))

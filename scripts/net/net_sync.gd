@@ -88,9 +88,11 @@ func host_step(delta: float) -> void:
 	for p: Player in game.players:
 		players_state.append(_player_state(p))
 	var header := {
-		"t": game.time, "f": game.fast, "k": game.kills, "g": game.gold, "pl": players_state,
+		"t": game.time, "f": game.fast, "k": game.kills, "sn": game.stage_no, "ss": game.stage_start, "pl": players_state,
 		"b": _boss_state(),
 	}
+	if game.shrines != null:
+		header["sh"] = game.shrines.net_state() # 맵 사당 상태 (사당마다 2바이트)
 	for p: Player in game.players:
 		if p.peer_id == 1 or not game.ready_peers.has(p.peer_id):
 			continue
@@ -124,7 +126,7 @@ func _player_state(p: Player) -> Array:
 		p.peer_id, p.position, String(sp.animation), sp.flip_h, sp.self_modulate,
 		p.hp, p.max_hp, p.shield, p.alive, p.downed, p.revive_progress, p.bleed_t,
 		p.auras, p.taunt_t > 0.0, p.level, p.xp, p.xp_next, p.ult_charge, p.ult_t,
-		p.ult_total, p.blink_cd, p.choose_t, p.status_bits,
+		p.ult_total, p.blink_cd, p.choose_t, p.status_bits, p.gold, p.gold_earned,
 	]
 
 
@@ -341,6 +343,8 @@ func apply(s: Dictionary) -> void:
 			game.fx.callv(ev[0], ev[1])
 		elif ev[0] == "toast":
 			game.hud.toast(ev[1][0])
+		elif ev[0] == "banner":
+			game.hud.callv("stage_banner", ev[1])
 		elif ev[0] == "awaken":
 			game.hud.awaken_show(ev[1][0])
 		elif ev[0] == "ult_banner":

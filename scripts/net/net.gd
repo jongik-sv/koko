@@ -32,9 +32,9 @@ const MENU_SCENE := "res://scenes/menu/menu.tscn"
 var is_dedicated_server := false
 ## 로비 명단: peer id -> {"class": 직업 id, "name": 표시 이름}
 var roster := {}
-## 로비 설정 (방장이 정함): difficulty
-var lobby := {"difficulty": 1}
-## 판 설정 (start_game 으로 모두에게 전달): seed, roster, difficulty, fast, start_choice
+## 로비 설정 (방장이 정함): difficulty, start_stage (시작 스테이지), max_stage (방장 저장으로 고를 수 있는 끝), best (방장이 깬 스테이지)
+var lobby := {"difficulty": 1, "start_stage": 1, "max_stage": 1}
+## 판 설정 (start_game 으로 모두에게 전달): seed, roster, difficulty, fast, start_stage
 var session := {}
 ## 지금 게임 씬 (Game 이 _ready 에서 등록한다)
 var game: Node = null
@@ -76,7 +76,7 @@ func host(port: int = DEFAULT_PORT) -> Error:
 	multiplayer.multiplayer_peer = _peer
 	Discovery.start_host()
 	roster = {1: {"class": "mage", "name": "P1"}}
-	lobby = {"difficulty": Game.difficulty}
+	lobby = {"difficulty": Game.difficulty, "start_stage": Save.start_stage(), "max_stage": Save.max_start_stage(), "best": Save.best_stage()}
 	hosted.emit()
 	roster_changed.emit()
 	print("[Net] hosting port=%d" % port)
@@ -206,6 +206,10 @@ func _on_server_disconnected() -> void:
 
 func _back_to_menu(msg: String) -> void:
 	last_message = msg
+	if game != null and is_instance_valid(game):
+		var line: String = game.bank_progress()
+		if line != "":
+			last_message += "\n지금까지의 보상을 저장했습니다: " + line
 	disconnected.emit(msg)
 	game = null
 	get_tree().paused = false
@@ -268,6 +272,19 @@ func set_difficulty(i: int) -> void:
 		_push_roster()
 
 
+## 방장: 시작 스테이지 바꾸기 (방장 저장에서 깬 스테이지 + 그다음 하나까지)
+func set_start_stage(n: int) -> void:
+	if not is_authority():
+		return
+	n = clampi(n, 1, Save.max_start_stage())
+	if int(lobby.get("start_stage", 1)) == n:
+		return
+	lobby.start_stage = n
+	lobby.max_stage = Save.max_start_stage()
+	Save.set_start_stage(n)
+	_push_roster()
+
+
 @rpc("authority", "call_remote", "reliable")
 func roster_update(r: Dictionary, l: Dictionary) -> void:
 	roster = r
@@ -285,17 +302,20 @@ func start_game() -> void:
 	# 시험: 방장의 --fast=, --seed= 를 모두에게 같이 쓴다 (없으면 각자 기본: 사람 2배속, 자동 플레이 1배속)
 	var fast := -1.0
 	var seed := int(Time.get_unix_time_from_system() * 1000.0) ^ randi()
+	var st := clampi(int(lobby.get("start_stage", 1)), 1, Save.max_start_stage())
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--fast="):
 			fast = maxf(float(a.get_slice("=", 1)), 0.1)
 		elif a.begins_with("--seed="):
 			seed = int(a.get_slice("=", 1))
+		elif a.begins_with("--stage="):
+			st = clampi(int(a.get_slice("=", 1)), 1, Game.MAX_STAGE) # 시험: 잠금 무시
 	var s := {
 		"seed": seed,
 		"roster": roster.duplicate(true),
 		"difficulty": lobby.difficulty,
 		"fast": fast,
-		"start_choice": 0, # 협동은 처음부터 (테스트는 --start= 로 방장 시각을 정한다)
+		"start_stage": st, # 방장이 로비에서 고른 시작 스테이지 (다시 하기도 같은 스테이지)
 	}
 	_begin.rpc(s)
 
@@ -400,3 +420,24 @@ func close_cards() -> void:
 func game_over(title: String, body: String, color: Color) -> void:
 	if game != null:
 		game.on_game_over(title, body, color)
+
+
+# ---------------------------------------------------------------- 정비 (스테이지 사이)
+
+@rpc("authority", "call_remote", "reliable")
+func shop_state(st: Dictionary) -> void:
+	if game != null:
+		game.on_shop_state(st)
+
+
+@rpc("authority", "call_remote", "reliable")
+func shop_close() -> void:
+	if game != null:
+		game.on_shop_close()
+
+
+## 참가자 → 방장: 정비 버튼 (buy 번호, sell 칸, reroll, ready, loadout 스킬트리)
+@rpc("any_peer", "call_remote", "reliable")
+func shop_act(kind: String, arg: Variant) -> void:
+	if is_authority() and game != null and kind in ["buy", "sell", "reroll", "ready", "loadout"]:
+		game.on_remote_shop(multiplayer.get_remote_sender_id(), kind, arg)

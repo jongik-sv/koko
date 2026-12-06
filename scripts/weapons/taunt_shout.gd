@@ -17,7 +17,7 @@ func fire() -> void:
 	game.fx.ring(player.position, r * 0.5, Color(1.0, 0.4, 0.4), 0.35)
 	game.enemies.in_radius(player.position, r * 0.4, _tmp)
 	for e: EnemyManager.Enemy in _tmp.duplicate():
-		hit(e, 6.0 + level * 3.0, player.position, 60.0)
+		hit(e, 12.0 + level * 5.0, player.position, 60.0)
 
 
 func next_desc() -> String:

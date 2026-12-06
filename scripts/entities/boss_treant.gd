@@ -53,6 +53,21 @@ func winding() -> bool:
 	return wind > 0.0
 
 
+## 빙결·기절 중: 이미 띄운 예고 판정만 시간대로 흐른다
+func hold_tick(en: EnemyManager.Enemy, delta: float) -> void:
+	e = en
+	var i := 0
+	while i < _pending.size():
+		var a: Array = _pending[i]
+		a[0] -= delta
+		if a[0] <= 0.0:
+			_pending.remove_at(i)
+			_resolve(a)
+		else:
+			i += 1
+	e = null
+
+
 ## 매 프레임. 돌려주는 값은 이동 속도 배율 (0 이면 멈춤).
 func update(en: EnemyManager.Enemy, delta: float, target: Node2D) -> float:
 	e = en
@@ -188,7 +203,10 @@ func _burrow(target: Node2D) -> void:
 
 
 func _add(t: float, pos: Vector2, r: float, dmg: float, kind: String) -> void:
+	if mgr.game.has_method("boss_dmg_scale"):
+		dmg *= mgr.game.boss_dmg_scale()
 	mgr.game.fx.telegraph(pos, r, t)
+	mgr.add_danger(pos, r, t)
 	_pending.append([t, pos, r, dmg, kind])
 
 

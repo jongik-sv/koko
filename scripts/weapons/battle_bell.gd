@@ -1,35 +1,46 @@
 extends Weapon
-## 전투의 종 (종지기 시작 스킬): 오라 안 아군 공격 속도 증가, 종이 울릴 때마다 충격파.
-## 지원 직업이라 혼자서는 조금 약하다 (혼자 보정은 오라 +25% 정도만). 패시브 울림도 여기서 처리한다.
+## 전투의 종 (종지기 시작 스킬): 저절로 울린다. 오라 안 아군 공격 속도 증가, 종이 울릴 때마다 충격파.
+## 오라는 늘 발밑에 금빛 고리로 보이고(참가자 화면에도), 버프를 받는 동료 발밑엔 작은 금빛 고리가 1초마다 반짝인다.
+## 혼자일 때 보정: 공격 속도 버프 1.5배, 충격파 피해 1.5배. 패시브 울림(아군 1명당 공격력 +10%)도 여기서 처리한다.
+
+const GOLD := Color(1.0, 0.79, 0.29)
 
 var _ring := 1.0
+var _mark := 0.0
 var _tmp: Array = []
 
 
 func radius() -> float:
-	return (70.0 + level * 4.0) * area()
+	return (110.0 + level * 5.0) * area()
 
 
 func update(delta: float) -> void:
 	var r := radius()
-	var mult := 1.25 if solo() else 1.0
+	var alone := solo()
+	var mult := 1.5 if alone else 1.0
 	var inside := 0
+	_mark -= delta
+	var mark := _mark <= 0.0
+	if mark:
+		_mark = 1.0
 	for p: Player in game.players:
 		if p.alive and p.position.distance_to(player.position) <= r:
 			inside += 1
 			p.apply_buff("battle_bell", 0.3, {"haste": (0.2 + level * 0.03) * mult})
+			if mark and p != player:
+				game.fx.ring(p.position, 11.0, GOLD, 0.35) # 버프 받는 동료 표시
 	player.apply_buff("resonance", 0.3, {"might": 0.1 * inside})
-	player.auras.append([r, Color(1.0, 0.79, 0.29)])
+	player.auras.append([r, GOLD])
 	_ring -= delta
 	if _ring <= 0.0:
 		_ring = 2.2 * cd_mult() * aw(1.0, 0.5)
-		game.fx.ring(player.position, r, Color(1.0, 0.79, 0.29), 0.35)
+		game.fx.ring(player.position, r, GOLD, 0.35)
 		game.enemies.in_radius(player.position, r, _tmp)
 		for e: EnemyManager.Enemy in _tmp.duplicate():
-			hit(e, (9.0 + level * 3.5), player.position, 40.0)
+			hit(e, (9.0 + level * 3.5) * (1.5 if alone else 1.0), player.position, 40.0)
 
 
 func next_desc() -> String:
 	if level == 0:
-		return "오라 안 아군 공격 속도 +20%. 종이 울리면 충격파."
-	return "공격 속도 +3%, 충격파 피해 +4, 범위 증가"
+		return "저절로 울리는 오라. 안의 아군 공격 속도 +20%, 종이 울리면 충격파."
+	return "공격 속도 +3%, 충격파 피해 +3.5, 범위 +5"

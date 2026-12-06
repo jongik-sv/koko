@@ -4,13 +4,14 @@ extends RefCounted
 ## 하위 클래스는 base_cooldown() 과 fire() 를 채운다. 항상 켜져 있는 스킬은 update() 를 덮어쓴다.
 
 const MAX_LEVEL := 8
+const AWAKEN_DMG := 1.3
 
 var id := ""
 var level := 1
 var player: Node2D
 var game: Node
 var _t := 0.3
-## 각성: 최대 레벨 + 짝 패시브 상태에서 보물 상자를 열면 켜진다. 피해 1.5배, 무기마다 고유 변화.
+## 각성: 최대 레벨 + 짝 패시브 상태에서 보물 상자를 열면 켜진다. 피해 1.3배(2026-12-07 1.5 → 1.3: 각성 무기가 뒤 스테이지 피해의 20~55%), 무기마다 고유 변화.
 var awakened := false
 
 
@@ -52,7 +53,7 @@ func next_desc() -> String:
 
 
 func dmg(base: float) -> float:
-	return base * player.might() * (1.5 if awakened else 1.0) * (1.0 + player.m("dmg:" + id))
+	return base * player.might() * (AWAKEN_DMG if awakened else 1.0) * (1.0 + player.m("dmg:" + id))
 
 
 ## 성장(스킬트리)의 무기별 범위·발 수를 더한 값. 무기 스크립트는 player.area() 대신 이것을 쓴다

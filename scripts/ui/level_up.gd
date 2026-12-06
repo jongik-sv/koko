@@ -230,7 +230,7 @@ func is_open() -> bool:
 
 
 func _unhandled_input(ev: InputEvent) -> void:
-	if not _open:
+	if not _open or not visible: # 일시정지로 잠깐 숨긴 동안은 카드를 고르지 않는다
 		return
 	if ev is InputEventKey and ev.pressed and not ev.echo:
 		match ev.physical_keycode:

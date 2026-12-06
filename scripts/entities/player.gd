@@ -31,6 +31,7 @@ var blink_request := false
 var blink_cd := 0.0
 ## 테스트 보고용: 받은 피해 합계, 가장 낮았던 체력 비율
 var dmg_taken := 0.0
+var dmg_taken_contact := 0.0 # 측정: 그중 몸통 박치기 몫
 var min_hp_ratio := 1.0
 var downs := 0 # 이번 판 쓰러진 횟수 (협동 난이도 측정용)
 ## 최근 3초 받은 피해 (부딪힘 / 그 밖의 공격). 쓰러질 때 원인을 로그로 남긴다
@@ -92,9 +93,12 @@ var thorns := 0.0
 var dash_t := 0.0
 var dash_vel := Vector2.ZERO
 var auras: Array = [] # [반지름, 색] 발밑에 그릴 오라
-var chorus_t := 0.0 # 대합창: 궁극기 충전 2배
-## 판 밖 성장 (Meta.mods_for). 키는 meta.gd 맨 위 설명
+## 판 밖 성장 (Meta.mods_for) + 장비 (Equipment.mods_of). 키는 meta.gd 맨 위 설명
 var mods := {}
+var meta_mods := {} # 스킬트리·성소 몫 (정비 때 스킬트리를 바꾸면 다시 받는다)
+var equip := {} # 장비 칸 -> 아이템 (Equipment)
+var gold := 0 # 이 플레이어의 금화 (협동은 각자 지갑)
+var gold_earned := 0 # 이번 판에 번 금화 합 (판 보상 계산용, 쓴 만큼 줄지 않는다)
 var revives_left := 0
 var rerolls := 0
 var banishes := 0
@@ -106,6 +110,9 @@ var _hurt := 0.0
 var _hurt_sfx_cd := 0.0
 var _bot_t := 0.0
 var _bot_dir := Vector2.RIGHT
+var _bot_last := Vector2.ZERO # 자동 조작: 바위에 걸렸는지 보는 기준 위치
+var _bot_stuck_t := 0.0
+var _bot_kick := 0.0
 var _tmp: Array = []
 var _ult_seq := 0.0
 var _ult_hits := 0
@@ -148,11 +155,19 @@ static func build_frames(cls: String) -> SpriteFrames:
 			f.add_frame(anim, load(path))
 		if f.get_frame_count(anim) == 0 and f.get_frame_count("idle") > 0:
 			f.add_frame(anim, f.get_frame_texture("idle", 0))
+	# 서서 마우스 쪽을 바라보는 자세: 걷기 첫 프레임 한 장 (따로 그린 그림이 없어서)
+	for dir: String in ["down", "up", "left", "right"]:
+		var st: String = "stand_" + dir
+		f.add_animation(st)
+		f.set_animation_loop(st, false)
+		f.add_frame(st, f.get_frame_texture("walk_" + dir, 0))
 	return f
 
 
 static func xp_for(lv: int) -> int:
-	return int(3.0 + lv * 3.5 + pow(lv, 1.7))
+	# 5분 스테이지 (2026-12-06): Lv 4 까지는 예전처럼 빠르게(첫 1분에 무기가 갖춰지게), 그 뒤로 크게 느려진다.
+	# 목표 1스테이지 끝 Lv 10 안팎, 4스테이지 끝 Lv 25 안팎
+	return int(3.0 + lv * 3.5 + pow(lv, 1.7) + 20.0 * pow(maxf(lv - 3, 0.0), 2.0))
 
 
 # ---------------------------------------------------------------- 능력치
@@ -187,7 +202,8 @@ func m(key: String) -> float:
 
 ## 판 시작 때 한 번: 성장 효과를 적용한다 (방장 쪽 판정용 캐릭터에)
 func set_meta_mods(md: Dictionary) -> void:
-	mods = md
+	meta_mods = md
+	mods = Equipment.merge(md, Equipment.mods_of(equip))
 	revives_left = int(m("revive"))
 	rerolls = int(m("reroll"))
 	banishes = int(m("banish"))
@@ -200,6 +216,25 @@ func set_meta_mods(md: Dictionary) -> void:
 				add_weapon(wid)
 	if int(m("start_pick")) > 0:
 		pending_levels += 1
+
+
+## 정비 때: 스킬트리나 장비가 바뀌면 효과만 다시 계산한다.
+## set_meta_mods 와 달리 부활·다시 뽑기 횟수를 채우거나 체력을 채우지 않는다. 새 시작 무기는 없을 때만 준다.
+func refresh_mods(md: Variant = null) -> void:
+	if md is Dictionary:
+		meta_mods = md
+	mods = Equipment.merge(meta_mods, Equipment.mods_of(equip))
+	recalc()
+	for k: String in mods:
+		if k.begins_with("start:"):
+			var wid := k.get_slice(":", 1)
+			if Upgrades.WEAPONS.has(wid) and not weapons.any(func(w: Weapon) -> bool: return w.id == wid) and weapons.size() < Upgrades.MAX_WEAPONS:
+				add_weapon(wid)
+
+
+func add_gold(v: int) -> void:
+	gold += v
+	gold_earned += v
 
 
 func cooldown_mult() -> float:
@@ -269,7 +304,7 @@ func apply_upgrade(opt: Dictionary) -> void:
 		"heal":
 			heal(max_hp * 0.3)
 		"gold":
-			game.gold += 25
+			add_gold(25)
 
 
 func add_xp(v: int) -> void:
@@ -286,7 +321,7 @@ func add_xp(v: int) -> void:
 
 func add_ult_charge(v: float) -> void:
 	if ult_t <= 0.0:
-		ult_charge = minf(ult_charge + v * (2.0 if chorus_t > 0.0 else 1.0) * (1.0 + m("ult_charge")), 100.0)
+		ult_charge = minf(ult_charge + v * (1.0 + m("ult_charge")), 100.0)
 
 
 func on_kill() -> void:
@@ -313,10 +348,34 @@ func on_cast(weapon_id: String) -> void:
 	apply_buff("element", 3.0, {"might": 0.04 * _resonance})
 
 
+## 몸통 박치기 피해 상한: 여러 마리가 한꺼번에 닿아도 1초에 최대 체력의 30% 까지만 (예산이 초당 30%씩 찬다).
+## 둘러싸이면 여전히 위험하지만 '눈 깜짝할 새 전부' 빠지지는 않게
+const CONTACT_CAP := 0.3 # 1스테이지. 스테이지마다 +1.1%p 로 10스테이지 40% (contact_cap)
+var _contact_budget := 0.0
+var _contact_t := 0.0
+
+
+## 닿는 피해 상한 (초당 최대 체력 비율): 한꺼번에 둘러싸여도 순식간에 다 녹지 않게. 뒤 스테이지는 조금 더 아프게
+func contact_cap() -> float:
+	return CONTACT_CAP + 0.011 * (clampi(game.stage_no, 1, 10) - 1)
+
+
 func apply_contact(amount: float) -> float:
+	var now: float = game.time
+	var cap := contact_cap()
+	_contact_budget = minf(_contact_budget + (now - _contact_t) * max_hp * cap, max_hp * cap)
+	_contact_t = now
+	var raw: float = amount * game.contact_scale()
+	# 예산은 실제로 깎인 체력(보호막 포함)으로 센다. 넘친 몫은 버린다
+	var cap_raw := _contact_budget / maxf(game.difficulty_dmg() * (1.0 - armor()), 0.05)
+	raw = minf(raw, cap_raw)
+	if raw <= 0.0:
+		return thorns
+	var hp0 := hp + shield
 	_contact_flag = true
-	take_damage(amount * game.contact_scale())
+	take_damage(raw)
 	_contact_flag = false
+	_contact_budget = maxf(_contact_budget - maxf(hp0 - hp - shield, 0.0), 0.0)
 	return thorns
 
 
@@ -333,6 +392,8 @@ func take_damage(amount: float) -> void:
 		return
 	hp -= a
 	dmg_taken += a
+	if _contact_flag:
+		dmg_taken_contact += a
 	_recent["contact" if _contact_flag else "hit"] += a
 	min_hp_ratio = minf(min_hp_ratio, maxf(hp, 0.0) / max_hp)
 	_hurt = 0.12
@@ -383,6 +444,25 @@ func heal(amount: float, show := true) -> float:
 	return got
 
 
+## 생명력 흡수 (장비 'leech'): 준 피해의 일부만큼 회복. 범위 공격이 많아 그대로 두면 너무 세므로
+## 초당 최대 체력의 5% 까지만 (예산이 초당 5%씩 차오른다). 숫자는 띄우지 않는다 (협동 전송량, 체력 구슬로 보인다)
+var _leech_budget := 0.0
+var _leech_t := 0.0
+const LEECH_CAP := 0.05
+
+
+func on_damage_dealt(amount: float) -> void:
+	var l := m("leech")
+	if l <= 0.0 or amount <= 0.0 or not alive or downed:
+		return
+	var now: float = game.time
+	_leech_budget = minf(_leech_budget + (now - _leech_t) * max_hp * LEECH_CAP, max_hp * LEECH_CAP)
+	_leech_t = now
+	var h := minf(amount * l, _leech_budget)
+	if h > 0.0:
+		_leech_budget -= heal(h, false)
+
+
 func add_shield(amount: float, t: float) -> void:
 	shield = maxf(shield, amount)
 	shield_t = t
@@ -415,7 +495,6 @@ func tick(delta: float) -> void:
 	_hurt_sfx_cd -= delta
 	invuln_t = maxf(invuln_t - delta, 0.0)
 	taunt_t = maxf(taunt_t - delta, 0.0)
-	chorus_t = maxf(chorus_t - delta, 0.0)
 	if shield_t > 0.0:
 		shield_t -= delta
 		if shield_t <= 0.0:
@@ -429,7 +508,7 @@ func tick(delta: float) -> void:
 	_recent.contact *= dk
 	_recent.hit *= dk
 	if autoplay:
-		move_dir = _bot_input(delta)
+		move_dir = _bot_move(delta)
 	elif _is_remote():
 		move_dir = remote_move
 	else:
@@ -444,11 +523,14 @@ func tick(delta: float) -> void:
 		position += dash_vel * delta
 	elif st_root_t <= 0.0 and st_stun_t <= 0.0:
 		position += move_dir * speed() * (1.0 - 0.1 * st_chill_n) * delta
+	position = game.props.resolve(game.clamp_arena(position, radius), radius) # 벽과 맵 장애물
+	game.enemies.dmg_tag = "궁극기"
 	if ult_t > 0.0:
 		ult_t -= delta
 		_ult_tick(delta)
 	elif ult_charge >= 100.0 and (ult_request or (_local_input() and Input.is_action_just_pressed("ult")) or (autoplay and _bot_t < 0.1)):
 		cast_ult()
+	game.enemies.dmg_tag = ""
 	ult_request = false
 	blink_cd = maxf(blink_cd - delta, 0.0)
 	if blink_request or (_local_input() and Input.is_action_just_pressed("blink")):
@@ -456,7 +538,9 @@ func tick(delta: float) -> void:
 	blink_request = false
 	blink_offset = Vector2.ZERO
 	for w in weapons:
+		game.enemies.dmg_tag = w.id + ("*" if w.awakened else "")
 		w.update(delta)
+	game.enemies.dmg_tag = ""
 	_tick_status(delta)
 	_animate(delta)
 
@@ -492,7 +576,7 @@ func blink(offset: Vector2) -> bool:
 	st_chill_t = 0.0
 	st_root_t = 0.0
 	var from := position
-	position += offset
+	position = game.props.resolve(game.clamp_arena(position + offset, radius), radius) # 장애물 안에 내리지 않게
 	dash_t = 0.0
 	invuln_t = maxf(invuln_t, 0.3)
 	var c: Color = cdef.color
@@ -525,7 +609,7 @@ func apply_status(kind: String, v := 0.0) -> void:
 			if not _root_hint and not autoplay:
 				_root_hint = true
 				if self == game.local_player:
-					game.hud.toast("뿌리에 묶였습니다! 점멸(F / Shift)로 끊을 수 있어요")
+					game.hud.toast("뿌리에 묶였습니다! 순간이동(Space)으로 끊을 수 있어요")
 		"stun":
 			st_stun_t = maxf(st_stun_t, 0.3)
 
@@ -581,8 +665,7 @@ func _on_enemy_killed(pos: Vector2, _kind: String, _xp: int, _elite: bool) -> vo
 
 func cast_ult() -> void:
 	ult_charge = 0.0
-	game.fx.level_up_burst(position)
-	game.fx.shake(4.0)
+	# 연출(번쩍·충격파·카메라)은 아래 game.fx.ult_cast 이벤트 하나로 한다
 	var line := ""
 	match cdef.ult:
 		"rune_surge":
@@ -597,7 +680,6 @@ func cast_ult() -> void:
 			for p: Player in game.players:
 				if p != self and p.alive and p.position.distance_to(position) < 140.0:
 					p.apply_buff("citadel", 6.0, {"armor": 0.5})
-			game.fx.ring(position, 140.0, cdef.color, 0.5)
 			line = "6초 무적, 모든 적을 도발"
 		"execution_dance":
 			ult_total = 1.8
@@ -605,39 +687,32 @@ func cast_ult() -> void:
 			_ult_seq = 0.0
 			_ult_hits = 0
 			line = "약한 적부터 20번 베어 넘깁니다"
-		"grand_chorus":
-			ult_total = 10.0
+		"doom_toll":
+			# 종말의 종소리: 종이 DOOM_GAP 마다 울려 반경 DOOM_R 안의 적을 모두 때린다 (마지막이 가장 크다).
+			# 곁의 동료는 덤으로 5초 공격 속도 +20%
+			ult_total = DOOM_TIME
+			invuln_t = maxf(invuln_t, 0.5)
+			_ult_hits = 0
 			for p: Player in game.players:
-				if p.alive:
-					p.apply_buff("chorus", 10.0, {"all": 0.4})
-					p.chorus_t = 10.0
-			game.fx.ring(position, 200.0, cdef.color, 0.6)
-			line = "10초 동안 파티 전 능력치 +40%"
-		"sanctuary":
-			ult_total = 4.0
+				if p.alive and p.position.distance_to(position) < DOOM_R:
+					p.apply_buff("doom_toll", 5.0, {"haste": 0.2})
+			line = "종이 %d번 울려 주변 적을 모두 때리고 기절시킴" % doom_tolls(DOOM_TIME)
+		"radiant_fall":
+			# 광휘 강림: 2초 동안 주변의 강한 적과 무리에 빛기둥을 내리꽂는다 (언데드 추가 피해는 패시브·신성으로)
+			ult_total = RADIANT_TIME
+			invuln_t = maxf(invuln_t, 1.0)
+			_ult_seq = 0.0
+			_ult_hits = 0
 			for p: Player in game.players:
-				if p.position.distance_to(position) < 120.0:
-					if not p.alive:
-						p.revive(0.5)
-					p.invuln_t = maxf(p.invuln_t, 4.0)
-					p.heal(p.max_hp * 0.5)
-			game.fx.ring(position, 120.0, cdef.color, 0.8)
-			line = "4초 무적, 체력 50% 회복, 쓰러진 동료 부활"
+				if p.alive and p.position.distance_to(position) < 220.0:
+					p.heal(p.max_hp * 0.15)
+			line = "2초 동안 빛기둥 %d개가 강한 적부터 내리꽂힘" % int(RADIANT_TIME / RADIANT_GAP)
 		"legion":
 			ult_total = 10.0
 			for k in 10:
 				var at := position + Vector2.RIGHT.rotated(TAU * k / 10.0) * 40.0
 				game.minions.summon(self, at, 10.0, 24.0 * might() * (1.0 + level * 0.04), true)
-			game.fx.ring(position, 160.0, cdef.color, 0.6)
 			line = "강력한 해골 기사 10기가 10초 동안 싸웁니다"
-	# 궁극기 전용 이펙트 (art 4. 궁극기 6종): [이름, 크기 배율, 빛 더하기]
-	var uf: Array = {
-		"iron_citadel": ["ult_citadel", 1.1, true], "rune_surge": ["ult_rune", 1.0, true],
-		"execution_dance": ["ult_execution", 1.0, true], "grand_chorus": ["ult_chorus", 1.8, true],
-		"sanctuary": ["ult_sanctuary", 1.7, true], "legion": ["ult_legion", 1.3, false],
-	}.get(cdef.ult, [])
-	if not uf.is_empty():
-		game.fx.play(uf[0], position, uf[1], Color(1.3, 1.3, 1.3), 9.0, uf[2], 0.0, 10.0 if uf[0] != "ult_citadel" else 22.0)
 	# 성장: 궁극기 지속 증가 (버프·무적 시간도 같이 늘린다)
 	var ext := m("ult_time")
 	if ext > 0.0:
@@ -649,6 +724,10 @@ func cast_ult() -> void:
 			invuln_t *= 1.0 + ext
 		if taunt_t > 0.0:
 			taunt_t *= 1.0 + ext
+	if cdef.ult == "doom_toll":
+		line = "종이 %d번 울려 주변 적을 모두 때리고 기절시킴" % doom_tolls(ult_total) # 성장으로 늘어난 종 수
+	# 궁극기 연출 (Fx/FxUlt: 직업별 예고 → 폭발 → 여운). 참가자에게도 이벤트 하나로 간다.
+	game.fx.ult_cast(position, cdef.ult, cdef.color, peer_id, ult_total)
 	_cap_on_ult()
 	ult_t = ult_total
 	if self == game.local_player:
@@ -669,6 +748,7 @@ func _cap_on_ult() -> void:
 	var near: Array = []
 	match kind:
 		"blast":
+			game.enemies.dmg_tag = "궁극:폭발"
 			game.enemies.in_radius(position, 170.0, near)
 			for e: EnemyManager.Enemy in near:
 				game.enemies.damage(e, (40.0 + 9.0 * level) * might(), position, 60.0, true, false, self, el, false)
@@ -695,7 +775,15 @@ func _ult_tick(delta: float) -> void:
 			if t != null:
 				var pts: Array[Vector2] = [t.pos + Vector2(0, -70), t.pos]
 				game.fx.lightning(pts, Elem.COLOR.get(el, Color.WHITE) * 2.0)
+				game.enemies.dmg_tag = "궁극:폭풍"
 				game.enemies.damage(t, (12.0 + 3.0 * level) * might(), t.pos, 0.0, false, false, self, el)
+				game.enemies.dmg_tag = "궁극기"
+	if cdef.ult == "radiant_fall":
+		_radiant_tick(delta)
+		return
+	if cdef.ult == "doom_toll":
+		_doom_tick()
+		return
 	if cdef.ult != "execution_dance":
 		return
 	_ult_seq -= delta
@@ -708,15 +796,116 @@ func _ult_tick(delta: float) -> void:
 	_ult_hits += 1
 	var from := position
 	position = target.pos + Vector2(randf_range(-6, 6), randf_range(-6, 6))
-	var pts: Array[Vector2] = [from + Vector2(0, -12), position + Vector2(0, -12)]
-	game.fx.lightning(pts, Color(3.0, 0.8, 2.2))
+	# 베기 연출 (번개·잔상·베기 자국). 예전 번개 이벤트 한 개를 대신한다.
+	game.fx.ult_dash(from, position, cdef.color, peer_id)
 	game.enemies.damage(target, 60.0 * might(), from, 0.0, true, false, self, Elem.BLADE)
+
+
+## 광휘 강림 (등불 사제 궁극기): RADIANT_GAP 마다 빛기둥 하나. 짝수 번째는 가장 강한 적(보스·정예·체력 높은 적),
+## 홀수 번째는 아무 적에게 떨어져 무리도 함께 태운다 (보스는 빼고). 기둥 둘레 RADIANT_R 안의 적이 모두 맞는다.
+## 궁극기 지속이 늘면(성장) 기둥도 그만큼 더 떨어진다.
+const RADIANT_TIME := 2.0
+const RADIANT_GAP := 0.125
+const RADIANT_RANGE := 280.0
+const RADIANT_R := 46.0
+
+
+func _radiant_tick(delta: float) -> void:
+	_ult_seq -= delta
+	if _ult_seq > 0.0:
+		return
+	_ult_seq = RADIANT_GAP
+	var aimed := _ult_hits % 2 == 0
+	var target: EnemyManager.Enemy = _strongest_in_range(RADIANT_RANGE) if aimed else game.enemies.random_in_range(position, RADIANT_RANGE)
+	_ult_hits += 1
+	if target == null:
+		return
+	var at: Vector2 = target.pos
+	var gold := Color(1.6, 1.45, 0.8)
+	game.fx.play("rx_judgment", at, 1.7, gold, 16.0, true, 0.0, 34.0)
+	game.fx.play("ult2_sanctuary_pillar", at, 0.55, Color(2.1, 1.1, 0.4), 18.0, true, 0.0, 26.0)
+	game.fx.ring(at, RADIANT_R, Elem.COLOR[Elem.HOLY], 0.3)
+	var base := (42.0 + 2.5 * level) * might()
+	game.enemies.in_radius(at, RADIANT_R, _tmp)
+	if not _tmp.has(target):
+		_tmp.append(target)
+	for e: EnemyManager.Enemy in _tmp.duplicate():
+		# 보스는 겨냥한 기둥에만 맞는다 (무리 기둥까지 맞으면 언데드 보스가 한 번에 녹는다)
+		# 보스에게는 3/4 (언데드 보스는 신성 약점·패시브가 겹쳐 이미 아주 아프다)
+		if not aimed and e.ai != null:
+			continue
+		var crit: bool = GameRng.rng.randf() < crit_chance()
+		var amt := base * (2.0 if crit else 1.0) * (0.75 if e.ai != null else 1.0)
+		game.enemies.damage(e, amt, at, 30.0, crit, false, self, Elem.HOLY)
+
+
+## 가장 강한 적: 보스 > 정예 > 체력 높은 순
+func _strongest_in_range(r: float) -> EnemyManager.Enemy:
+	var best: EnemyManager.Enemy = null
+	var bs := -1.0
+	var r2 := r * r
+	for e: EnemyManager.Enemy in game.enemies.active:
+		if not e.alive or e.pos.distance_squared_to(position) > r2:
+			continue
+		var s: float = e.hp + (1e6 if e.ai != null else 0.0) + (1e5 if e.elite else 0.0)
+		if s > bs:
+			bs = s
+			best = e
+	return best
+
+
+## 종말의 종소리 (종지기 궁극기): 시전 DOOM_LEAD 뒤부터 DOOM_GAP 마다 종이 울린다. 울릴 때마다 반경 DOOM_R 안의
+## 적 모두에게 물리 피해·밀어내기, 작은 적은 잠깐 기절. 큰 적(엘리트·보스)은 밀리지 않고 무력화 게이지가 찬다.
+## 마지막 종이 가장 크다 (피해 2.5배, 더 멀리 밀고 더 오래 기절). 궁극기 지속이 늘면(성장) 종도 그만큼 더 울린다.
+## 연출(음파 고리·화면 충격파)은 FxUlt 가 같은 공식(doom_tolls)으로 각 화면에서 따로 그린다.
+const DOOM_LEAD := 0.15
+const DOOM_GAP := 0.45
+const DOOM_TIME := 2.6 # 종 6번
+const DOOM_R := 260.0
+
+
+## 지속 total 동안 울리는 종 수 (마지막 종이 total 안에 들어가게)
+static func doom_tolls(total: float) -> int:
+	return int((total - DOOM_LEAD) / DOOM_GAP) + 1
+
+
+func _doom_tick() -> void:
+	var n := doom_tolls(ult_total)
+	var elapsed := ult_total - ult_t
+	while _ult_hits < n and elapsed >= DOOM_LEAD + _ult_hits * DOOM_GAP:
+		var last := _ult_hits == n - 1
+		_ult_hits += 1
+		_doom_toll(last)
+
+
+func _doom_toll(last: bool) -> void:
+	var base := (34.0 + 2.0 * level) * might() * (2.5 if last else 1.0)
+	game.enemies.in_radius(position, DOOM_R, _tmp)
+	for e: EnemyManager.Enemy in _tmp.duplicate():
+		var crit: bool = GameRng.rng.randf() < crit_chance()
+		# 밀어내기 60 이상: 물리 상태이상이 작은 적 기절·큰 적 무력화 게이지를 함께 건다 (EnemyManager._apply_status)
+		game.enemies.damage(e, base * (2.0 if crit else 1.0), position, 220.0 if last else 120.0, crit, false, self, Elem.PHYS)
+		if not e.alive:
+			continue
+		if e.ai == null and not e.elite and not e.def.get("heavy", false):
+			e.stun_t = maxf(e.stun_t, 1.0 if last else 0.4)
+		elif last:
+			game.enemies._stagger(e, 12.0)
+	if last:
+		game.fx.shake(4.0)
 
 
 # ---------------------------------------------------------------- 표시
 
 func _animate(delta: float) -> void:
 	var anim := "idle"
+	# 서 있을 때도 마우스로 조준 중이면 그쪽을 바라본다 (아래쪽은 숨 쉬는 idle 그대로)
+	var aiming := (remote_aim if _is_remote() else aim_dir()) != Vector2.ZERO
+	if aiming and move_dir.length_squared() <= 0.01:
+		if absf(facing.x) > absf(facing.y):
+			anim = "stand_right" if facing.x > 0.0 else "stand_left"
+		elif facing.y < 0.0:
+			anim = "stand_up"
 	if move_dir.length_squared() > 0.01:
 		# 걷는 모습은 바라보는 쪽(마우스 조준 중이면 커서 쪽)으로
 		var look := facing
@@ -765,6 +954,9 @@ func _draw() -> void:
 			draw_circle(Vector2.ZERO, r, Color(c.r, c.g, c.b, 0.03))
 	if taunt_t > 0.0:
 		draw_arc(Vector2(0, -34), 4.0, 0.0, TAU, 12, Color(2.5, 0.5, 0.5), 1.5)
+	# 발밑 체력 막대: 동료만. 내 체력은 HUD 의 체력 구슬이 보여 준다
+	if game != null and self == game.local_player:
+		return
 	var w := 20.0
 	draw_rect(Rect2(-w * 0.5, 3, w, 2.5), Color(0.1, 0.05, 0.1, 0.9))
 	draw_rect(Rect2(-w * 0.5, 3, w * hp / max_hp, 2.5), Color(1.8, 0.3, 0.35))
@@ -806,7 +998,7 @@ func _downed_tick(delta: float) -> void:
 func client_tick(delta: float) -> void:
 	if not alive:
 		return
-	var mv := _bot_input(delta) if autoplay else _player_input()
+	var mv := _bot_move(delta) if autoplay else _player_input()
 	_send_t -= delta
 	if _send_t <= 0.0:
 		_send_t = 1.0 / 30.0
@@ -843,6 +1035,9 @@ func apply_state(st: Array) -> void:
 	blink_cd = st[20]
 	choose_t = st[21]
 	status_bits = st[22] if st.size() > 22 else 0
+	if st.size() > 24:
+		gold = st[23]
+		gold_earned = st[24]
 	if anim != _last_anim:
 		_last_anim = anim
 		_sprite.play(anim)
@@ -890,17 +1085,54 @@ func _bot_input(delta: float) -> Vector2:
 	var dodge: Vector2 = game.enemies.shot_dodge(position + Vector2(0, -10), 46.0)
 	if dodge != Vector2.ZERO:
 		return dodge
+	# 닫힌 경기장: 벽에 몰리지 않게 벽 가까이에서는 안쪽으로 민다 (사람도 구석을 피한다)
+	var wall: Vector2 = _wall_push() + game.props.push(position) # 맵 장애물도 벽처럼 피한다
+	if wall != Vector2.ZERO and _bot_dir.dot(wall) < 0.0:
+		_bot_dir = _bot_dir.bounce(wall.normalized())
 	game.enemies.in_radius(position, 55.0, _tmp)
 	if not _tmp.is_empty():
 		var away := Vector2.ZERO
 		for e: EnemyManager.Enemy in _tmp:
 			var d := position - e.pos
 			away += d / maxf(d.length_squared(), 1.0)
+		away = away.normalized() + wall * 1.5
 		# 둘러싸이면 점멸로 빠져나간다
 		if _tmp.size() >= 5 and blink_cd <= 0.0:
 			blink(away.normalized() * BLINK_DIST)
 		return (away.normalized() + away.normalized().orthogonal() * 0.6 + _bot_dir * 0.2).limit_length(1.0)
 	var gem: Variant = game.pickups.nearest_gem(position, 300.0)
 	if gem != null:
-		return (gem - position).normalized()
-	return _bot_dir
+		return ((gem - position).normalized() + wall).limit_length(1.0)
+	return (_bot_dir + wall).limit_length(1.0)
+
+
+## 자동 조작 + 맵 장애물: 앞의 바위는 돌아가고, 바위에 걸려 0.5초 동안 거의 못 움직이면 방향을 바꾼다
+func _bot_move(delta: float) -> Vector2:
+	var mv := _bot_input(delta)
+	if mv == Vector2.ZERO:
+		_bot_stuck_t = 0.0
+		_bot_last = position
+		return mv
+	mv = game.props.steer(position, mv, radius, 1.0)
+	_bot_stuck_t += delta
+	if _bot_stuck_t >= 0.5:
+		if position.distance_to(_bot_last) < speed() * _bot_stuck_t * 0.25 and game.props.clearance(position) < radius + 10.0:
+			_bot_dir = _bot_dir.rotated(PI * 0.5)
+			_bot_t = 1.5
+			_bot_kick = 0.4
+		_bot_last = position
+		_bot_stuck_t = 0.0
+	if _bot_kick > 0.0:
+		_bot_kick -= delta
+		return game.props.steer(position, _bot_dir.normalized(), radius, 1.0)
+	return mv
+
+
+## 벽까지 140 안쪽이면 가까울수록 크게 안쪽으로 (0~1)
+func _wall_push() -> Vector2:
+	var a: Rect2 = Game.ARENA
+	var m := 140.0
+	var v := Vector2.ZERO
+	v.x += maxf(0.0, m - (position.x - a.position.x)) / m - maxf(0.0, m - (a.end.x - position.x)) / m
+	v.y += maxf(0.0, m - (position.y - a.position.y)) / m - maxf(0.0, m - (a.end.y - position.y)) / m
+	return v

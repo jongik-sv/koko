@@ -1,0 +1,623 @@
+class_name ArmoryUi
+extends CanvasLayer
+## 장비 화면 (디아블로식): 오른쪽에 캐릭터 장착 칸(인형) + 가방 칸, 가운데 자세히 보기, 왼쪽은 탭에 따라 다르다.
+##   메뉴 모드 (open_menu): '가방' 탭(왼쪽 = 장비 효과 합계) + '상점' 탭(왼쪽 = 해골 금화 상인). Save 를 바로 바꾼다.
+##   판 모드 (open_run): 정비 화면 위에 뜨는 가방. 판 장비는 방장이 판정하므로 화면은 신호(wear, unwear)만 보낸다.
+## 조작: 누르면 고르고 자세히 보기, 고른 것을 한 번 더 누르거나 오른쪽 누르기·버튼 = 장착·벗기·사기. 끌어 놓기도 된다.
+##   가방 장비를 고른 채 초록 칸(장착 칸)을 누르면 그 칸에 입는다 (반지 1·2 고르기). 입은 장비를 고른 채 빈 가방 칸을 누르면 벗는다.
+##   키보드는 Esc 닫기, Tab 탭 바꾸기, 1-6 사기, R 다시 뽑기, E 장착·벗기, X 팔기, 화살표 고르기 (판 모드는 I 로도 닫는다).
+
+signal closed
+signal wear(item: Dictionary) # 판 모드: 가방의 이 장비를 입혀 달라 (item._to = 칸 이름, 비면 알아서)
+signal unwear(slot: String) # 판 모드: 이 칸을 벗겨 달라
+
+const IG := preload("res://scripts/ui/item_grid.gd")
+const CY := Color(0.25, 0.89, 1.0)
+const GD := Color(1.0, 0.79, 0.29)
+const MG := Color(1.0, 0.31, 0.72)
+const MUTE := Color(0.7, 0.68, 0.8)
+const BAD := Color(1.0, 0.45, 0.45)
+const OK := Color(0.45, 1.0, 0.55)
+const FW := 624.0
+const FH := 360.0
+const COL_L := 170.0
+const COL_M := 190.0
+const TOP := 31.0
+const BODY_H := 268.0
+## 장착한 장비를 팔 때 두 번째 누름을 기다리는 시간(ms)
+const SELL_CONFIRM_MS := 3000
+
+var _root: Control
+var _bg: ColorRect
+var _frame: Control
+var _open := false
+var _run := false
+var _run_equip := {}
+var _tab := 0 # 0 = 가방, 1 = 상점
+var _title: Label
+var _coins: Label
+var _tabs: Array[Button] = []
+var _left_bag: Control # 왼쪽 (가방 탭): 장비 효과 합계
+var _left_shop: Control # 왼쪽 (상점 탭): 상인
+var _sum: VBoxContainer
+var _vendor: IG.Vendor
+var _shop_info: Label
+var _inv: IG.Inv
+var _info: IG.Info
+var _ctl: IG.Ctl
+var _reroll_btn: Button
+var _msg: Label
+var _note: Label
+var _sell_armed_id := ""
+var _sell_armed_ms := 0
+
+
+func _ready() -> void:
+	layer = 42
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_build()
+
+
+# ---------------------------------------------------------------- 공개 함수
+
+## 메뉴의 '상점 · 가방'. tab 0 = 가방, 1 = 상점
+func open_menu(tab := 0) -> void:
+	_build()
+	_run = false
+	_run_equip = {}
+	Save.stock() # 비어 있으면 새로 뽑아 둔다
+	_show_open()
+	_set_tab(clampi(tab, 0, 1))
+
+
+## 판 안 정비 화면의 가방. equip = 이번 판의 지금 장착 (칸 -> 아이템, 방장 기준)
+func open_run(equip: Dictionary) -> void:
+	_build()
+	_run = true
+	_run_equip = equip.duplicate(true) if equip != null else {}
+	_show_open()
+	_set_tab(0)
+
+
+## 판 모드: 방장 답을 받은 뒤 지금 장착으로 다시 그린다
+func update_run(equip: Dictionary) -> void:
+	_run_equip = equip.duplicate(true) if equip != null else {}
+	if _open and _run:
+		_redraw()
+
+
+func close_ui() -> void:
+	if not _open:
+		return
+	_open = false
+	if _root != null:
+		_root.hide()
+	closed.emit()
+
+
+func is_open() -> bool:
+	return _open
+
+
+func _show_open() -> void:
+	_open = true
+	_sell_armed_id = ""
+	_msg.text = ""
+	_ctl.clear()
+	_root.show()
+
+
+# ---------------------------------------------------------------- 만들기 (한 번)
+
+func _build() -> void:
+	if _root != null:
+		return
+	_root = Control.new()
+	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_root)
+	_bg = ColorRect.new()
+	_bg.color = Color(0.03, 0.025, 0.04, 1.0)
+	_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(_bg)
+	_frame = Control.new()
+	_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_frame.set_anchors_preset(Control.PRESET_CENTER)
+	_frame.offset_left = -FW * 0.5
+	_frame.offset_right = FW * 0.5
+	_frame.offset_top = -FH * 0.5
+	_frame.offset_bottom = FH * 0.5
+	_root.add_child(_frame)
+
+	# 위 줄: 닫기 · 제목(판 모드) 또는 탭(메뉴) · 해골 금화
+	var close := IG.U.button(_frame, "← 닫기 [Esc]", MUTE, close_ui, 9)
+	IG.U.place(close, Vector2(0, 4), Vector2(96, 20))
+	_title = IG.U.label(_frame, 14, GD, 4)
+	_title.label_settings.outline_color = Color(0.4, 0.05, 0.05)
+	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	IG.U.place(_title, Vector2(162, 3), Vector2(300, 20))
+	for i in 2:
+		var b := IG.U.button(_frame, "", GD if i == 1 else CY, _on_tab.bind(i), 10)
+		IG.U.place(b, Vector2(180 + i * 134, 4), Vector2(128, 21))
+		_tabs.append(b)
+	_coins = IG.U.label(_frame, 12, GD, 3)
+	_coins.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	IG.U.place(_coins, Vector2(FW - 160, 6), Vector2(158, 16))
+
+	# 왼쪽 (가방 탭): 장비 효과 합계
+	_left_bag = IG.U.panel(_frame, Vector2(0, TOP), Vector2(COL_L, BODY_H))
+	var sh := IG.U.label(_left_bag, 10, GD)
+	sh.text = "장비 효과 합계"
+	IG.U.place(sh, Vector2(8, 4), Vector2(COL_L - 16, 13))
+	_sum = VBoxContainer.new()
+	_sum.add_theme_constant_override("separation", 0)
+	_sum.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sum.clip_contents = true
+	IG.U.place(_sum, Vector2(8, 22), Vector2(COL_L - 16, BODY_H - 28))
+	_left_bag.add_child(_sum)
+
+	# 왼쪽 (상점 탭): 상인
+	_left_shop = IG.U.panel(_frame, Vector2(0, TOP), Vector2(COL_L, BODY_H))
+	var vh := IG.U.label(_left_shop, 10, GD)
+	vh.text = "상인 (해골 금화)"
+	IG.U.place(vh, Vector2(8, 4), Vector2(COL_L - 16, 13))
+	_vendor = IG.Vendor.new()
+	IG.U.place(_vendor, Vector2(10, 21), Vector2(150, 112))
+	_left_shop.add_child(_vendor)
+	var sep := ColorRect.new()
+	sep.color = IG.FRAME.darkened(0.2)
+	IG.U.place(sep, Vector2(8, 138), Vector2(COL_L - 16, 1))
+	_left_shop.add_child(sep)
+	_shop_info = IG.U.label(_left_shop, 8, MUTE)
+	_shop_info.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	IG.U.place(_shop_info, Vector2(8, 143), Vector2(COL_L - 16, BODY_H - 150))
+
+	# 가운데 / 오른쪽
+	_info = IG.Info.new()
+	_info.position = Vector2(COL_L + 6, TOP)
+	_frame.add_child(_info)
+	_info.build(Vector2(COL_M, BODY_H))
+	_inv = IG.Inv.new()
+	_inv.position = Vector2(COL_L + COL_M + 12, TOP)
+	_frame.add_child(_inv)
+
+	_ctl = IG.Ctl.new()
+	_ctl.item_at = _item_at
+	_ctl.opts_for = _opts_for
+	_ctl.empty_info = _empty_info
+	_ctl.act = _primary
+	_ctl.act2 = _secondary
+	_ctl.drop_ok = _drop_ok
+	_ctl.drop_do = _drop_do
+	_ctl.sfx = _sfx
+	_ctl.enabled = func() -> bool: return _open
+	_ctl.bind(_inv, _vendor, _info)
+
+	_msg = IG.U.label(_frame, 9, GD)
+	_msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_msg.clip_text = true
+	_msg.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	IG.U.place(_msg, Vector2(0, TOP + BODY_H + 3), Vector2(FW, 13))
+	var by := TOP + BODY_H + 19
+	_reroll_btn = IG.U.button(_frame, "", CY, _on_reroll, 10)
+	IG.U.place(_reroll_btn, Vector2(0, by), Vector2(COL_L, 28))
+	_note = IG.U.label(_frame, 8, MUTE.darkened(0.15))
+	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_root.hide()
+
+
+# ---------------------------------------------------------------- 자료
+
+## 지금 입은 것 (칸 -> 아이템)
+func _worn() -> Dictionary:
+	if not _run:
+		return Save.equipped_items()
+	var out := {}
+	for slot: String in Equipment.SLOTS:
+		var it: Variant = _run_equip.get(slot)
+		if it is Dictionary and not (it as Dictionary).is_empty():
+			out[slot] = it
+	return out
+
+
+func _worn_slot(id: String) -> String:
+	var w := _worn()
+	for slot: String in w:
+		if str(w[slot].get("id", "")) == id:
+			return slot
+	return ""
+
+
+## 가방 칸에 보일 것: 안 입은 것만 (입은 것은 인형 칸에 보인다)
+func _bag_list() -> Array:
+	var w := _worn()
+	var ids := {}
+	for slot: String in w:
+		ids[str(w[slot].get("id", ""))] = true
+	var out: Array = []
+	for it: Variant in Save.bag_items():
+		if it is Dictionary and not ids.has(str(it.get("id", ""))):
+			out.append(it)
+	return out
+
+
+func _item_at(src: String, key: String) -> Dictionary:
+	match src:
+		"shop":
+			if _run or _tab != 1:
+				return {}
+			var st := Save.stock()
+			var i := int(key)
+			if key.is_valid_int() and i >= 0 and i < st.size() and st[i] is Dictionary:
+				var it: Dictionary = st[i]
+				if not it.is_empty() and not bool(it.get("sold", false)):
+					return it
+		"slot":
+			var it: Variant = _worn().get(key)
+			if it is Dictionary:
+				return it
+		"bag":
+			for it: Variant in _bag_list():
+				if str(it.get("id", "")) == key:
+					return it
+	return {}
+
+
+func _can_buy(item: Dictionary) -> bool:
+	return int(Save.data.coins) >= Equipment.coin_price(item) and not Save.bag_full()
+
+
+# ---------------------------------------------------------------- 다시 그리기
+
+func _on_tab(i: int) -> void:
+	_sfx()
+	_set_tab(i)
+
+
+func _set_tab(i: int) -> void:
+	_tab = 0 if _run else i
+	_msg.text = ""
+	_sell_armed_id = ""
+	if _ctl.sel_src == "shop":
+		_ctl.clear()
+	_redraw()
+
+
+func _redraw() -> void:
+	if _root == null:
+		return
+	var worn := _worn()
+	_title.visible = _run
+	_title.text = "가방"
+	_coins.visible = not _run
+	_coins.text = "해골 금화 %d" % int(Save.data.coins)
+	var n := Save.bag_items().size()
+	for i in _tabs.size():
+		_tabs[i].visible = not _run
+		_tabs[i].modulate = Color.WHITE if i == _tab else Color(0.55, 0.55, 0.62)
+	_tabs[0].text = "가방  %d / %d" % [n, Equipment.BAG_MAX]
+	_tabs[1].text = "상점"
+	_left_bag.visible = _tab == 0
+	_left_shop.visible = _tab == 1
+	_reroll_btn.visible = _tab == 1
+
+	var bag := _bag_list()
+	var cap := maxi(Equipment.BAG_MAX - worn.size(), 0)
+	_inv.set_data(worn, bag, cap)
+	_inv.head.text = "가방 %d / %d칸   (입은 것 %d개 빼고)" % [bag.size(), cap, worn.size()]
+	_inv.head.label_settings.font_color = BAD if bag.size() >= cap else MUTE
+
+	if _tab == 1:
+		var st := Save.stock()
+		_vendor.set_offers(st,
+			func(it: Dictionary) -> Array: return ["%d" % Equipment.coin_price(it), GD if int(Save.data.coins) >= Equipment.coin_price(it) else BAD],
+			_can_buy)
+		var rc := Save.stock_reroll_cost()
+		_reroll_btn.text = "다시 뽑기 %d 해골 금화 [R]" % rc
+		_reroll_btn.modulate = Color.WHITE if int(Save.data.coins) >= rc else Color(0.6, 0.6, 0.66)
+		var full := Save.bag_full()
+		_shop_info.text = "\n".join(IG.U.fit_lines("가방 %d / %d%s" % [n, Equipment.BAG_MAX,
+			" · 가득 참. 가방 탭에서 팔아 비우세요." if full else ""], 8, COL_L - 18)
+			+ IG.U.fit_lines("값은 해골 금화. 1-%d 키로 바로 삽니다. 빈 칸 종류면 바로 장착됩니다." % st.size(), 8, COL_L - 18))
+		_shop_info.label_settings.font_color = BAD if full else MUTE
+		_note.text = "해골 금화는 판이 끝날 때 받습니다 · 물건을 가방이나 장착 칸으로 끌어 놓아도 삽니다"
+		IG.U.place(_note, Vector2(COL_L + 6, TOP + BODY_H + 19), Vector2(FW - COL_L - 6, 28))
+	else:
+		_fill_sum(worn)
+		_note.text = ("판 안에서 산 장비도 판이 끝나면 가방에 남습니다 · 팔기는 정비 화면의 입은 장비에서" if _run
+			else "가방은 저장됩니다 · 판을 시작하면 장착한 장비를 입고 들어갑니다 · 판 안 정비 화면에서 산 장비도 여기로 들어옵니다")
+		IG.U.place(_note, Vector2(0, TOP + BODY_H + 19), Vector2(FW, 28))
+	if _sell_armed_id != "" and _item_at("bag", _sell_armed_id).is_empty() and _worn_slot(_sell_armed_id) == "":
+		_sell_armed_id = ""
+	_ctl.refresh()
+
+
+## 왼쪽 위: 입은 장비 효과 합계, 아래: 조작 안내
+func _fill_sum(worn: Dictionary) -> void:
+	for c in _sum.get_children():
+		_sum.remove_child(c)
+		c.queue_free()
+	var w := _sum.size.x - 2
+	var rows := IG.U.mod_rows(Equipment.mods_of(worn))
+	if rows.is_empty():
+		var l := IG.U.label(_sum, 9, MUTE)
+		l.text = "입은 장비가 없습니다"
+	for r: Array in rows:
+		var l := IG.U.label(_sum, 9, IG.GOOD_MOD if bool(r[1]) else IG.BAD_MOD)
+		l.text = str(r[0])
+	var g := Control.new()
+	g.custom_minimum_size = Vector2(1, 8)
+	_sum.add_child(g)
+	var hd := IG.U.label(_sum, 8, GD.darkened(0.15))
+	hd.text = "조작"
+	var help := ["누르기: 자세히 보기",
+		"한 번 더·오른쪽 누르기: 장착 / 벗기",
+		"끌어서 칸에 놓기: 그 칸에 장착",
+		"반지: 고른 뒤 초록 칸 누르기",
+		"E 장착·벗기" + ("" if _run else "   X 팔기"),
+		"화살표: 고르기"]
+	for t: String in help:
+		for ln: String in IG.U.fit_lines(t, 8, w):
+			var l := IG.U.label(_sum, 8, MUTE.darkened(0.1))
+			l.text = ln
+
+
+# ---------------------------------------------------------------- 자세히 보기 내용
+
+func _opts_for(src: String, key: String, item: Dictionary) -> Dictionary:
+	var o := {}
+	var worn := _worn()
+	match src:
+		"shop":
+			var i := int(key)
+			var price := Equipment.coin_price(item)
+			var ok := _can_buy(item)
+			o.state = "상점 물건 [%d]" % (i + 1)
+			o.state_col = GD.darkened(0.1)
+			o.value = "값 %d 해골 금화" % price
+			o.value_col = GD if int(Save.data.coins) >= price else BAD
+			if Save.bag_full():
+				o.note = "가방이 가득 찼습니다"
+				o.note_col = BAD
+			o.compare = _compare(item, worn)
+			o.primary = "사기 %d [%d]" % [price, i + 1]
+			o.primary_col = GD if ok else MUTE
+			o.primary_off = not ok
+		"slot":
+			o.state = "장착 중 · %s" % Equipment.slot_name(key)
+			o.primary = "벗기 [E]"
+			o.primary_col = MUTE
+			if not _run:
+				_sell_opts(o, item)
+		"bag":
+			o.state = "가방에 있음"
+			o.state_col = MUTE
+			o.compare = _compare(item, worn)
+			o.primary = "장착 [E] → %s" % Equipment.slot_name(Equipment.target_slot(worn, item))
+			o.primary_col = CY
+			if not _run:
+				_sell_opts(o, item)
+	return o
+
+
+func _sell_opts(o: Dictionary, item: Dictionary) -> void:
+	var v := Equipment.coin_sell(item)
+	var id := str(item.get("id", ""))
+	o.value = "상점 값 %d · 팔면 +%d 해골 금화" % [Equipment.coin_price(item), v]
+	o.value_col = GD.darkened(0.15)
+	var armed := _sell_armed_id == id and Time.get_ticks_msec() - _sell_armed_ms <= SELL_CONFIRM_MS
+	o.secondary = "한 번 더 누르면 팔기 [X]" if armed else "팔기 +%d 해골 금화 [X]" % v
+	o.secondary_col = BAD if armed else GD
+
+
+## 비교: 이 아이템이 들어갈 칸에 지금 입은 것 (반지는 둘 다)
+func _compare(item: Dictionary, worn: Dictionary) -> Array:
+	var out: Array = []
+	var slots := Equipment.slots_for(item)
+	for s: String in slots:
+		var cur: Variant = worn.get(s)
+		out.append({"label": "입은 것" if slots.size() == 1 else Equipment.slot_name(s), "item": cur if cur is Dictionary else {}})
+	return out
+
+
+func _empty_info(src: String, key: String) -> void:
+	if src == "slot" and key in Equipment.SLOTS:
+		var kind := Equipment.slot_name(Equipment.kind_of(key))
+		_info.show_text("%s 칸 · 비어 있음" % Equipment.slot_name(key), MUTE, [
+			["가방에서 %s를 고른 뒤 이 칸을 누르거나 끌어다 놓으면 장착합니다." % kind, MUTE, 8]])
+		return
+	var rows: Array = [["장비를 누르면 여기에 자세히 보입니다. 마우스를 올려도 보입니다.", MUTE, 8], [],
+		["같은 장비를 한 번 더 누르면 장착하거나 벗습니다.", MUTE, 8]]
+	if _tab == 1:
+		rows = [["상인 물건을 누르면 값과 효과, 지금 입은 것과의 비교가 보입니다.", MUTE, 8], [],
+			["한 번 더 누르거나 [사기] 버튼, 숫자 키로 삽니다.", MUTE, 8]]
+	elif not _run and Save.bag_items().is_empty():
+		rows.append([])
+		rows.append(["가방이 비었으면 '상점' 탭에서 사 오세요.", GD.darkened(0.1), 8])
+	_info.show_text("자세히 보기", MUTE, rows)
+
+
+# ---------------------------------------------------------------- 동작
+
+func _primary(src: String, key: String) -> void:
+	if not _open:
+		return
+	var it := _item_at(src, key)
+	if it.is_empty():
+		return
+	_sell_armed_id = ""
+	match src:
+		"shop":
+			_on_card(int(key))
+			return
+		"slot":
+			if _run:
+				unwear.emit(key)
+				_msg.text = "%s 벗기 요청" % str(it.get("name", ""))
+			else:
+				_msg.text = Save.unequip(key)
+		"bag":
+			if _run:
+				var d := it.duplicate(true)
+				d["_to"] = ""
+				wear.emit(d)
+				_msg.text = "%s 입기 요청" % str(it.get("name", ""))
+			else:
+				_msg.text = Save.equip(key)
+	_sfx()
+	_redraw_keep_msg()
+
+
+func _secondary(src: String, key: String) -> void:
+	if src in ["slot", "bag"]:
+		var it := _item_at(src, key)
+		if not it.is_empty():
+			_sell(str(it.get("id", "")))
+
+
+func _drop_ok(fs: String, fk: String, ts: String, tk: String) -> bool:
+	var it := _item_at(fs, fk)
+	if it.is_empty():
+		return false
+	match fs:
+		"bag":
+			return ts == "slot" and Equipment.fits(it, tk)
+		"slot":
+			return (ts == "bag" and _item_at("bag", tk).is_empty()) or (ts == "slot" and tk != fk and Equipment.fits(it, tk))
+		"shop":
+			return _can_buy(it) and (ts == "bag" or (ts == "slot" and Equipment.fits(it, tk)))
+	return false
+
+
+func _drop_do(fs: String, fk: String, ts: String, tk: String) -> void:
+	var it := _item_at(fs, fk)
+	if it.is_empty():
+		return
+	_sell_armed_id = ""
+	var id := str(it.get("id", ""))
+	if fs == "shop":
+		_on_card(int(fk))
+		if ts == "slot" and not Save.bag_item(id).is_empty() and _worn_slot(id) != tk:
+			_msg.text = Save.equip(id, tk)
+			_redraw_keep_msg()
+		return
+	if ts == "slot":
+		if _run:
+			var d := it.duplicate(true)
+			d["_to"] = tk
+			wear.emit(d)
+			_msg.text = "%s 입기 요청 (%s)" % [str(it.get("name", "")), Equipment.slot_name(tk)]
+		else:
+			_msg.text = Save.equip(id, tk)
+	else:
+		if _run:
+			unwear.emit(fk)
+			_msg.text = "%s 벗기 요청" % str(it.get("name", ""))
+		else:
+			_msg.text = Save.unequip(fk)
+	_sfx()
+	_redraw_keep_msg()
+
+
+## 고른 장비를 해골 금화로 판다 (장착 중이면 3초 안에 한 번 더 눌러야 한다)
+func _sell(id: String) -> void:
+	if not _open or _run or id == "":
+		return
+	var item := Save.bag_item(id)
+	if item.is_empty():
+		return
+	var now := Time.get_ticks_msec()
+	if Save.is_equipped(id) and not (_sell_armed_id == id and now - _sell_armed_ms <= SELL_CONFIRM_MS):
+		_sfx()
+		_sell_armed_id = id
+		_sell_armed_ms = now
+		_msg.text = "장착 중인 장비입니다. 3초 안에 한 번 더 누르면 팝니다"
+		_redraw_keep_msg()
+		get_tree().create_timer(SELL_CONFIRM_MS / 1000.0 + 0.05).timeout.connect(func() -> void:
+			if _open and _sell_armed_id == id and Time.get_ticks_msec() - _sell_armed_ms >= SELL_CONFIRM_MS:
+				_sell_armed_id = ""
+				_redraw_keep_msg())
+		return
+	_sell_armed_id = ""
+	var before := int(Save.data.coins)
+	_msg.text = Save.sell_bag(id)
+	if int(Save.data.coins) > before:
+		_sfx("coin")
+	_ctl.clear()
+	_redraw_keep_msg()
+
+
+func _on_card(i: int) -> void:
+	if not _open or _run or _tab != 1:
+		return
+	var before := int(Save.data.coins)
+	var m := Save.buy_stock(i)
+	if m == "":
+		return
+	_msg.text = m
+	_sfx("coin" if int(Save.data.coins) < before else "select")
+	_redraw_keep_msg()
+
+
+func _on_reroll() -> void:
+	if not _open or _run or _tab != 1:
+		return
+	var before := int(Save.data.coins)
+	_msg.text = Save.reroll_stock()
+	_sfx("coin" if int(Save.data.coins) < before else "select")
+	if _ctl.sel_src == "shop":
+		_ctl.clear()
+	_redraw_keep_msg()
+
+
+func _redraw_keep_msg() -> void:
+	var m := _msg.text
+	_redraw()
+	_msg.text = m
+
+
+## 효과음 (Sfx 자동 로드가 없을 때도 돌아가게 노드로 찾는다)
+func _sfx(name := "select") -> void:
+	var s := get_node_or_null("/root/Sfx")
+	if s != null and s.has_method("play"):
+		s.call("play", name)
+
+
+# ---------------------------------------------------------------- 입력
+
+## 열려 있으면 키를 모두 먹는다 (아래 정비 화면이 같은 키를 받지 않게)
+func _input(ev: InputEvent) -> void:
+	if not _open:
+		return
+	if ev is InputEventKey and ev.pressed:
+		if not ev.echo:
+			var k: int = ev.physical_keycode
+			if k == KEY_ESCAPE or (_run and k == KEY_I):
+				close_ui()
+			elif k == KEY_TAB and not _run:
+				_sfx()
+				_set_tab(1 - _tab)
+			elif k >= KEY_1 and k <= KEY_6 and _tab == 1:
+				_on_card(k - KEY_1)
+			elif k >= KEY_KP_1 and k <= KEY_KP_6 and _tab == 1:
+				_on_card(k - KEY_KP_1)
+			elif k == KEY_R and _tab == 1:
+				_on_reroll()
+			elif k == KEY_E:
+				if not _item_at(_ctl.sel_src, _ctl.sel_key).is_empty():
+					_primary(_ctl.sel_src, _ctl.sel_key)
+			elif k == KEY_X:
+				_secondary(_ctl.sel_src, _ctl.sel_key)
+			elif k in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN]:
+				_ctl.nav(int(k == KEY_RIGHT) - int(k == KEY_LEFT), int(k == KEY_DOWN) - int(k == KEY_UP))
+		get_viewport().set_input_as_handled()
+	elif ev.is_action_pressed("pause"):
+		close_ui()
+		get_viewport().set_input_as_handled()
+
+
+## 안드로이드 뒤로 버튼: 열려 있으면 닫는다 (알림은 막을 수 없으니 부모 쪽도 is_open 을 먼저 본다)
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and _open:
+		close_ui()

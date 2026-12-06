@@ -1,239 +1,629 @@
 class_name MetaUi
 extends CanvasLayer
-## 메뉴의 '성장' 화면: 성소 트리(공용, 해골 금화) + 직업 스킬트리(직업 숙련 포인트).
-## 마우스·터치는 누르기, 키보드는 Esc(닫기)·Tab(다음 탭).
+## 메뉴의 '성장' 화면: 성소(공용 제단, 해골 금화) + 직업 스킬트리(직업 숙련 포인트). 판 안 정비 화면에서도 T 로 연다.
+## 위 줄: 닫기 · 직업 얼굴 탭(성소 제단 탭 + 직업 6개) · 해골 금화. 그 아래 직업 머리(얼굴, 레벨 배지, 숙련 막대, 남은 포인트 보석).
+## 가운데: 갈래 3개 × 노드 5개 나무 (또는 성소 제단 카드). 오른쪽: 고른 노드·제단 자세히 (고정 칸, 툴팁 없음) + 버튼.
+## 조작:
+##   마우스  가리키면 고르고 자세히 보기, 누르면 배우기, 오른쪽 누르기 내려놓기. 제단은 두 번 눌러야 올린다 (금화는 못 돌려받음)
+##   터치    누르면 고르기, 한 번 더 누르거나 버튼 = 배우기·올리기, 버튼 = 내려놓기
+##   키보드  화살표 고르기, Enter·Space 배우기, X 내려놓기, Q/E·Tab 탭, R 초기화(두 번), Esc 닫기
+##   패드    방향 고르기, A 배우기, X 내려놓기, LB/RB 탭, Y 초기화(두 번), B·Start 닫기
+## 그리기 조각은 skill_tree_view.gd (ST). 배우기·사기는 Save 가 판정한다.
 
 signal closed
 
+const ST := preload("res://scripts/ui/skill_tree_view.gd")
+const IG := preload("res://scripts/ui/item_grid.gd")
 const CY := Color(0.25, 0.89, 1.0)
 const GD := Color(1.0, 0.79, 0.29)
+const MG := Color(1.0, 0.31, 0.72)
 const MUTE := Color(0.7, 0.68, 0.8)
+const BAD := Color(1.0, 0.45, 0.45)
+const OK := Color(0.45, 1.0, 0.55)
+const FW := 624.0
+const FH := 356.0
+const TOP := 36.0 # 머리 줄
+const HEAD_H := 40.0
+const BODY_Y := 80.0
+const BODY_H := 250.0
+const TREE_W := 430.0
+const TAB_W := 46.0
+const TAB_X := 104.0
+## 초기화 두 번째 누름을 기다리는 시간(ms)
+const RESET_MS := 3000
 
 var _root: Control
+var _frame: Control
 var _coins: Label
-var _tabs: Array[Button] = []
-var _tab := 0 # 0 = 성소, 1.. = 직업
-var _body: Control
-var _detail: Label
+var _coin_icon: TextureRect
+var _tabs: Array = []
+var _tab := 0 # 0 = 성소, 1.. = 직업 (ClassDefs.ORDER 순서)
+var _header: ST.Header
+var _tree: ST.SkillTree
+var _altars: ST.Altars
+var _info: ST.Info
+var _reset_btn: Button
 var _msg: Label
+var _hint: Label
+var _cur := Vector2i(0, 0) # 나무에서 고른 노드 (갈래, 번호)
+var _alt_cur := 0 # 성소에서 고른 제단
+var _alt_armed := -1 # 누르기로 한 번 고른 제단 (금화는 되돌릴 수 없으니 두 번 눌러야 산다)
+var _reset_ms := 0
 
 
 func _ready() -> void:
 	layer = 40
-	_root = Control.new()
-	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(_root)
-	var bg := ColorRect.new()
-	bg.color = Color(0.04, 0.03, 0.08, 1.0)
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_root.add_child(bg)
-	var title := _label(_root, 20, GD, 4, Color(0.55, 0.05, 0.4))
-	title.text = "성장"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_place(title, Control.PRESET_CENTER_TOP, Vector2(-100, 6), Vector2(200, 26))
-	_coins = _label(_root, 12, GD)
-	_coins.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_place(_coins, Control.PRESET_TOP_RIGHT, Vector2(-230, 12), Vector2(220, 16))
-	var close := _button(_root, "닫기 [Esc]", MUTE, func() -> void: close_ui())
-	_place(close, Control.PRESET_TOP_LEFT, Vector2(8, 8), Vector2(80, 22))
-
-	var names: Array[String] = ["성소"]
-	var cols: Array[Color] = [GD]
-	for cls: String in ClassDefs.ORDER:
-		names.append(ClassDefs.DEFS[cls].name)
-		cols.append(ClassDefs.DEFS[cls].color)
-	for i in names.size():
-		var b := _button(_root, names[i], cols[i], _set_tab.bind(i))
-		b.add_theme_font_size_override("font_size", 10)
-		_place(b, Control.PRESET_CENTER_TOP, Vector2(-311 + i * 89, 36), Vector2(86, 22))
-		_tabs.append(b)
-
-	_body = Control.new()
-	_place(_body, Control.PRESET_CENTER_TOP, Vector2(-311, 64), Vector2(622, 236))
-	_root.add_child(_body)
-	_detail = _label(_root, 10, Color(0.9, 0.88, 0.97))
-	_detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_place(_detail, Control.PRESET_CENTER_BOTTOM, Vector2(-300, -56), Vector2(600, 28))
-	_msg = _label(_root, 10, GD)
-	_msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_place(_msg, Control.PRESET_CENTER_BOTTOM, Vector2(-300, -26), Vector2(600, 14))
-	_root.hide()
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_build()
 
 
+# ---------------------------------------------------------------- 공개 함수 (menu.gd, game.gd 가 쓴다)
+
+## tab: 0 = 성소, 1.. = 직업. -1 이면 마지막으로 고른 직업
 func open_ui(tab := -1) -> void:
+	_build()
 	_root.show()
 	if tab < 0:
 		tab = 1 + maxi(ClassDefs.ORDER.find(String(Save.data.last_class)), 0)
-	_set_tab(tab)
+	_set_tab(clampi(tab, 0, ClassDefs.ORDER.size()))
 
 
 func close_ui() -> void:
-	_root.hide()
+	if _root != null:
+		_root.hide()
 	closed.emit()
 
 
 func is_open() -> bool:
-	return _root.visible
+	return _root != null and _root.visible
+
+
+# ---------------------------------------------------------------- 만들기 (한 번)
+
+func _build() -> void:
+	if _root != null:
+		return
+	_root = Control.new()
+	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_root)
+	var bg := ColorRect.new()
+	bg.color = Color(0.03, 0.025, 0.045, 1.0)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(bg)
+	_frame = Control.new()
+	_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_frame.set_anchors_preset(Control.PRESET_CENTER)
+	_frame.offset_left = -FW * 0.5
+	_frame.offset_right = FW * 0.5
+	_frame.offset_top = -FH * 0.5
+	_frame.offset_bottom = FH * 0.5
+	_root.add_child(_frame)
+
+	# 위 줄: 닫기 · 탭 · 해골 금화
+	var close := IG.U.button(_frame, "← 닫기 [Esc]", MUTE, close_ui, 9)
+	IG.U.place(close, Vector2(0, 5), Vector2(88, 22))
+	var cls_list: Array[String] = [""]
+	for c: String in ClassDefs.ORDER:
+		cls_list.append(c)
+	for i in cls_list.size():
+		var t := ST.Tab.new()
+		t.setup(cls_list[i])
+		IG.U.place(t, Vector2(TAB_X + i * (TAB_W + 4), 0), Vector2(TAB_W, 32))
+		t.pressed.connect(_on_tab.bind(i))
+		_frame.add_child(t)
+		_tabs.append(t)
+	var tabs_end := TAB_X + cls_list.size() * (TAB_W + 4) - 4
+	for k in 2:
+		var kl := IG.U.label(_frame, 9, MUTE.darkened(0.15))
+		kl.text = "Q" if k == 0 else "E"
+		kl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		IG.U.place(kl, Vector2(TAB_X - 14 if k == 0 else tabs_end + 2, 10), Vector2(12, 12))
+	_coin_icon = TextureRect.new()
+	_coin_icon.texture = ST.K.tex("items/coin.png")
+	_coin_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_coin_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_coin_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_frame.add_child(_coin_icon)
+	_coins = IG.U.label(_frame, 13, GD, 3)
+	_coins.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	IG.U.place(_coins, Vector2(FW - 150, 8), Vector2(150, 18))
+
+	# 머리 (직업 / 성소)
+	_header = ST.Header.new()
+	IG.U.place(_header, Vector2(0, TOP), Vector2(FW, HEAD_H))
+	_frame.add_child(_header)
+	_reset_btn = IG.U.button(_frame, "", MUTE, _on_reset, 9)
+	IG.U.place(_reset_btn, Vector2(FW - 96, TOP + 9), Vector2(90, 22))
+
+	# 가운데: 나무 / 제단, 오른쪽: 자세히
+	_tree = ST.SkillTree.new()
+	IG.U.place(_tree, Vector2(0, BODY_Y), Vector2(TREE_W, BODY_H))
+	_frame.add_child(_tree)
+	_tree.hovered.connect(func(b: int, i: int) -> void: _select(Vector2i(b, i)))
+	_tree.tapped.connect(_on_node_tap)
+	_tree.alt.connect(func(b: int, i: int) -> void:
+		_select(Vector2i(b, i))
+		_unlearn())
+	_altars = ST.Altars.new()
+	IG.U.place(_altars, Vector2(0, BODY_Y), Vector2(TREE_W, BODY_H))
+	_frame.add_child(_altars)
+	_altars.hovered.connect(func(i: int) -> void: _select_altar(i))
+	_altars.tapped.connect(_on_altar_tap)
+	_info = ST.Info.new()
+	_info.position = Vector2(TREE_W + 6, BODY_Y)
+	_frame.add_child(_info)
+	_info.build(Vector2(FW - TREE_W - 6, BODY_H))
+	_info.act.connect(_act)
+	_info.act2.connect(_unlearn)
+
+	# 아래: 알림 한 줄 + 조작 안내
+	_msg = IG.U.label(_frame, 10, GD)
+	_msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_msg.clip_text = true
+	_msg.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	IG.U.place(_msg, Vector2(0, BODY_Y + BODY_H + 3), Vector2(FW, 13))
+	_hint = IG.U.label(_frame, 8, MUTE.darkened(0.15))
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint.clip_text = true
+	IG.U.place(_hint, Vector2(0, BODY_Y + BODY_H + 17), Vector2(FW, 11))
+	_root.hide()
+
+
+# ---------------------------------------------------------------- 탭
+
+func _cls() -> String:
+	return ClassDefs.ORDER[_tab - 1] if _tab > 0 else ""
+
+
+func _on_tab(i: int) -> void:
+	if i != _tab:
+		Sfx.play("select")
+	_set_tab(i)
 
 
 func _set_tab(i: int) -> void:
 	_tab = i
-	for k in _tabs.size():
-		_tabs[k].modulate = Color.WHITE if k == i else Color(0.55, 0.55, 0.65)
 	_msg.text = ""
-	_redraw()
-
-
-func _redraw() -> void:
-	_coins.text = "해골 금화 %d" % Save.data.coins
-	for c in _body.get_children():
-		c.queue_free()
-	if _tab == 0:
-		_draw_sanct()
+	_reset_ms = 0
+	for k in _tabs.size():
+		_tabs[k].set_selected(k == i)
+	var c := _cls()
+	_header.set_cls(c)
+	_tree.visible = c != ""
+	_altars.visible = c == ""
+	_reset_btn.visible = c != ""
+	if c != "":
+		_tree.set_cls(c)
+		_cur = _first_node(c)
+		_hint.text = "화살표 고르기 · Enter 배우기 · X·오른쪽 누르기 내려놓기 · Q/E 탭 · R 초기화 · Esc 닫기   (터치: 누르면 고르고 한 번 더 누르면 배움)"
 	else:
-		_draw_tree(ClassDefs.ORDER[_tab - 1])
+		_alt_cur = 0
+		_alt_armed = -1
+		for k in Meta.SANCT.size():
+			var d: Dictionary = Meta.SANCT[k]
+			var r := Save.sanct_rank(d.id)
+			if r < int(d.max) and int(Save.data.coins) >= Meta.sanct_cost(d.id, r):
+				_alt_cur = k
+				break
+		_hint.text = "화살표 고르기 · Enter 올리기 · Q/E 탭 · Esc 닫기   (마우스·터치: 누르면 고르고 한 번 더 누르면 올림)"
+	_refresh()
 
 
-# ---------------------------------------------------------------- 성소
-
-func _draw_sanct() -> void:
-	_detail.text = "모든 직업이 함께 씁니다. 해골 금화는 판이 끝날 때 생존 시간과 주운 금화만큼 받습니다 (이기면 1.5배).\n체력·피해 보너스는 협동에서 한 사람이 판을 독차지하지 않도록 각 +25%까지입니다."
-	for i in Meta.SANCT.size():
-		var d: Dictionary = Meta.SANCT[i]
-		var r := Save.sanct_rank(d.id)
-		var y := i * 32
-		var nm := _label(_body, 12, GD if r > 0 else Color(0.85, 0.82, 0.95))
-		nm.text = d.name
-		_place(nm, Control.PRESET_TOP_LEFT, Vector2(10, y + 6), Vector2(120, 16))
-		var ds := _label(_body, 10, MUTE)
-		ds.text = d.desc
-		_place(ds, Control.PRESET_TOP_LEFT, Vector2(130, y + 8), Vector2(320, 14))
-		var rk := _label(_body, 11, CY)
-		rk.text = "%d / %d" % [r, d.max]
-		rk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_place(rk, Control.PRESET_TOP_LEFT, Vector2(450, y + 7), Vector2(50, 14))
-		var full := r >= int(d.max)
-		var cost := Meta.sanct_cost(d.id, r)
-		var b := _button(_body, "최대" if full else "구매  %d" % cost, GD, func() -> void:
-			_msg.text = Save.buy_sanct(d.id)
-			if _msg.text.ends_with("등급"):
-				Sfx.play("coin")
-			_redraw())
-		b.add_theme_font_size_override("font_size", 10)
-		b.disabled = full or Save.data.coins < cost
-		_place(b, Control.PRESET_TOP_LEFT, Vector2(510, y + 3), Vector2(104, 24))
+## 처음 고를 노드: 배울 수 있는 첫 노드, 없으면 맨 위 왼쪽
+func _first_node(c: String) -> Vector2i:
+	for i in 5:
+		for b in 3:
+			if ST.K.node_state(c, b, i).st == "can":
+				return Vector2i(b, i)
+	return Vector2i(0, 0)
 
 
-# ---------------------------------------------------------------- 직업 스킬트리
+func _refresh() -> void:
+	_coins.text = "해골 금화 %d" % int(Save.data.coins)
+	var tw := IG.U.text_w(_coins.text, 13, false, 3)
+	IG.U.place(_coin_icon, Vector2(FW - tw - 20, 9), Vector2(16, 16))
+	for k in _tabs.size():
+		var t: ST.Tab = _tabs[k]
+		t.notify = _tab_notify(k)
+		t.queue_redraw()
+	_header.queue_redraw()
+	_reset_btn.text = "정말 초기화? [R]" if _reset_armed() else "초기화 (무료) [R]"
+	IG.U.set_btn_color(_reset_btn, BAD if _reset_armed() else MUTE)
+	if _cls() != "":
+		_tree.cur = _cur
+		_tree.queue_redraw()
+		_show_node()
+	else:
+		_altars.cur = _alt_cur
+		_altars.queue_redraw()
+		_show_altar()
 
-func _draw_tree(cls: String) -> void:
-	var c := Save.cls(cls)
-	var d: Dictionary = ClassDefs.DEFS[cls]
-	var lv: int = c.level
-	var need := Meta.class_xp_need(lv)
-	var head := _label(_body, 11, d.color)
-	head.text = "%s   직업 레벨 %d%s   포인트 %d / %d 남음" % [
-		d.name, lv, "" if lv >= Meta.MAX_CLASS_LEVEL else " (숙련 %d / %d)" % [c.xp, need],
-		Save.points_left(cls), Meta.class_points(lv)]
-	_place(head, Control.PRESET_TOP_LEFT, Vector2(8, 0), Vector2(500, 16))
-	var rb := _button(_body, "초기화 (무료)", MUTE, func() -> void:
-		Save.reset_tree(cls)
+
+## 탭의 알림 점: 직업은 지금 배울 노드가 있을 때, 성소는 올릴 수 있는 제단이 있을 때
+func _tab_notify(k: int) -> bool:
+	if k == 0:
+		for d: Dictionary in Meta.SANCT:
+			var r := Save.sanct_rank(d.id)
+			if r < int(d.max) and int(Save.data.coins) >= Meta.sanct_cost(d.id, r):
+				return true
+		return false
+	var id: String = ClassDefs.ORDER[k - 1]
+	# 한 번도 안 한 직업은 저장에 만들지 않고 점도 띄우지 않는다
+	return Save.data.classes.has(id) and ST.K.any_learnable(id)
+
+
+func _process(_dt: float) -> void:
+	if _reset_ms != 0 and not _reset_armed() and is_open():
+		_reset_ms = 0
+		_refresh()
+
+
+# ---------------------------------------------------------------- 자세히 보기
+
+func _show_node() -> void:
+	var c := _cls()
+	var b := _cur.x
+	var i := _cur.y
+	var bd: Dictionary = Meta.TREES[c][b]
+	var nd: Array = bd.nodes[i]
+	var st := ST.K.node_state(c, b, i)
+	var cost: int = Meta.COST[i]
+	var d := {
+		"icon": ST.K.node_icon(nd), "col": bd.color, "name": nd[0],
+		"sub": "%s 갈래 · %d단계 · 비용 %d" % [bd.name, i + 1, cost],
+		"pips": [cost, cost if st.st == "have" else 0, bd.color],
+		"desc": nd[1], "effects": _useful_effects(str(nd[1]), ST.K.effect_rows(nd[2], str(ClassDefs.DEFS[c].ult_name))),
+		"why": st.why,
+	}
+	match str(st.st):
+		"have":
+			d.state = "배움"
+			d.state_col = OK
+			d.btn = "배웠습니다"
+			d.btn_col = OK
+			var can_un := ST.K.can_unlearn(c, b, i)
+			d.btn2 = "내려놓기 [X]" if can_un else "아래 노드부터 내려놓기"
+			d.btn2_on = can_un
+		"can":
+			d.state = "배울 수 있음"
+			d.state_col = GD
+			d.why = "배우면 남은 포인트 %d → %d" % [Save.points_left(c), Save.points_left(c) - cost]
+			d.btn = "배우기  [Enter]"
+			d.btn_on = true
+		"swap":
+			d.state = "궁극 바꾸기"
+			d.state_col = MG
+			d.btn = "궁극 바꾸기  [Enter]"
+			d.btn_on = true
+			d.btn_col = MG
+		"poor":
+			d.state = "잠김 · 포인트 부족"
+			d.state_col = BAD
+			d.why = str(st.why) + ". 직업 레벨이 오를 때마다 1포인트"
+			d.btn = "포인트 부족"
+			d.btn_col = BAD
+		_:
+			d.state = "잠김"
+			d.state_col = BAD
+			d.btn = "잠김"
+			d.btn_col = MUTE
+	if i == 4 and st.st != "swap": # 바꾸기 상태는 이유 줄에 이미 나온다
+		d.extra = [["궁극 노드는 직업마다 하나만 켤 수 있습니다", MUTE]]
+	_info.show_data(d)
+
+
+func _show_altar() -> void:
+	var sd: Dictionary = Meta.SANCT[_alt_cur]
+	var rank := Save.sanct_rank(sd.id)
+	var mx: int = sd.max
+	var full := rank >= mx
+	var cost := Meta.sanct_cost(sd.id, rank)
+	var coins := int(Save.data.coins)
+	var ac: Color = ST.ALTAR[sd.id][1]
+	var d := {
+		"icon": ST.ALTAR[sd.id][0], "col": ac, "name": sd.name,
+		"sub": "%d / %d 등급" % [rank, mx], "pips": [mx, rank, ac],
+		"desc": ("등급마다: " if mx > 1 else "") + str(sd.desc), "effects": _altar_now(sd, rank),
+	}
+	if full:
+		d.state = "최대 등급"
+		d.state_col = CY
+		d.btn = "최대 등급"
+		d.btn_col = CY
+	elif coins >= cost:
+		d.state = "올릴 수 있음"
+		d.state_col = GD
+		d.btn = "올리기  %d 금화  [Enter]" % cost
+		d.btn_on = true
+	else:
+		d.state = "해골 금화 부족"
+		d.state_col = BAD
+		d.why = "필요 %d, 가진 금화 %d" % [cost, coins]
+		d.btn = "%d 금화 필요" % cost
+		d.btn_col = BAD
+	if not full:
+		d.extra = [["다음 등급 값: %d 해골 금화" % cost, GD.darkened(0.1)]]
+	_info.show_data(d)
+
+
+## 설명에 이미 나온 수치 줄은 뺀다 (같은 글이 두 번 보이지 않게). 시작 무기·궁극 줄은 남긴다
+func _useful_effects(desc: String, rows: Array) -> Array:
+	var out: Array = []
+	var flat := desc.replace(" ", "")
+	for r: Array in rows:
+		var t := str(r[0])
+		var num := t.get_slice(" ", t.get_slice_count(" ") - 1) # 맨 끝 수치 (+20% 등)
+		if r[1] == IG.GOOD_MOD and (num.begins_with("+") or num.begins_with("-")) and flat.contains(num):
+			continue
+		if t.ends_with("들고 시작") and desc.contains("들고 시작"):
+			continue
+		out.append(r)
+	return out
+
+
+## 제단의 지금 효과 (등급을 곱한 값)
+func _altar_now(sd: Dictionary, rank: int) -> Array:
+	if rank <= 0:
+		return [["아직 올리지 않았습니다", MUTE]]
+	var out: Array = []
+	match str(sd.id):
+		"s_gold":
+			out.append(["지금: 받는 해골 금화 +%d%%" % (10 * rank), IG.GOOD_MOD])
+		"s_reroll":
+			out.append(["지금: 판마다 다시 뽑기 +%d번" % rank, IG.GOOD_MOD])
+		"s_banish":
+			out.append(["지금: 판마다 카드 지우기 +%d번" % rank, IG.GOOD_MOD])
+		"s_pick", "s_revive":
+			out.append(["지금: 켜짐", IG.GOOD_MOD])
+		_:
+			var m := {}
+			for k: String in sd.mods:
+				m[k] = float(sd.mods[k]) * rank
+			for r: Array in IG.U.mod_rows(m):
+				out.append(["지금: " + str(r[0]), IG.GOOD_MOD])
+	return out
+
+
+# ---------------------------------------------------------------- 동작
+
+func _select(p: Vector2i) -> void:
+	if p == _cur:
+		return
+	_cur = p
+	_refresh()
+
+
+func _select_altar(i: int) -> void:
+	if i == _alt_cur:
+		return
+	_alt_cur = i
+	_refresh()
+
+
+## 노드 누르기: 마우스는 바로 배우기, 터치는 처음 누르면 고르기만
+func _on_node_tap(b: int, i: int, touch: bool) -> void:
+	var p := Vector2i(b, i)
+	if touch and p != _cur:
+		_select(p)
+		Sfx.play("select")
+		return
+	_select(p)
+	_act()
+
+
+## 제단 누르기: 마우스·터치 모두 처음 누르면 고르기, 같은 제단을 한 번 더 누르면 올리기 (Enter·버튼은 바로)
+func _on_altar_tap(i: int, _touch: bool) -> void:
+	_select_altar(i)
+	if _alt_armed != i:
+		_alt_armed = i
+		Sfx.play("select")
+		var sd: Dictionary = Meta.SANCT[i]
+		if Save.sanct_rank(sd.id) < int(sd.max):
+			_msg.text = "%s · 한 번 더 누르면 올립니다 (%d 금화)" % [sd.name, Meta.sanct_cost(sd.id, Save.sanct_rank(sd.id))]
+			_msg.label_settings.font_color = MUTE
+		_refresh()
+		return
+	_buy()
+
+
+func _act() -> void:
+	if _cls() != "":
+		_learn()
+	else:
+		_buy()
+
+
+func _learn() -> void:
+	var c := _cls()
+	var bd: Dictionary = Meta.TREES[c][_cur.x]
+	var nid := Meta.node_id(bd.id, _cur.y)
+	var nm: String = bd.nodes[_cur.y][0]
+	var data := Save.cls(c)
+	if data.nodes.has(nid):
+		_msg.text = "이미 배운 노드입니다 · 내려놓기는 X 또는 오른쪽 누르기"
+		_msg.label_settings.font_color = MUTE
+		_refresh()
+		return
+	var st := ST.K.node_state(c, _cur.x, _cur.y)
+	if st.st == "order" or st.st == "poor":
+		_msg.text = str(st.why)
+		_msg.label_settings.font_color = BAD
+		_refresh()
+		return
+	var m := Save.learn(c, nid)
+	if data.nodes.has(nid):
+		Sfx.play("levelup")
+		_tree.burst(_cur.x, _cur.y)
+		_msg.text = ("「%s」 궁극을 바꿨습니다" if st.st == "swap" else "「%s」 배웠습니다") % nm
+		_msg.label_settings.font_color = bd.color.lightened(0.2)
+	else:
+		_msg.text = m
+		_msg.label_settings.font_color = BAD
+	_refresh()
+
+
+func _unlearn() -> void:
+	var c := _cls()
+	if c == "":
+		return
+	var bd: Dictionary = Meta.TREES[c][_cur.x]
+	var nid := Meta.node_id(bd.id, _cur.y)
+	var nm: String = bd.nodes[_cur.y][0]
+	if not Save.cls(c).nodes.has(nid):
+		_msg.text = "아직 배우지 않은 노드입니다"
+		_msg.label_settings.font_color = MUTE
+	elif Save.unlearn(c, nid):
+		Sfx.play("select")
+		_msg.text = "「%s」 내려놓았습니다 (포인트 %d 돌려받음)" % [nm, Meta.COST[_cur.y]]
+		_msg.label_settings.font_color = MUTE
+	else:
+		_msg.text = "갈래의 아래 노드부터 내려놓을 수 있습니다"
+		_msg.label_settings.font_color = BAD
+	_refresh()
+
+
+func _buy() -> void:
+	var sd: Dictionary = Meta.SANCT[_alt_cur]
+	var r0 := Save.sanct_rank(sd.id)
+	var m := Save.buy_sanct(sd.id)
+	if Save.sanct_rank(sd.id) > r0:
+		Sfx.play("coin")
+		_altars.burst(_alt_cur)
+		_msg.text = m + "으로 올렸습니다"
+		_msg.label_settings.font_color = GD
+	else:
+		_msg.text = m
+		_msg.label_settings.font_color = BAD
+	_refresh()
+
+
+func _reset_armed() -> bool:
+	return _reset_ms != 0 and Time.get_ticks_msec() - _reset_ms < RESET_MS
+
+
+## 초기화 (무료): 두 번 눌러야 한다 (실수로 지우지 않게)
+func _on_reset() -> void:
+	var c := _cls()
+	if c == "":
+		return
+	if not _reset_armed():
+		_reset_ms = Time.get_ticks_msec()
+		_msg.text = "한 번 더 누르면 이 직업의 노드를 모두 내려놓습니다 (포인트는 모두 돌려받음)"
+		_msg.label_settings.font_color = BAD
+		_refresh()
+		return
+	_reset_ms = 0
+	if Save.cls(c).nodes.is_empty():
+		_msg.text = "내려놓을 노드가 없습니다"
+		_msg.label_settings.font_color = MUTE
+	else:
+		Save.reset_tree(c)
+		Sfx.play("select")
 		_msg.text = "포인트를 모두 돌려받았습니다"
-		_redraw())
-	rb.add_theme_font_size_override("font_size", 10)
-	_place(rb, Control.PRESET_TOP_LEFT, Vector2(516, -2), Vector2(100, 20))
-	_detail.text = "노드를 누르면 배웁니다. 배운 노드를 다시 누르면 내려놓습니다 (갈래의 마지막 노드부터).\n궁극 노드는 하나만 켤 수 있고, 다른 궁극 노드를 누르면 바뀝니다."
-	var br: Array = Meta.TREES[cls]
-	for b in br.size():
-		var bd: Dictionary = br[b]
-		var x := 4 + b * 207
-		var bn := _label(_body, 12, bd.color)
-		bn.text = bd.name + " 갈래"
-		bn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_place(bn, Control.PRESET_TOP_LEFT, Vector2(x, 22), Vector2(200, 16))
-		for i in 5:
-			var nid := Meta.node_id(bd.id, i)
-			var nd: Array = bd.nodes[i]
-			var have: bool = c.nodes.has(nid)
-			var open: bool = i == 0 or c.nodes.has(Meta.node_id(bd.id, i - 1))
-			var col: Color = bd.color if have else (Color(0.85, 0.82, 0.95) if open else Color(0.45, 0.43, 0.55))
-			var nb := _button(_body, "%s%s  (%d)" % ["◆ " if have else "", nd[0], Meta.COST[i]], col, _press_node.bind(cls, nid))
-			nb.add_theme_font_size_override("font_size", 10)
-			nb.tooltip_text = nd[1]
-			nb.mouse_entered.connect(func() -> void: _detail.text = "%s: %s  (포인트 %d)" % [nd[0], nd[1], Meta.COST[i]])
-			if have:
-				var sb := StyleBoxFlat.new()
-				sb.bg_color = Color(bd.color.r, bd.color.g, bd.color.b, 0.22)
-				sb.border_color = bd.color
-				sb.set_border_width_all(2)
-				sb.set_corner_radius_all(5)
-				nb.add_theme_stylebox_override("normal", sb)
-			_place(nb, Control.PRESET_TOP_LEFT, Vector2(x, 42 + i * 38), Vector2(200, 32))
+		_msg.label_settings.font_color = GD
+	_refresh()
 
 
-func _press_node(cls: String, nid: String) -> void:
-	var f := Meta.find_node(cls, nid)
-	var nd: Array = f[0].nodes[f[1]]
-	_detail.text = "%s: %s  (포인트 %d)" % [nd[0], nd[1], Meta.COST[f[1]]]
-	if Save.cls(cls).nodes.has(nid):
-		_msg.text = "내려놓았습니다" if Save.unlearn(cls, nid) else "갈래의 마지막 노드부터 내려놓을 수 있습니다"
+## 화살표: 나무는 갈래(좌우)·단계(위아래), 성소는 4열 카드
+func _move(dx: int, dy: int) -> void:
+	if _cls() != "":
+		var p := Vector2i(clampi(_cur.x + dx, 0, 2), clampi(_cur.y + dy, 0, 4))
+		if p != _cur:
+			Sfx.play("select", -8.0)
+			_select(p)
 	else:
-		_msg.text = Save.learn(cls, nid)
-		if _msg.text == "배웠습니다" or _msg.text.begins_with("궁극"):
-			Sfx.play("levelup")
-	_redraw()
+		var n := Meta.SANCT.size()
+		var i := _alt_cur + dx + dy * ST.Altars.COLS
+		if dy != 0 and (i < 0 or i >= n):
+			return
+		i = clampi(i, 0, n - 1)
+		if i != _alt_cur:
+			Sfx.play("select", -8.0)
+			_select_altar(i)
+
+
+func _cycle(d: int) -> void:
+	_on_tab(posmod(_tab + d, _tabs.size()))
 
 
 func _unhandled_input(ev: InputEvent) -> void:
-	if not _root.visible:
+	if not is_open():
 		return
-	if ev.is_action_pressed("pause") or (ev is InputEventKey and ev.pressed and ev.physical_keycode == KEY_ESCAPE):
-		close_ui()
+	var done := true
+	if ev is InputEventKey:
+		var k := ev as InputEventKey
+		if not k.pressed:
+			return
+		match k.physical_keycode:
+			KEY_ESCAPE:
+				close_ui()
+			KEY_TAB:
+				_cycle(-1 if k.shift_pressed else 1)
+			KEY_Q:
+				_cycle(-1)
+			KEY_E:
+				_cycle(1)
+			KEY_LEFT:
+				_move(-1, 0)
+			KEY_RIGHT:
+				_move(1, 0)
+			KEY_UP:
+				_move(0, -1)
+			KEY_DOWN:
+				_move(0, 1)
+			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+				if not k.echo:
+					_act()
+			KEY_X, KEY_DELETE, KEY_BACKSPACE:
+				if not k.echo:
+					_unlearn()
+			KEY_R:
+				if not k.echo:
+					_on_reset()
+			_:
+				done = false
+	elif ev is InputEventJoypadButton:
+		var jb := ev as InputEventJoypadButton
+		if not jb.pressed:
+			return
+		match jb.button_index:
+			JOY_BUTTON_B, JOY_BUTTON_START:
+				close_ui()
+			JOY_BUTTON_LEFT_SHOULDER:
+				_cycle(-1)
+			JOY_BUTTON_RIGHT_SHOULDER:
+				_cycle(1)
+			JOY_BUTTON_DPAD_LEFT:
+				_move(-1, 0)
+			JOY_BUTTON_DPAD_RIGHT:
+				_move(1, 0)
+			JOY_BUTTON_DPAD_UP:
+				_move(0, -1)
+			JOY_BUTTON_DPAD_DOWN:
+				_move(0, 1)
+			JOY_BUTTON_A:
+				_act()
+			JOY_BUTTON_X:
+				_unlearn()
+			JOY_BUTTON_Y:
+				_on_reset()
+			_:
+				done = false
+	elif ev is InputEventJoypadMotion:
+		# 왼쪽 막대: ui_* 동작으로 한 칸씩
+		if ev.is_action_pressed("ui_left"):
+			_move(-1, 0)
+		elif ev.is_action_pressed("ui_right"):
+			_move(1, 0)
+		elif ev.is_action_pressed("ui_up"):
+			_move(0, -1)
+		elif ev.is_action_pressed("ui_down"):
+			_move(0, 1)
+		else:
+			done = false
+	else:
+		done = false
+	if done:
 		get_viewport().set_input_as_handled()
-	elif ev is InputEventKey and ev.pressed and ev.physical_keycode == KEY_TAB:
-		_set_tab((_tab + 1) % _tabs.size())
-		get_viewport().set_input_as_handled()
-
-
-# ---------------------------------------------------------------- 도우미
-
-func _label(parent: Node, size: int, c: Color, outline := 2, oc := Color(0.03, 0.02, 0.06)) -> Label:
-	var l := Label.new()
-	var ls := LabelSettings.new()
-	ls.font_size = size
-	ls.font_color = c
-	ls.outline_size = outline
-	ls.outline_color = oc
-	l.label_settings = ls
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	parent.add_child(l)
-	return l
-
-
-func _button(parent: Node, text: String, c: Color, cb: Callable) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.focus_mode = Control.FOCUS_NONE
-	b.add_theme_font_size_override("font_size", 12)
-	b.add_theme_color_override("font_color", c)
-	b.add_theme_color_override("font_hover_color", c.lightened(0.25))
-	b.add_theme_color_override("font_disabled_color", Color(0.45, 0.43, 0.55))
-	for st in ["normal", "hover", "pressed", "disabled"]:
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(0.1, 0.08, 0.16, 0.95)
-		sb.border_color = c if st == "hover" else c.darkened(0.5)
-		sb.set_border_width_all(2 if st == "hover" else 1)
-		sb.set_corner_radius_all(5)
-		b.add_theme_stylebox_override(st, sb)
-	b.pressed.connect(cb)
-	parent.add_child(b)
-	return b
-
-
-func _place(c: Control, preset: int, off: Vector2, sz: Vector2) -> void:
-	c.set_anchors_preset(preset)
-	c.offset_left = off.x
-	c.offset_top = off.y
-	c.offset_right = off.x + sz.x
-	c.offset_bottom = off.y + sz.y

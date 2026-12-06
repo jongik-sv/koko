@@ -5,11 +5,11 @@ var _tmp: Array = []
 
 
 func base_cooldown() -> float:
-	return 1.6 - level * 0.06
+	return 1.35 - level * 0.05
 
 
 func fire() -> void:
-	var r: float = (44.0 + level * 2.0) * area() * aw(1.0, 1.3)
+	var r: float = (54.0 + level * 3.0) * area() * aw(1.0, 1.3)
 	var c: Vector2 = player.position + Vector2(0, -8)
 	# 가장 가까운 적 쪽으로 휘두른다 (도망치며 싸워도 헛치지 않게)
 	var near: EnemyManager.Enemy = game.enemies.nearest(c, r * 2.5)
@@ -24,10 +24,10 @@ func fire() -> void:
 			continue
 		if not e.elite:
 			e.knock += -to.normalized() * 90.0
-		hit(e, 18.0 + level * 7.0)
+		hit(e, 26.0 + level * 9.0)
 
 
 func next_desc() -> String:
 	if level == 0:
 		return "앞쪽 반원을 사슬 닻으로 휩쓸어 적을 끌어당깁니다."
-	return "피해 +7, 범위 +2, 재사용 대기 감소"
+	return "피해 +9, 범위 +3, 재사용 대기 감소"

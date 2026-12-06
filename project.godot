@@ -81,7 +81,7 @@ confirm={
 }
 ult={
 "deadzone": 0.5,
-"events": [Object(InputEventKey,"device":-1,"physical_keycode":32,"script":null)
+"events": [Object(InputEventKey,"device":-1,"physical_keycode":81,"script":null)
 , Object(InputEventJoypadButton,"device":-1,"button_index":3,"pressed":true,"script":null)
 ]
 }
