@@ -1,0 +1,37 @@
+KOKO 효과음 출처
+================
+
+모든 원본은 CC0 1.0 (퍼블릭 도메인, https://creativecommons.org/publicdomain/zero/1.0/) 이다.
+원본을 모노로 바꾸고, 앞뒤 무음 자르기·짧은 페이드·저역 통과 필터·음량 맞추기·겹치기를 했다.
+
+출처 묶음
+- [K-IMP] Kenney "Impact Sounds" 1.0        https://kenney.nl/assets/impact-sounds      CC0
+- [K-SCI] Kenney "Sci-fi Sounds"            https://kenney.nl/assets/sci-fi-sounds      CC0
+- [K-UI]  Kenney "Interface Sounds"         https://kenney.nl/assets/interface-sounds   CC0
+- [K-RPG] Kenney "RPG Audio"                https://kenney.nl/assets/rpg-audio          CC0
+- [K-JNG] Kenney "Music Jingles"            https://kenney.nl/assets/music-jingles      CC0
+- [OGA]   artisticdude "RPG Sound Pack"     https://opengameart.org/content/rpg-sound-pack  CC0
+
+파일별 원본
+hit.wav, hit_2.wav, hit_3.wav  [K-IMP] impactGeneric_light_000/002/004 + impactSoft_medium_000/002/004
+kill.wav, kill_2.wav, kill_3.wav  [K-IMP] impactPunch_medium_000/001/003
+kill_big.wav     [K-IMP] impactPunch_heavy_002 + impactSoft_heavy_003
+crit.wav         [K-RPG] chop + [K-IMP] impactPunch_heavy_003
+hurt.wav         [K-IMP] impactPunch_heavy_000 + impactPlate_heavy_003
+gem.wav, gem_2.wav, gem_3.wav  [K-UI] drop_002/003/004
+coin.wav         [OGA] inventory/coin3.wav
+zap.wav          [K-UI] glitch_001 + [K-SCI] laserSmall_004
+burn.wav         [K-SCI] thrusterFire_001 (가운데 0.26초)
+boom.wav         [K-SCI] explosionCrunch_000 + lowFrequency_explosion_001
+freeze_hit.wav   [K-IMP] impactGlass_light_002
+react.wav        [OGA] inventory/bubble.wav
+blink.wav        [OGA] battle/swing.wav
+select.wav       [K-UI] select_006
+levelup.wav      [K-JNG] Steel jingles/jingles_STEEL10
+chest.wav        [K-JNG] Steel jingles/jingles_STEEL02
+revive.wav       [K-JNG] Pizzicato jingles/jingles_PIZZI10
+awaken.wav       [K-JNG] Steel jingles/jingles_STEEL15 + [OGA] battle/spell.wav
+ult.wav          [OGA] battle/magic1.wav
+portal.wav       [K-SCI] forceField_000
+stagger.wav      [K-IMP] impactBell_heavy_000
+boss.wav         [OGA] NPC/giant/giant2.wav + [K-SCI] lowFrequency_explosion_000

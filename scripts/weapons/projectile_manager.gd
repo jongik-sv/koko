@@ -20,6 +20,7 @@ class Proj:
 	var crit := 0.0
 	var hit := {}
 	var owner: Node2D
+	var elem := ""
 	var returning := false # 부메랑: 수명 절반이 지나면 주인에게 돌아옴
 	var total_life := 1.0
 	var spin := 0.0
@@ -61,6 +62,7 @@ func fire(tex: Texture2D, pos: Vector2, vel: Vector2, opts: Dictionary) -> Proj:
 	p.crit = opts.get("crit", 0.05)
 	p.hit = {}
 	p.owner = opts.get("owner", null)
+	p.elem = opts.get("elem", "")
 	p.returning = opts.get("returning", false)
 	p.total_life = p.life
 	p.spin = opts.get("spin", 0.0)
@@ -141,7 +143,7 @@ func _hit(p: Proj, e: EnemyManager.Enemy) -> void:
 		e.burn_dps = maxf(e.burn_dps, p.burn_dps)
 	game.fx.hit_spark(e.pos + Vector2(0, -e.radius))
 	var src: Node2D = p.owner if is_instance_valid(p.owner) else null
-	game.enemies.damage(e, d, p.pos - p.vel.normalized() * 4.0, p.knock, crit, false, src)
+	game.enemies.damage(e, d, p.pos - p.vel.normalized() * 4.0, p.knock, crit, false, src, p.elem)
 
 
 ## 모든 투사체를 지운다 (판 정리, 점검 모드에서 직업 교체).

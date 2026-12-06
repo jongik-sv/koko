@@ -25,8 +25,8 @@ func base_cooldown() -> float:
 
 
 func fire() -> void:
-	var n := mini(1 + level / 2 + player.amount(), _corpses.size())
-	var r: float = (30.0 + level * 3.0) * player.area()
+	var n := mini(1 + level / 2 + amount(), _corpses.size())
+	var r: float = (30.0 + level * 3.0) * area()
 	for k in n:
 		var pos: Vector2 = _corpses.pop_back()
 		game.fx.explosion(pos, r)

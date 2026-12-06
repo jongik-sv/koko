@@ -9,7 +9,7 @@ func base_cooldown() -> float:
 
 
 func count() -> int:
-	return 1 + level / 3 + player.amount()
+	return 1 + level / 3 + amount()
 
 
 func fire() -> void:
@@ -18,7 +18,7 @@ func fire() -> void:
 	for k in count():
 		var d := dir.rotated((k - (count() - 1) * 0.5) * 0.14)
 		game.projectiles.fire(TEX, player.position + Vector2(0, -10), d * 260.0, popts({
-			"dmg": dmg(14.0 + level * 4.0), "radius": 6.0 * player.area(), "pierce": 99,
+			"dmg": dmg(14.0 + level * 4.0), "radius": 6.0 * area(), "pierce": 99,
 			"life": 1.1, "scale": 0.48, "color": Color(1.8, 2.2, 1.4), "knock": 20.0,
 		}))
 

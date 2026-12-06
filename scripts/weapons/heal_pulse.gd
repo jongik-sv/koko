@@ -9,7 +9,7 @@ func base_cooldown() -> float:
 
 
 func fire() -> void:
-	var r: float = (80.0 + level * 4.0) * player.area()
+	var r: float = (80.0 + level * 4.0) * area()
 	var c := Color(0.49, 1.0, 0.77)
 	game.fx.ring(player.position, r, c, 0.45)
 	for p: Player in game.players:

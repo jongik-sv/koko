@@ -6,7 +6,7 @@ var _tmp: Array = []
 
 
 func update(delta: float) -> void:
-	var r: float = (80.0 + level * 5.0) * player.area()
+	var r: float = (80.0 + level * 5.0) * area()
 	player.auras.append([r, Color(1.0, 0.31, 0.72)])
 	_tick -= delta
 	if _tick > 0.0:
@@ -16,8 +16,10 @@ func update(delta: float) -> void:
 	for e: EnemyManager.Enemy in _tmp:
 		e.slow_t = maxf(e.slow_t, 0.5)
 		if e.mark_t <= 0.0:
-			e.vuln_t = 0.5
-			e.vuln_amt = 0.15 + level * 0.03
+			if e.vuln_t <= 0.0:
+				e.vuln_amt = 0.0
+			e.vuln_t = maxf(e.vuln_t, 0.5)
+			e.vuln_amt = maxf(e.vuln_amt, 0.15 + level * 0.03)
 
 
 func next_desc() -> String:

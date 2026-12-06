@@ -9,7 +9,7 @@ func base_cooldown() -> float:
 
 
 func fire() -> void:
-	var r: float = (150.0 + level * 10.0) * player.area()
+	var r: float = (150.0 + level * 10.0) * area()
 	var t: float = (2.0 + level * 0.2) * player.duration()
 	player.taunt_t = t
 	player.taunt_r = r

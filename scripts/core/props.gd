@@ -70,6 +70,7 @@ func _cell(x: int, y: int) -> void:
 	var s := _sprite()
 	var d: Dictionary = _defs[k]
 	s.texture = _texs[k]
+	s.offset = Vector2(0, -_texs[k].get_height() * 0.5 + 3.0) # 밑동이 칸 위치에 닿게
 	s.position = pos
 	s.scale = Vector2.ONE * d.get("scale", 1.0)
 	s.flip_h = (h & 0x100) != 0

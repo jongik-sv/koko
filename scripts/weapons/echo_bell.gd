@@ -10,7 +10,7 @@ func base_cooldown() -> float:
 
 
 func fire() -> void:
-	var r: float = (60.0 + level * 4.0) * player.area()
+	var r: float = (60.0 + level * 4.0) * area()
 	for p: Player in game.players:
 		if not p.alive or (p == player and not solo()):
 			continue

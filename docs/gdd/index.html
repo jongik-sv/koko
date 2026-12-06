@@ -159,13 +159,14 @@ footer{padding:28px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1p
 </header>
 
 <nav class="scroll" aria-label="섹션">
-  <a href="#loop">한 판의 흐름</a><a href="#research">직업 조사</a><a href="#classes">직업 6종</a><a href="#growth">판 안 성장</a><a href="#meta">스킬트리</a><a href="#enemies">적과 보스</a><a href="#items">아이템</a><a href="#fx">이펙트</a><a href="#coop">온라인 협동</a><a href="#tech">기술 구조</a><a href="#art">아트 현황</a><a href="#plan">일정</a><a href="#decide">결정 필요</a>
+  <a href="#loop">한 판의 흐름</a><a href="#research">직업 조사</a><a href="#classes">직업 6종</a><a href="#growth">판 안 성장</a><a href="#element">속성</a><a href="#meta">스킬트리·성소</a><a href="#enemies">적과 보스</a><a href="#items">아이템</a><a href="#fx">이펙트</a><a href="#coop">온라인 협동</a><a href="#tech">기술 구조</a><a href="#art">아트 현황</a><a href="#plan">일정</a><a href="#todo">남은 작업</a><a href="#decide">결정 필요</a>
 </nav>
 
 <section class="band" id="loop">
 <div class="wrap">
-  <h2>한 판은 20분, 10분과 20분에 보스가 나와 긴장을 끊어 줍니다</h2>
+  <h2>한 판은 20분, 약 1분 30초마다 중간보스가 나오고 10분·20분 보스가 긴장을 끊어 줍니다</h2>
   <p>시간이 흐를수록 적의 종류와 숫자가 늘어납니다. 플레이어는 처치한 적이 떨어뜨린 경험치 보석을 모아 레벨을 올리고, 레벨업마다 카드 3장 중 하나를 골라 강해집니다. 정해진 시간을 버티는 것이 아니라 최종 보스를 쓰러뜨리는 것이 승리 조건입니다.</p>
+  <p>중간보스(거대 해골, 가고일 우두머리, 암흑 기사 대장)는 2:30부터 약 1분 30초마다 12번 나오고, 뒤로 갈수록 두세 마리씩 함께 나옵니다. 처치하면 보물 상자가 떨어집니다. 시각: 2:30, 4:00, 5:30, 7:00, 8:30, 10:00(암흑 기사 대장), 12:00, 13:30, 15:00(암흑 기사 대장), 16:30, 18:00, 19:00.</p>
   <div class="tl" role="img" aria-label="20분 타임라인: 0~5분 적응, 5~10분 압박, 10분 엘리트 보스, 10~15분 혼전, 15~20분 총공세, 20분 최종 보스">
     <div class="tl-bar">
       <div style="width:25%;background:#5a7f9a">적응 · 그림자, 박쥐</div>
@@ -173,7 +174,7 @@ footer{padding:28px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1p
       <div style="width:25%;background:#c94fa0">혼전 · 망령, 가고일</div>
       <div style="width:25%;background:#ff4fb8">총공세 · 암흑 기사 부대</div>
     </div>
-    <div class="tl-marks"><span>0:00</span><span>5:00</span><span>10:00 엘리트</span><span>15:00</span><span>20:00 최종 보스</span></div>
+    <div class="tl-marks"><span>0:00</span><span>5:00</span><span>10:00 엘리트</span><span>15:00 엘리트</span><span>20:00 최종 보스</span></div>
   </div>
   <div class="tl-boss">
     <div class="panel"><h3 style="color:var(--gd)">10:00 · 암흑 기사 대장</h3><p class="small" style="margin:0">돌진과 방패 막기를 쓰는 엘리트. 처치하면 보물 상자가 확정으로 떨어집니다.</p></div>
@@ -205,9 +206,9 @@ footer{padding:28px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1p
 
 <section class="band" id="classes">
 <div class="wrap">
-  <h2>여섯 직업은 각자 할 일이 분명하고, 혼자 해도 끝까지 갈 수 있습니다</h2>
-  <p>직업마다 고유 스킬 4개(처음에 1개 보유, 나머지는 레벨업으로 획득)와 궁극기 1개가 있습니다. 공격 스킬은 모두 자동으로 발동하고, 궁극기만 <b>스페이스</b> 키로 직접 씁니다. 궁극기는 처치나 지원 행동으로 게이지가 찹니다. 지원 직업은 혼자 플레이할 때 효과가 자기에게 집중되도록 보정합니다.</p>
-  <p>모든 직업은 회피기 <b>점멸</b>을 갖습니다. F 또는 Shift(패드 B, 화면의 점멸 버튼)로 이동 방향이나 마우스 커서 쪽으로 84픽셀 순간이동하고 잠깐 무적이 됩니다. 재사용 대기 7초. 마우스만으로도 할 수 있습니다: 왼쪽 버튼을 누른 채 이동, 오른쪽 클릭 궁극기, 점멸 버튼 클릭.</p>
+  <h2>여섯 직업은 각자 할 일이 분명하고, 종지기와 사제는 혼자일 때 조금 더 버겁습니다</h2>
+  <p>직업마다 고유 스킬 4개(처음에 1개 보유, 나머지는 레벨업으로 획득)와 궁극기 1개가 있습니다. 공격 스킬은 모두 자동으로 발동하고, 궁극기만 <b>스페이스</b> 키로 직접 씁니다. 궁극기는 처치나 지원 행동으로 게이지가 찹니다. 지원 직업은 혼자 플레이할 때 효과가 자기에게 집중되도록 보정하되, 공격력(90%)과 자기 회복(60%)을 낮춰 협동에서 더 빛나게 했습니다.</p>
+  <p>모든 직업은 회피기 <b>점멸</b>을 갖습니다. F 또는 Shift(패드 B, 화면의 점멸 버튼)로 이동 방향이나 마우스 커서 쪽으로 84픽셀 순간이동하고 잠깐 무적이 됩니다. 재사용 대기 7초. 마우스를 쓰면 키보드로 움직이는 동안에도 캐릭터가 <b>마우스 커서 쪽을 바라보고</b>, 바라보는 쪽으로 나가는 무기(화염구, 뼈창, 서리창, 돌아오는 칼날 등)도 커서 쪽으로 쏩니다. 휴대폰·패드에서는 이동 방향을 바라봅니다. 마우스만으로도 할 수 있습니다: 왼쪽 버튼을 누른 채 이동, 오른쪽 클릭 궁극기, 점멸 버튼 클릭.</p>
   <div id="cls"></div>
 </div>
 </section>
@@ -241,6 +242,79 @@ footer{padding:28px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1p
 </div>
 </section>
 
+<section class="band" id="element">
+<div class="wrap">
+  <h2>속성 6가지와 상태이상으로, 맞힌 뒤에 벌어지는 일까지 빌드의 재미로 만듭니다</h2>
+  <div class="panel" style="margin:10px 0 14px"><h3 style="margin-top:0">게임에 들어간 상태 (2026년 12월 6일)</h3>
+  <ul class="small" style="padding-left:18px;margin:0">
+    <li>아래 표의 속성·상태이상·반응·약점과 저항·보스 무력화 게이지를 모두 넣었습니다. 반응 이름은 터질 때 작은 글자로 뜨고, 반응마다 받은 이펙트(3번 그림)가 재생됩니다.</li>
+    <li>새 공용 무기 3종(불씨 등잔, 서리 고리, 뇌운)과 새 패시브 <b>주술</b>을 넣었습니다. 레벨업 카드에 속성 아이콘과 속성 이름이 붙습니다.</li>
+    <li>적의 속성 공격: 망령 냉기 구슬(냉각), 슬라임이 죽으면 독 웅덩이(중독), 가고일 급강하(감전), 암흑 기사 대장 돌진(취약), 고목 골렘 뿌리(0.8초 묶임)와 내려찍기(0.3초 경직). 내 상태는 궁극기 게이지 위 작은 아이콘으로 보입니다. 점멸은 냉각·묶임을, 사제의 정화는 모든 상태이상을 풉니다.</li>
+    <li>밸런스 조정: 냉기 구슬은 화면에 동시에 6개까지, 망령마다 7~10초에 한 발, 피해는 접촉 피해의 25%, 플레이어 냉각은 최대 2중첩(-20%). 독 웅덩이는 초당 2.5, 2.5초, 동시에 6개까지. 처음 쓴 값(구슬 40개·피해 80%, 웅덩이 초당 4)으로는 자동 플레이 마법사·기사가 체력 5% 아래까지 떨어지거나 쓰러졌습니다.</li>
+    <li><b>주의</b>: 위 수치는 자동 플레이 봇으로 맞췄고, 봇에게 냉기 구슬 피하기·독 웅덩이에서 나오기·묶이면 점멸을 가르쳤습니다. 즉 <b>피할 줄 아는 사람</b>을 가정한 값입니다. 실제로 해 보고 세기를 다시 맞춰야 합니다.</li>
+    <li>자동 시험(혼자): 6직업 모두 슬라임 구간(5~7분)과 20분 보스를 통과했습니다. 10분·15분 엘리트가 나올 때 무작위 시드로 돌리면 대략 10~20% 판에서 쓰러집니다(몰려든 적에게 접촉 피해). 고정 시드 12판 중 1판 쓰러짐. 마법사 혼자 80초에 과부하 약 460번, 사냥꾼은 심판 약 600번·부식 약 390번이 터졌습니다.</li>
+    <li>자동 시험(협동 3인, 기사·사제·마법사): 10분 엘리트(체력 3배)를 17초에 잡았고 반응 6종이 모두 터졌습니다. 참가자당 전송량은 약 120~145KB/s로, 속성 이전 2인 시험(약 110~120KB/s)보다 늘었습니다. 대부분은 세 사람의 무기 이펙트 스프라이트입니다. 이펙트 이벤트는 이름별 80ms에 한 번, 피해 숫자의 속성은 번호로 보내 줄였습니다.</li>
+  </ul></div>
+  <p>처음 설계: 화염구의 화상, 서리 창과 약화의 종의 둔화만 있던 상태에서 모든 스킬에 속성을 붙이고, 속성마다 상태이상 하나를 정합니다. 서로 다른 상태이상이 한 적에게 겹치면 <b>반응</b>이 터집니다. 반응은 누가 건 상태이상이든 터지므로, 마법사가 얼린 적을 기사가 깨는 식의 협동이 자연스럽게 생깁니다.</p>
+
+  <h3>참고한 게임</h3>
+  <div class="grid3">
+    <div class="panel"><h3>디아블로 4</h3><p class="small" style="margin:0">냉기를 여러 번 맞으면 빙결(움직이지 못함). 취약 상태는 받는 피해 +20%. 보스는 군중 제어에 걸리지 않고, 대신 무력화 게이지가 차면 잠시 멈춥니다. <b>가져온 것</b>: 냉각 중첩 → 빙결, 취약, 보스 무력화 게이지.</p></div>
+    <div class="panel"><h3>패스 오브 엑자일</h3><p class="small" style="margin:0">상태이상을 피해형(점화·중독·출혈)과 비피해형(냉각·빙결·감전)으로 나누고, 같은 속성 피해가 그 상태이상을 겁니다. 상태이상별 면역 수단도 있습니다. <b>가져온 것</b>: 피해형과 방해형의 구분, 적마다 다른 저항.</p></div>
+    <div class="panel"><h3>하데스</h3><p class="small" style="margin:0">신마다 저주가 하나씩 있고(둔화, 지속 피해, 지연 폭발), 냉기 저주를 받은 적은 체력이 10% 아래면 산산조각 납니다. 두 신을 함께 고르면 듀오 효과가 생깁니다. <b>가져온 것</b>: 낮은 체력 파쇄, 두 속성 조합 효과(반응).</p></div>
+  </div>
+
+  <h3 style="margin-top:22px">속성과 상태이상</h3>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>속성</th><th>상태이상</th><th>효과</th><th>보스·중간보스</th><th>쓰는 스킬</th></tr></thead>
+    <tbody>
+      <tr><td data-l="속성"><b style="color:#ff8a3d">화염</b></td><td data-l="상태이상">화상</td><td data-l="효과">3초 동안 맞힌 피해의 60%를 나눠서 줌. 다시 맞으면 시간만 갱신(강한 쪽 유지). 화상 중 죽은 적은 작은 불똥을 튀김</td><td data-l="보스">그대로</td><td data-l="스킬">화염구, 시체 폭발, (새) 불씨 등잔</td></tr>
+      <tr><td data-l="속성"><b style="color:#7fd8ff">냉기</b></td><td data-l="상태이상">냉각 → 빙결</td><td data-l="효과">냉각 1중첩당 이동 -15%, 최대 3중첩(-45%), 2초. 4번째로 맞으면 1.5초 빙결(멈춤, 접촉 피해 없음). 풀린 뒤 3초는 다시 얼지 않음</td><td data-l="보스">냉각 최대 -20%, 빙결 대신 무력화 게이지</td><td data-l="스킬">서리 창, (새) 서리 고리</td></tr>
+      <tr><td data-l="속성"><b style="color:#ffe14a">번개</b></td><td data-l="상태이상">감전</td><td data-l="효과">3초 동안 받는 피해 +15%. 감전된 적이 죽으면 가까운 적 1마리에게 번개가 튐</td><td data-l="보스">받는 피해 +8%</td><td data-l="스킬">연쇄 번개, 비전 화살, (새) 뇌운</td></tr>
+      <tr><td data-l="속성"><b style="color:#7dff6a">독</b></td><td data-l="상태이상">중독</td><td data-l="효과">맞을 때마다 1중첩(최대 10), 중첩당 초당 피해, 4초. 중독된 적이 죽으면 중첩 절반을 주변 3마리에게 옮김</td><td data-l="보스">그대로 (오래 싸울수록 강함)</td><td data-l="스킬">역병 안개, 죽음의 장막</td></tr>
+      <tr><td data-l="속성"><b style="color:#c07bff">암흑</b></td><td data-l="상태이상">취약</td><td data-l="효과">4초 동안 모든 피해 +20%. 겹쳐도 늘지 않음</td><td data-l="보스">받는 피해 +10%</td><td data-l="스킬">죽음의 표식, 약화의 종(둔화 유지), 회전 낫, 그림자 분신, 금서</td></tr>
+      <tr><td data-l="속성"><b style="color:#ffd27a">신성</b></td><td data-l="상태이상">눈부심</td><td data-l="효과">0.6초 기절. 해골·망령·거대 해골(언데드)에게는 피해 +30%</td><td data-l="보스">기절 대신 무력화 게이지</td><td data-l="스킬">성광 원반, 빛의 방벽, 정화</td></tr>
+      <tr><td data-l="속성"><b style="color:#d8d4e6">물리</b></td><td data-l="상태이상">경직·출혈</td><td data-l="효과">강타는 넉백과 0.3초 경직. 칼날은 출혈(3초, 이동하면 피해 2배)</td><td data-l="보스">경직 대신 무력화 게이지</td><td data-l="스킬">사슬 닻, 방패 돌진, 도발의 함성, 가시 갑주, 귀환 칼날, 뼈 창, 메아리, 철퇴 사슬, 해골 하수인</td></tr>
+    </tbody>
+  </table></div>
+  <p class="small">지원 스킬(전투의 종, 질주의 찬가, 치유의 고동, 생명의 사슬)은 적을 때리지 않으므로 속성이 없습니다. 대신 <b>전투의 종</b> 레벨 5부터 범위 안 아군의 상태이상 위력이 +20% 됩니다.</p>
+
+  <h3 style="margin-top:22px">반응: 두 상태이상이 만나면</h3>
+  <div class="grid3">
+    <div class="panel"><h3 style="color:#ffb27a">증기 폭발</h3><p class="small" style="margin:0">빙결된 적이 화염을 맞으면 얼음이 터지며 주변에 화염 피해. 빙결은 풀립니다. <b>냉기 → 화염</b></p></div>
+    <div class="panel"><h3 style="color:#bfe9ff">파쇄</h3><p class="small" style="margin:0">빙결된 적이 체력 15% 이하에서 물리 강타를 맞으면 즉시 부서지고 얼음 조각이 주변을 냉각. <b>냉기 → 물리</b></p></div>
+    <div class="panel"><h3 style="color:#ffe9a0">과부하</h3><p class="small" style="margin:0">감전된 적이 화염을 맞으면 작은 폭발과 넉백. 몰려든 무리를 흩어 놓습니다. <b>번개 ↔ 화염</b></p></div>
+    <div class="panel"><h3 style="color:#b6ff9a">부식</h3><p class="small" style="margin:0">중독된 적이 취약해지면 독 중첩이 2배 빠르게 쌓입니다. 사냥꾼과 강령술사의 조합. <b>독 ↔ 암흑</b></p></div>
+    <div class="panel"><h3 style="color:#ffe7b0">심판</h3><p class="small" style="margin:0">취약한 적이 신성을 맞으면 취약을 소모해 신성 피해 2배. 사냥꾼과 사제의 조합. <b>암흑 → 신성</b></p></div>
+    <div class="panel"><h3 style="color:#a9f1ff">전도</h3><p class="small" style="margin:0">냉각된 적 사이로는 번개가 1번 더 튑니다. 마법사 혼자서도 만들 수 있는 반응. <b>냉기 → 번개</b></p></div>
+  </div>
+  <p class="small">반응은 한 적에게 0.5초에 한 번만 터지게 해서 화면이 터지는 효과로만 덮이지 않게 합니다. 반응 이름은 터질 때 작은 글자로 한 번 띄웁니다.</p>
+
+  <h3 style="margin-top:22px">적도 속성으로 공격합니다 (플레이어가 당하는 상태이상)</h3>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>적</th><th>공격</th><th>플레이어에게</th><th>약점 / 저항</th></tr></thead>
+    <tbody>
+      <tr><td data-l="적">망령</td><td data-l="공격">냉기 구슬을 던짐</td><td data-l="플레이어에게">냉각: 이동 -10%/중첩, 최대 -30%, 2초. 플레이어는 얼지 않음(조작을 뺏지 않기)</td><td data-l="약점">신성 약점, 물리 저항</td></tr>
+      <tr><td data-l="적">슬라임</td><td data-l="공격">죽을 때 독 웅덩이</td><td data-l="플레이어에게">중독: 초당 작은 피해, 웅덩이를 벗어나면 2초 뒤 끝남</td><td data-l="약점">냉기 약점, 독 면역</td></tr>
+      <tr><td data-l="적">가고일</td><td data-l="공격">급강하 때 번개</td><td data-l="플레이어에게">감전: 3초 동안 받는 피해 +10%</td><td data-l="약점">번개 약점(돌이라 잘 통함), 독 면역</td></tr>
+      <tr><td data-l="적">해골·거대 해골</td><td data-l="공격">근접</td><td data-l="플레이어에게">거대 해골 내려찍기는 0.3초 경직</td><td data-l="약점">신성 약점, 독 면역</td></tr>
+      <tr><td data-l="적">암흑 기사 대장</td><td data-l="공격">돌진</td><td data-l="플레이어에게">취약: 3초 동안 받는 피해 +15%</td><td data-l="약점">암흑 저항</td></tr>
+      <tr><td data-l="적">타락한 고목 골렘</td><td data-l="공격">뿌리 가시, 포자</td><td data-l="플레이어에게">뿌리: 1초 묶임(점멸로 풀 수 있음), 포자 중독</td><td data-l="약점">화염 약점(받는 화상 피해 +50%)</td></tr>
+    </tbody>
+  </table></div>
+  <p class="small"><b>풀기</b>: 점멸을 쓰면 냉각·뿌리가 풀립니다. 사제의 <b>정화</b>는 범위 안 아군의 상태이상을 모두 지웁니다. 약점은 피해 +25%, 저항은 -25%, 면역은 상태이상만 걸리지 않습니다.</p>
+
+  <div class="grid2" style="margin-top:22px">
+    <div class="panel"><h3>보스 무력화 게이지</h3><p class="small" style="margin:0">보스와 중간보스는 빙결·기절·경직에 걸리지 않습니다. 대신 그런 효과가 들어갈 때마다 체력바 아래 게이지가 찹니다. 가득 차면 2초 동안 멈추고 받는 피해 +30%. 그 뒤 게이지는 비고, 다음에는 1.5배를 채워야 합니다. 협동에서 얼리고 기절시키는 역할이 보스전에서도 쓸모 있게 됩니다.</p></div>
+    <div class="panel"><h3>보이는 법과 레벨업 카드</h3><p class="small" style="margin:0">적 색조로 상태를 보여 줍니다: 화상 주황 깜빡임, 냉각 푸른빛, 빙결 하얀 얼음과 정지, 감전 노란 지지직, 중독 초록 거품, 취약 보라 낙인, 눈부심 금빛 번쩍. 피해 숫자도 속성 색으로. 플레이어 상태는 체력바 옆 작은 아이콘. 카드에는 스킬 이름 옆에 속성 아이콘을 붙이고, 새 패시브 <b>주술</b>(상태이상 위력·지속 +12%/레벨)을 추가합니다.</p></div>
+  </div>
+  <div class="grid2" style="margin-top:16px">
+    <div class="panel"><h3>새 공용 무기 3종 (속성 균형용)</h3><p class="small" style="margin:0">화염·냉기·번개를 쓰는 스킬이 마법사에게 몰려 있어 공용 무기로 채웁니다. <b>불씨 등잔</b>: 지나간 자리에 불길(화상). <b>서리 고리</b>: 몸 주위를 도는 얼음 고리(냉각). <b>뇌운</b>: 무작위 적에게 벼락(감전). 공용 무기는 7종이 됩니다.</p></div>
+    <div class="panel"><h3>협동과 전송량</h3><p class="small" style="margin:0">상태이상 계산은 모두 방장이 하고, 참가자에게는 적 스프라이트의 색조 번호(1바이트)만 보냅니다. 색조가 바뀔 때만 보내므로 전송량은 거의 늘지 않습니다. 반응 효과는 기존 이펙트 이벤트로 보냅니다.</p></div>
+  </div>
+</div>
+</section>
+
 <section class="band" id="meta">
 <div class="wrap">
   <h2>판이 끝날 때마다 직업 스킬트리와 성소 트리를 올려, 실패한 판도 다음 판의 힘이 됩니다</h2>
@@ -249,12 +323,28 @@ footer{padding:28px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1p
     <div class="panel"><h3 style="color:var(--cy)">직업 스킬트리</h3><p class="small" style="margin:0">직업마다 갈래 3개, 갈래마다 노드 5개(마지막은 궁극 노드). 직업 레벨 1당 포인트 1, 최대 직업 레벨 20이라 갈래 3개(포인트 27) 중 두 갈래 정도만 채울 수 있고, 궁극 노드는 한 번에 하나만 켤 수 있어 직업 안에서도 빌드가 갈립니다. 판 밖에서는 언제든 무료로 초기화할 수 있습니다.</p></div>
     <div class="panel"><h3 style="color:var(--gd)">성소 트리 (공용)</h3><p class="small" style="margin:0">금화로 구매: 최대 체력, 피해량, 금화 획득량, 레벨업 카드 다시 뽑기 횟수, 카드 1장 지우기, 시작 시 선택지 +1, 부활 1회. 여섯 직업은 처음부터 모두 고를 수 있어 처음 모인 친구들도 바로 역할을 나눌 수 있고, 금화는 나중에 추가할 역할군별 두 번째 직업 해금에도 씁니다.</p></div>
   </div>
+  <div class="panel" style="margin-top:16px"><h3 style="color:var(--mt)">게임에 들어간 상태 (2026년 12월 6일)</h3>
+  <ul class="small" style="margin:0">
+    <li>메뉴의 <b>성장 (스킬트리 · 성소)</b> 버튼: 성소 탭과 직업 6개 탭. 노드를 누르면 배우고, 배운 노드를 다시 누르면 내려놓습니다(갈래의 마지막 노드부터). 초기화는 무료입니다. 마우스·터치 모두 됩니다.</li>
+    <li><b>보상</b>: 판이 끝나면(이기든 지든) 해골 금화 = (주운 금화 + 생존 초/10) × (이기면 1.5) × (1 + 탐욕의 제단 10%/등급). 직업 숙련 = (생존 초/2 + 처치 수/30) × (이기면 1.5). 결과 화면 아래에 받은 양이 나옵니다. 협동에서는 각자 자기 컴퓨터에 받습니다.</li>
+    <li><b>직업 레벨</b>: 레벨 n → n+1에 숙련 120 + 40n. 직업 레벨 = 포인트(최대 20). 노드 비용 1·1·2·2·3, 갈래 하나 9포인트. 궁극 노드는 하나만 켜지고, 다른 궁극 노드를 배우면 바뀝니다.</li>
+    <li><b>노드 효과</b>: 시작할 때 그 직업의 다른 스킬이나 공용 무기를 들고 시작, 무기별 피해·범위·발 수·재사용, 능력치(체력·피해·치명타·방어·속도·지속·상태이상 위력·하수인 수). 궁극 노드는 궁극기에 세 가지 중 하나를 더합니다: <b>폭발</b>(쓰는 순간 주변 큰 피해), <b>낙뢰</b>(궁극기 동안 주변 적에게 계속 떨어짐), <b>묶기</b>(주변 적 2초 빙결, 엘리트·보스는 무력화 게이지 절반). 속성은 갈래마다 다릅니다.</li>
+    <li>기획서 처음 안의 마법사 노드 중 새 동작이 필요한 것(불바닥, 치명타 때 번개 한 번 더, 멈춰 있을 때 오라 등)은 위의 효과로 바꿔 넣었습니다. 아래 표가 지금 게임의 노드입니다.</li>
+    <li><b>"시작 시 선택지 +1"은 이렇게 정했습니다</b>: 판을 시작할 때 레벨업 카드를 한 번 더 고릅니다(성소 '준비된 출발').</li>
+    <li><b>다시 뽑기·지우기</b>: 레벨업 화면 아래 버튼(키보드 R·X). 지운 카드는 그 판에 다시 나오지 않고, 지운 자리만 새로 뽑습니다. 협동 참가자는 방장에게 요청해 방장이 다시 뽑아 보냅니다.</li>
+    <li><b>저장</b>: user://koko_save.json(웹은 브라우저 저장소, 새로고침 뒤에도 남는 것 확인). 자동 시험(--autoplay, --smoke, 화면 없는 실행)은 진짜 저장을 건드리지 않고, --meta=max 로 다 채운 상태를 시험합니다.</li>
+    <li><b>협동</b>: 직업을 고를 때 그 직업의 성장도 함께 방장에게 보내고, 방장은 규칙(포인트·순서·궁극 노드 하나·성소 등급)을 검사한 뒤 적용합니다. 모두 보낼 때까지 시작하기 버튼이 꺼져 있습니다. 이걸로 마지막 참가자가 마법사로 들어가던 문제도 고쳐졌습니다.</li>
+    <li><b>기능 시험</b>: 다시 뽑기·지우기(혼자, 그리고 협동 참가자가 방장에게 요청), 두 번째 숨(쓰러지는 순간 50%로 일어남), 궁극 노드 폭발·낙뢰·묶기 모두 자동 시험에서 실제로 실행해 오류 없음 확인.</li>
+    <li><b>시험</b>: 다 채운 상태(--meta=max)로 6직업 모두 10분 엘리트 구간을 체력 60~100%로 통과(성장 없으면 같은 구간에서 가끔 쓰러짐). 협동 3인에서 사람마다 다른 성장이 적용되는 것 확인.</li>
+  </ul></div>
+  <h3 style="margin-top:18px">성소 트리 (지금 게임)</h3>
+  <div class="scroll"><table class="stack"><thead><tr><th>이름</th><th>효과</th><th>최대</th><th>가격 (등급마다 오름)</th></tr></thead><tbody><tr><td data-l="이름">생명의 제단</td><td data-l="효과">최대 체력 +5%</td><td data-l="최대">5등급</td><td data-l="가격">60·120·180…</td></tr><tr><td data-l="이름">힘의 제단</td><td data-l="효과">피해량 +5%</td><td data-l="최대">5등급</td><td data-l="가격">60·120·180…</td></tr><tr><td data-l="이름">탐욕의 제단</td><td data-l="효과">판이 끝날 때 받는 해골 금화 +10%</td><td data-l="최대">5등급</td><td data-l="가격">50·100·150…</td></tr><tr><td data-l="이름">운명의 주사위</td><td data-l="효과">판마다 레벨업 카드 다시 뽑기 +1번</td><td data-l="최대">3등급</td><td data-l="가격">150·300·450…</td></tr><tr><td data-l="이름">망각의 촛불</td><td data-l="효과">판마다 카드 지우기 +1번 (지운 카드는 그 판에 다시 안 나옴)</td><td data-l="최대">3등급</td><td data-l="가격">150·300·450…</td></tr><tr><td data-l="이름">준비된 출발</td><td data-l="효과">판을 시작할 때 레벨업 카드를 한 번 더 고름</td><td data-l="최대">1등급</td><td data-l="가격">400·800·1200…</td></tr><tr><td data-l="이름">두 번째 숨</td><td data-l="효과">판마다 한 번, 쓰러지면 체력 50%로 바로 일어남</td><td data-l="최대">1등급</td><td data-l="가격">600·1200·1800…</td></tr></tbody></table></div>
   <h3 style="margin-top:22px">예시: 룬 마법사의 스킬트리</h3>
   <p class="small">노드는 판 안의 스킬을 "처음부터 조금 더 강하게" 또는 "모양이 다르게" 바꿉니다. 수치만 올리는 노드보다 플레이 방식이 바뀌는 노드를 우선합니다.</p>
   <div class="tree" id="tree"></div>
   <div class="scroll" style="margin-top:20px">
   <table class="stack">
-    <thead><tr><th>직업</th><th>갈래 1</th><th>갈래 2</th><th>갈래 3</th></tr></thead>
+    <thead><tr><th>직업</th><th>갈래</th><th>노드 (비용 1·1·2·2·3, 마지막은 궁극 노드)</th></tr></thead>
     <tbody id="branches"></tbody>
   </table>
   </div>
@@ -265,7 +355,7 @@ footer{padding:28px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1p
 <section class="band" id="enemies">
 <div class="wrap">
   <h2>적 7종은 실루엣과 움직임만 봐도 구분되도록 역할을 나눴습니다</h2>
-  <p>레퍼런스 플레이 화면의 빨간 눈 그림자 무리를 기본 물량으로 추가했습니다. 협동 인원이 늘면 적 체력은 1명 추가마다 60%, 출현 수는 40%씩 늘어납니다.</p>
+  <p>레퍼런스 플레이 화면의 빨간 눈 그림자 무리를 기본 물량으로 추가했습니다. 협동하면 적 체력(엘리트·보스 포함)은 <b>인원수만큼</b> 오릅니다(2명 2배, 4명 4배). 대신 출현 수는 1명 추가마다 20%만 늘려, 적은 적고 강하게 만듭니다(협동 전송량도 줄어듭니다). 쓰러진 사람도 인원에 셉니다.</p>
   <div class="gal" id="enemyGal"></div>
   <div class="boss">
     <img src="img/en_boss.jpg" alt="최종 보스 타락한 고목 골렘: 노란 눈이 여럿 달린 거대한 나무 괴물, 몸의 균열에서 시안과 마젠타 빛이 새어 나온다" style="border-radius:12px;border:1px solid var(--line)" width="450" height="480">
@@ -307,6 +397,7 @@ footer{padding:28px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1p
     </div>
     <img src="img/fx.jpg" alt="이펙트 레퍼런스 시트: 시안 마법 화살, 화염구, 노란 번개, 금빛 회전 원반, 얼음 파편, 초록 독구름, 6프레임 폭발, 타격 불꽃, 레벨업 빛기둥" style="border-radius:12px;border:1px solid var(--line)" width="1100" height="1100">
   </div>
+  <p class="small" style="margin-top:18px">추가로 만들 이펙트 그림 9장의 프롬프트는 <a href="#art">아트 현황</a> 맨 아래에 있습니다.</p>
 </div>
 </section>
 
@@ -316,25 +407,35 @@ footer{padding:28px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1p
   <p>게임 규칙(적 이동, 피해 계산, 드롭, 레벨업)은 모두 서버 권한을 가진 쪽 한 곳에서만 계산합니다. 지금은 방장 PC가 그 역할을 하고, 반응이 좋으면 같은 코드를 화면 없이(headless) 실행하는 전용 서버로 옮깁니다. 처음부터 이렇게 나눠 두면 서버를 바꿀 때 게임 코드를 다시 짜지 않아도 됩니다.</p>
   <div class="net" style="margin:18px 0">
     <div class="node auth"><b>방장 (서버 권한)</b>적 AI · 피해 판정 · 출현 시드 · 드롭 · 경험치<br><span class="small">나중에: 전용 서버 <code>--server</code> 실행</span></div>
-    <div class="arrow">입력 ←<br>상태 →<br><span class="small">ENet UDP</span></div>
-    <div class="node"><b>참가자 1~3명</b>자기 입력 전송, 받은 상태를 보간해 그리기, 이펙트·사운드는 각자 재생</div>
+    <div class="arrow">입력 ←<br>상태 →<br><span class="small">WebSocket (압축)</span></div>
+    <div class="node"><b>참가자 1~3명 (PC·안드로이드·웹 브라우저)</b>자기 입력 전송, 받은 상태를 보간해 그리기, 이펙트·사운드는 각자 재생</div>
   </div>
   <div class="scroll">
   <table class="stack">
     <thead><tr><th>동기화 대상</th><th>방식</th><th>주기</th></tr></thead>
     <tbody>
-      <tr><td data-l="대상">플레이어 위치</td><td data-l="방식">각자 즉시 움직이고(예측) 서버가 보정</td><td data-l="주기">초당 30회</td></tr>
-      <tr><td data-l="대상">적 수백 마리</td><td data-l="방식">같은 시드로 출현시키고, 위치는 묶음 배열로 압축 전송 후 보간</td><td data-l="주기">초당 15회</td></tr>
-      <tr><td data-l="대상">처치·피격·드롭</td><td data-l="방식">사건 단위 RPC, 반드시 도착(reliable)</td><td data-l="주기">발생 시</td></tr>
-      <tr><td data-l="대상">투사체</td><td data-l="방식">발사 사건만 보내고 궤적은 각자 계산</td><td data-l="주기">발생 시</td></tr>
+      <tr><td data-l="대상">참가자 입력</td><td data-l="방식">이동 방향만 방장에게 보냄. 궁극기·점멸·카드 선택은 요청 RPC(reliable)</td><td data-l="주기">초당 30회</td></tr>
+      <tr><td data-l="대상">화면 안의 적·투사체·보석·하수인</td><td data-l="방식">참가자 화면 크기(휴대폰은 더 넓게)에 맞춰 주변 스프라이트만 골라 바이트 묶음으로 전송. 지난번과 같으면 4바이트, 움직이기만 했으면 8바이트, 모양이 바뀌면 25바이트. 묶음 전체를 deflate로 압축. 받는 쪽은 보간하고, 묶음을 놓치면 다음 묶음을 전부 다시 요청</td><td data-l="주기">초당 20회</td></tr>
+      <tr><td data-l="대상">플레이어 상태·시간·처치 수·보스 체력</td><td data-l="방식">같은 묶음에 함께</td><td data-l="주기">초당 20회</td></tr>
+      <tr><td data-l="대상">이펙트·알림·피해 숫자</td><td data-l="방식">사건 목록으로 같은 묶음에 (화면 밖은 빼고, 숫자는 한 번에 30개까지). 화면 흔들림은 맞은 사람만</td><td data-l="주기">발생 시</td></tr>
+      <tr><td data-l="대상">맵 장식</td><td data-l="방식">판 시작 때 시드 하나만 보내고 각자 같은 배치를 만듦</td><td data-l="주기">한 번</td></tr>
     </tbody>
   </table>
   </div>
   <div class="grid3" style="margin-top:16px">
-    <div class="panel"><h3>쓰러짐과 부활</h3><p class="small" style="margin:0">체력 0이면 30초 동안 쓰러진 상태. 동료가 옆에 3초 서 있으면 부활(힐러는 1.5초). 전원이 쓰러지면 패배.</p></div>
-    <div class="panel"><h3>접속 방식</h3><p class="small" style="margin:0">1단계는 IP 직접 입력과 같은 네트워크 테스트. 출시 단계에서 Steam 친구 초대(GodotSteam)로 공유기 문제를 해결.</p></div>
+    <div class="panel"><h3>쓰러짐과 부활</h3><p class="small" style="margin:0">체력 0이면 30초 동안 쓰러진 상태. 동료가 옆에 3초 서 있으면 체력 30%로 부활(사제는 1.5초). 전원이 쓰러지면 패배. 레벨업은 게임을 멈추지 않고, 고르는 동안 최대 6초 무적, 시간이 지나면 가운데 카드.</p></div>
+    <div class="panel"><h3>접속 방식</h3><p class="small" style="margin:0">방장이 "방 만들기"를 누르면 로비에 방 주소(IP)가 크게 보입니다. 친구는 첫 화면의 "같은 네트워크의 방" 목록에서 누르거나(자동 찾기), 방장 IP를 넣고 "참가하기". 방장이 난이도를 정하고 시작. 포트: TCP 24680(게임), UDP 24682(방 찾기). 집 밖 친구는 공유기 포트 열기나 Tailscale. 진행 중인 판이나 4명이 찬 방은 참가를 막습니다.</p></div>
     <div class="panel"><h3>끊김 처리</h3><p class="small" style="margin:0">참가자가 나가면 캐릭터는 1분간 자동 조작으로 남았다가 사라집니다. 방장이 나가면 판이 끝납니다(전용 서버 단계에서 해결).</p></div>
   </div>
+  <h3 style="margin-top:22px">휴대폰과 웹</h3>
+  <p>같은 코드로 안드로이드 앱(APK)과 웹 버전을 만듭니다. 아이폰 앱은 지금은 만들지 않고, 아이폰은 웹 버전으로 참가합니다.</p>
+  <ul class="small">
+    <li><b>터치 조작</b>: 화면 왼쪽 아무 곳을 누르면 그 자리에 조이스틱이 생깁니다. 오른쪽 아래 궁극기·점멸 버튼, 오른쪽 위 일시정지. 여러 손가락을 따로 처리해 이동 중에도 버튼과 카드를 누를 수 있습니다. 안드로이드 뒤로 가기는 일시정지.</li>
+    <li><b>화면</b>: 가로 고정. 휴대폰·웹은 가벼운 렌더러(Compatibility)를 쓰고, 빛 번짐이 데스크톱보다 약합니다.</li>
+    <li><b>안드로이드</b>: 방장도 할 수 있습니다. 방 자동 찾기도 됩니다.</li>
+    <li><b>웹</b>: 브라우저는 방을 만들 수 없고 참가만 합니다. 방장 맥이 <code>serve_web.command</code>로 웹 페이지를 열어 주면, 휴대폰 브라우저에서 <code>http://맥IP:8060</code>에 접속합니다. 방장 주소가 자동으로 들어가 있습니다. 같은 주소의 <code>/koko.apk</code>로 안드로이드 앱도 받을 수 있습니다.</li>
+    <li><b>한글 글꼴</b>: 웹과 휴대폰에는 시스템 한글 글꼴이 없을 수 있어 나눔고딕(OFL)을 게임에 넣었습니다.</li>
+  </ul>
 </div>
 </section>
 
@@ -347,7 +448,7 @@ footer{padding:28px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1p
         <tr><td data-l="항목">엔진</td><td data-l="결정">Godot 4.7.2 (설치 완료), GDScript</td></tr>
         <tr><td data-l="항목">화면</td><td data-l="결정">640×360 기준, 정수배 확대, 픽셀 보간 없음</td></tr>
         <tr><td data-l="항목">데이터</td><td data-l="결정">직업·스킬·적·스테이지는 스크립트 안의 상수 사전(ClassDefs, Upgrades, EnemyDefs, StageDefs). 수치를 한곳에서 고치고 코드 검색으로 바로 찾을 수 있어서입니다.</td></tr>
-        <tr><td data-l="항목">네트워크</td><td data-l="결정"><code>Net</code> 오토로드(ENet), 플레이어는 "players" 그룹으로 관리</td></tr>
+        <tr><td data-l="항목">네트워크</td><td data-l="결정"><code>Net</code> 오토로드(WebSocket, 브라우저도 참가 가능), <code>Discovery</code> 오토로드(UDP 방 찾기), 화면 동기화는 <code>NetSync</code></td></tr>
         <tr><td data-l="항목">성능</td><td data-l="결정">적·투사체 풀링, 격자 기반 충돌 검사, 적 600마리에서 60fps</td></tr>
         <tr><td data-l="항목">플랫폼</td><td data-l="결정">macOS·Windows 우선, Linux 전용 서버는 나중에</td></tr>
       </tbody></table>
@@ -382,8 +483,31 @@ footer{padding:28px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1p
     </div>
     <img src="img/hero_sheet.jpg" alt="마법사 캐릭터 시트: 검은 후드 견습 마법사가 시안·마젠타·골드 보석 지팡이를 든 여러 방향 프레임과 피격, 쓰러짐 프레임" style="border-radius:12px;border:1px solid var(--line)" width="900" height="900">
   </div>
-  <h3 style="margin-top:24px">추가로 생성할 이미지 프롬프트 (M2 묶음)</h3>
-  <p class="small">지난 묶음(직업 4종 시트, 바닥 타일)은 받아서 게임에 넣었습니다. 이번 묶음은 강령술사 시트, 그림자 무리 적, 맵 장식, 각성 아이콘입니다. 강령술사는 그림이 올 때까지 마법사 그림에 초록빛을 입혀 씁니다. 그림체를 맞추려면 Gemini에서 <code>art/마법사 캐릭터 시트.png</code>를 함께 첨부하고 "같은 그림체로"라고 덧붙이세요. 장식처럼 여러 물건을 한 장에 담을 때는 물건끼리 닿지 않게 간격을 두라고 한 번 더 말해 주면 자르기가 쉽습니다. 결과는 <code>art/</code>에 넣어 주시면 됩니다.</p>
+  <h3 style="margin-top:24px">받은 그림 (M2 묶음)</h3>
+  <p class="small">4장 모두 게임에 넣었습니다(<code>art/1~4</code>).</p>
+  <ul class="small" style="padding-left:18px;margin:6px 0 0">
+    <li><b>강령술사</b>: 마법사 그림에 초록색을 입힌 임시 그림을 전용 그림으로 바꿨습니다. 대기·4방향 걷기·피격·쓰러짐 23프레임.</li>
+    <li><b>그림자 무리</b>: 검정·보라·진홍 세 색 중 하나로 나옵니다.</li>
+    <li><b>폐허 맵 장식</b>: 12개 중 7개를 씁니다(부서진 기둥, 룬 기둥, 무덤 셋, 해골 더미, 마른 덤불, 빛나는 버섯, 화로). 나머지 5칸은 Gemini가 장식 위에 마법사를 겹쳐 그려서 뺐습니다. 아래 10번 프롬프트로 다시 받으면 넣겠습니다.</li>
+    <li><b>각성 아이콘 9종</b>: 보물 상자로 각성하면 알림 글자 아래에 아이콘이 튀어나오듯 떴다가 사라집니다. 협동 중이면 모두에게 보입니다.</li>
+  </ul>
+  <h3 style="margin-top:24px">받은 그림 (M4 이펙트 묶음)</h3>
+  <p class="small">9장을 모두 잘라 <code>assets/sprites/fx2/</code>에 프레임 53묶음, <code>icons/</code>에 상태 아이콘 16개로 넣었습니다. 지금 게임에서 쓰는 곳:</p>
+  <ul class="small" style="padding-left:18px;margin:6px 0 0">
+    <li><b>타격감</b>: 맞을 때 불꽃, 치명타 금빛 별, 처치 때 보라 연기, 반원 베기에 시안 칼자국, 점멸 출발·도착 먼지.</li>
+    <li><b>궁극기 6종</b>: 철의 성채 방패 돔, 룬 폭주 마법진, 처형의 춤 칼날 회오리, 대합창 소리 고리, 성역 빛기둥, 군단 해골 소환진.</li>
+    <li><b>축하</b>: 보물 상자 열기, 각성, 부활, 동전 줍기, 엘리트·보스 등장 차원문.</li>
+    <li>협동 중에는 방장이 이펙트 이름만 보내고 참가자가 각자 재생합니다(같은 이펙트가 한꺼번에 몰리면 건너뜀).</li>
+    <li>상태이상(2번)·반응(3번)·새 무기(5번)·적 공격(6번)·바닥 장판(7번) 그림과 아이콘(8번)은 다음 단계인 속성·상태이상 시스템에서 씁니다.</li>
+  </ul>
+  <h3 style="margin-top:24px">추가로 생성할 이미지 프롬프트 (M4 이펙트 묶음)</h3>
+  <p class="small">지금 이펙트는 대부분 1~3프레임이라 움직임이 짧습니다. 타격감, 속성 상태이상, 반응, 궁극기, 새 무기, 적 공격에 쓸 이펙트를 9장으로 나눴습니다(1~9, 중요한 순서). 10번은 지난 맵 장식 중 못 쓴 5개를 다시 받는 프롬프트입니다. 각 칸의 <b>복사</b> 버튼으로 복사해 Gemini에 붙여 넣으세요.</p>
+  <ul class="small" style="padding-left:18px;margin:6px 0 0">
+    <li>이펙트는 <b>완전한 검은 배경</b>이어야 게임에서 빛나게 쓸 수 있습니다(8번 아이콘만 예외).</li>
+    <li>그림체를 맞추려면 <code>art/무기·투사체·이펙트.png</code>를 함께 첨부하고 "같은 그림체로"라고 덧붙이세요.</li>
+    <li><b>다른 캐릭터나 글자를 넣지 말라</b>고 프롬프트에 적어 두었습니다. 그래도 들어가면 "no characters, no text"를 한 번 더 붙여 다시 요청하세요.</li>
+    <li>프레임끼리 닿으면 "칸 사이 간격을 더 넓게"라고 다시 요청하세요. 결과는 <code>art/</code>에 넣어 주시면 됩니다.</li>
+  </ul>
   <div id="prompts"></div>
 </div>
 </section>
@@ -395,10 +519,40 @@ footer{padding:28px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1p
   <div class="ms">
     <div><b>M0</b><span>준비: Godot 설치, 프로젝트 뼈대, 입력 설정, 레퍼런스 스프라이트 자르기(직업 5종 포함), 네트워크 골격</span><em class="next">완료</em></div>
     <div><b>M1</b><span>1인 핵심 루프: 마법사, 적 3종, 스킬 4개 + 공용 무기 1개, 경험치와 레벨업 카드, 궁극기, 10분 엘리트</span><em class="next">완료</em></div>
-    <div><b class="now">M2</b><span>콘텐츠: 직업 6종(강령술사 추가) 선택 화면과 스킬 24개·궁극기 6개, 점멸, 난이도 3단계, 공용 무기 4종, 각성 10종, 마우스 조작(완료). 적 7종과 최종 보스, 맵 장식 그림(진행 중)</span><em class="now">진행 중</em></div>
-    <div><b>M3</b><span>온라인 협동 2~4인: 방장 호스팅, 동기화, 쓰러짐과 부활, 인원 보정</span><em class="next">예정</em></div>
-    <div><b>M4</b><span>연출과 메타 성장: 이펙트, 효과음, 타격감, 성소 트리와 직업 스킬트리, 저장</span><em class="next">예정</em></div>
-    <div><b>M5</b><span>빌드와 배포: macOS·Windows 내보내기, Steam 연동 검토, 이후 전용 서버</span><em class="next">예정</em></div>
+    <div><b>M2</b><span>콘텐츠: 직업 6종(강령술사 추가) 선택 화면과 스킬 24개·궁극기 6개, 점멸, 난이도 3단계, 공용 무기 4종, 각성 10종, 마우스 조작, 적 7종과 최종 보스. 맵 장식 그림은 이미지가 오면 넣음</span><em class="next">완료</em></div>
+    <div><b class="now">M3</b><span>온라인 협동 2~4인: 첫 화면·로비, 방장 호스팅, 방 자동 찾기와 IP 입력, 화면 동기화(참가자당 약 50~90KB/s), 쓰러짐과 부활, 멈추지 않는 레벨업, 파티 체력 표시, 나간 참가자 1분 자동 조작, 다시 하기. 자동 시험·웹 브라우저 참가 시험 통과, 실제 여러 기기 플레이 확인 중</span><em class="now">진행 중</em></div>
+    <div><b>M4</b><span>연출과 전투 깊이: 효과음 22종(완료), 타격감·화려한 이펙트(완료), 마우스 조준(완료), 속성 6종과 상태이상·반응·보스 무력화 게이지(완료), 새 공용 무기 3종과 주술 패시브(완료), 적의 속성 공격(완료). 남은 것: 성소 트리와 직업 스킬트리, 저장</span><em class="now">진행 중</em></div>
+    <div><b class="now">M5</b><span>빌드와 배포: 안드로이드 APK와 웹 버전(완료, 에뮬레이터·브라우저 확인), macOS·Windows 내보내기, 이후 전용 서버</span><em class="now">진행 중</em></div>
+  </div>
+</div>
+</section>
+
+<section class="band" id="todo">
+<div class="wrap">
+  <h2>남은 작업</h2>
+  <p class="small">작업하면서 계속 고칩니다. <b>완료</b>는 게임에 들어가 자동 시험을 통과한 것, <b>진행 중</b>은 지금 만드는 것, <b>예정</b>은 아직 손대지 않은 것입니다.</p>
+  <div class="ms" id="todo-list">
+    <div><b>M4</b><span>파티 인원수만큼 적 체력 증가(엘리트·보스 포함), 출현 수는 1명당 +20%</span><em class="next">완료</em></div>
+    <div><b>M4</b><span>속성 6종과 상태이상: 스킬마다 속성, 화상·냉각/빙결·감전·중독·취약·눈부심·경직/출혈</span><em class="next">완료</em></div>
+    <div><b>M4</b><span>반응 6종(증기 폭발, 파쇄, 과부하, 부식, 심판, 전도)과 반응 이름 글자</span><em class="next">완료</em></div>
+    <div><b>M4</b><span>상태 색조, 속성 색 피해 숫자, 보스 무력화 게이지(체력바 아래)</span><em class="next">완료</em></div>
+    <div><b>M4</b><span>새 공용 무기 3종: 불씨 등잔, 서리 고리, 뇌운</span><em class="next">완료</em></div>
+    <div><b>M4</b><span>적의 속성 공격(망령 냉기 구슬, 슬라임 독 웅덩이, 가고일 감전 등)과 플레이어 상태 아이콘, 점멸로 풀기</span><em class="next">완료</em></div>
+    <div><b>M4</b><span>레벨업 카드의 속성 아이콘, 새 패시브 주술(상태이상 위력·지속 +12%/레벨)</span><em class="next">완료</em></div>
+    <div><b>M4</b><span>효과음 22종. 처음엔 코드로 합성했으나 소리가 거칠다는 의견에 따라 무료(CC0) 녹음 소리로 교체: Kenney 효과음 묶음(타격·인터페이스·SF·RPG·징글)과 OpenGameArt artisticdude RPG Sound Pack. 출처는 assets/audio/sfx/CREDITS.txt. 자주 나는 소리(타격·보석·번개)가 레벨업·보스 소리를 끊지 않게 재생 통로를 나누고 음량·반복 간격을 다시 맞춤. 일시정지 화면에서 소리 켜기/끄기</span><em class="next">완료</em></div>
+    <div><b>M4</b><span>배경음악 2곡(판 진행 D단조 108BPM 36초, 보스전 140BPM 27초)을 코드로 만들어 OGG로 넣음. 보스가 나오면 1.5초 동안 엇갈려 바뀌고, 일시정지 중에는 작게, 판이 끝나면 멈춤. 만드는 스크립트는 tools/audio</span><em class="next">완료</em></div>
+    <div><b>M4 이후</b><span>성소 트리(7종)와 직업 스킬트리(6직업 × 3갈래 × 5노드), 판 보상(해골 금화·직업 숙련), 저장, 레벨업 카드 다시 뽑기·지우기, 두 번째 숨(부활 1회). 자세한 내용은 위 '스킬트리' 절</span><em class="next">완료</em></div>
+    <div><b>시험</b><span>실제 사람이 해 보고 상태이상 세기 조정(냉기 구슬·독 웅덩이·뿌리 묶임은 자동 플레이 기준으로만 맞춤)</span><em class="next">기다림</em></div>
+    <div><b>그림</b><span>맵 장식 5개 다시 받기(위 10번 프롬프트). 받으면 넣습니다</span><em class="next">기다림</em></div>
+    <div><b>시험</b><span>실제 여러 기기로 협동 플레이 확인(맥 + 휴대폰 웹/APK)</span><em class="next">기다림</em></div>
+    <div><b>협동</b><span>전송량: 이펙트 이벤트를 이름별 80ms에 한 번, 피해 숫자 속성은 번호로, 보석 소리는 40ms에 한 번으로 줄여 3인 협동 참가자당 약 105~145KB/s(장면에 따라 다름). 더 줄이려면 무기 이펙트 스프라이트를 묶어 보내는 방법이 남음</span><em class="next">기다림</em></div>
+    <div><b>시험</b><span>마지막에 들어온 참가자가 마법사로 들어가던 문제: 모든 사람이 직업과 성장을 보낼 때까지 시작하지 않게 고침(3인 시험에서 확인)</span><em class="next">완료</em></div>
+    <div><b>밸런스</b><span>10분·15분 엘리트 등장 때 자동 플레이 사망: 엘리트·보스가 나오는 분에는 박쥐 포위 무리를 건너뛰게 고쳐 기사는 3판 모두 통과. 강령술사는 체력 85→95, 방어 6%로 보강했지만 무작위 시드에서 여전히 8판 중 3~4판 쓰러짐. 시험이 중간부터 시작하며 카드를 무작위로 골라(주력 스킬이 빠진 약한 조합) 생기는 부분이 커서, 사람이 해 보고 맞추기</span><em class="next">기다림</em></div>
+    <div><b>시험</b><span>사람이 들어 보고 효과음·배경음악 평가. 마음에 드는 무료 음원(Pixabay, OpenGameArt CC0, Freesound CC0 등) 링크를 주시면 바꿔 넣습니다</span><em class="next">기다림</em></div>
+    <div><b>밸런스</b><span>성장 보상량·가격 조정: 20분 승리 한 판에 직업 레벨 약 5~6, 금화 약 200~300. 사람이 몇 판 해 보고 맞추기</span><em class="next">기다림</em></div>
+    <div><b>UI</b><span>직업 선택 화면에 '← 메뉴로 [Esc]' 버튼(혼자 하기에서 메뉴로 돌아가 친구와 방 만들기·참가하기). 협동 로비에서 직업·성장을 아직 안 보낸 사람은 '(준비 중)'으로 표시</span><em class="next">완료</em></div>
+    <div><b>주의</b><span>협동 통신 형식이 바뀌어(직업과 성장을 함께 보냄) 예전 APK·웹 페이지로는 참가할 수 없음. 휴대폰은 APK를 다시 설치하고 웹 페이지를 새로고침</span><em class="next">기다림</em></div>
+    <div><b>정리</b><span>M3부터 지금까지 바뀐 내용 커밋(허락 받은 뒤)</span><em class="next">기다림</em></div>
   </div>
 </div>
 </section>
@@ -410,7 +564,7 @@ footer{padding:28px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1p
     <div><b>게임 제목</b><span class="small">결정됨: KOKO</span></div>
     <div><b>직업별 캐릭터 아트</b><span class="small">추천: 위 프롬프트 4개로 생성해 주시면 반영합니다. 없으면 마법사 스프라이트의 색을 바꿔 임시로 씁니다.</span></div>
     <div><b>협동 중 레벨업 방식</b><span class="small">추천: 게임을 멈추지 않고 고르는 사람만 6초 무적. 모두 멈추는 방식을 원하면 바꿉니다.</span></div>
-    <div><b>출시 플랫폼</b><span class="small">추천: Steam(친구 초대로 접속 문제 해결). 웹 버전을 원하면 네트워크 방식이 WebRTC로 바뀝니다.</span></div>
+    <div><b>출시 플랫폼</b><span class="small">결정됨: PC, 안드로이드 앱, 웹 브라우저. 같은 네트워크에서는 방 자동 찾기, 아니면 IP로 접속. 아이폰 앱과 Steam은 당분간 만들지 않습니다.</span></div>
   </div>
 </div>
 </section>
@@ -494,14 +648,10 @@ document.getElementById('cls').innerHTML=CLASSES.map(k=>`
   </div>
 </article>`).join('');
 
-const TREE=[
- {c:'var(--mg)',name:'화염 갈래',nodes:[['불씨','화염구 폭발 범위 +15%'],['잔불','폭발 자리에 3초간 불바닥'],['연소 전이','화상 입은 적이 죽으면 주변으로 화상 전파'],['이중 화염구','화염구가 2발로 시작'],['궁극 · 태양 낙하','룬 폭주가 끝날 때 거대한 화염구가 떨어짐']]},
- {c:'var(--cy)',name:'번개 갈래',nodes:[['전도체','연쇄 번개 튕김 +2'],['과충전','치명타 시 번개가 한 번 더 발생'],['폭풍의 눈','비전 화살이 번개 속성으로 바뀌어 감전 부여'],['정전기장','멈춰 있을 때 주변에 번개 오라'],['궁극 · 뇌운','룬 폭주 동안 화면 전체에 낙뢰']]},
- {c:'var(--gd)',name:'서리 갈래',nodes:[['한기','서리 창 둔화 30% → 45%'],['빙결','둔화가 3번 쌓이면 1초 얼림'],['얼음 갑옷','피격 시 주변 적 둔화, 받는 피해 -8%'],['산산조각','얼어 있는 적을 처치하면 얼음 파편 폭발'],['궁극 · 영구 동토','룬 폭주가 화면의 모든 적을 2초 얼림']]}
-];
+const TREE=[{"c": "var(--mg)", "name": "화염 갈래", "nodes": [["불씨", "화염구 폭발 범위 +15%"], ["잔불", "화염구 피해 +20%"], ["연소", "상태이상 위력·지속 +15% (화상 전파도 강해짐)"], ["이중 화염구", "화염구를 들고 시작, 화염구 +1발"], ["궁극 · 태양 낙하", "룬 폭주를 쓰면 주변에 거대한 화염 폭발"]]}, {"c": "var(--cy)", "name": "번개 갈래", "nodes": [["전도체", "연쇄 번개 튕김 +2"], ["과충전", "치명타 확률 +5%"], ["폭풍의 눈", "비전 화살 +1발, 피해 +15%"], ["정전기장", "뇌운을 들고 시작"], ["궁극 · 뇌운", "룬 폭주 동안 주변 적에게 낙뢰가 계속 떨어짐"]]}, {"c": "var(--gd)", "name": "서리 갈래", "nodes": [["한기", "서리 창 피해 +20%"], ["빙결", "상태이상 위력·지속 +15% (냉각이 더 빨리 빙결)"], ["얼음 갑옷", "받는 피해 -6%"], ["산산조각", "서리 고리를 들고 시작"], ["궁극 · 영구 동토", "룬 폭주가 주변 적을 2초 얼림 (큰 적은 무력화 게이지)"]]}];
 document.getElementById('tree').innerHTML=TREE.map(b=>`<div class="br" style="--c:${b.c}"><h3>${b.name}</h3><ol>${b.nodes.map((n,i)=>`<li class="${i===4?'cap':''}"><b>${n[0]} <span class="pts">${i===4?'포인트 3':'포인트 '+(i<2?1:2)}</span></b><span>${n[1]}</span></li>`).join('')}</ol></div>`).join('');
-const BR=[['보루 기사','수호: 도발·방벽 강화, 아군 보호','반격: 가시 갑주 반사·넉백','돌진: 방패 돌진 연속 사용, 이동 중 피해 감소'],['룬 마법사','화염: 범위·지속 피해','번개: 튕김·치명타','서리: 둔화·빙결·생존'],['그림자 사냥꾼','처형: 낮은 체력 적 마무리','칼날: 귀환 칼날 수·관통','분신: 분신 수·지속시간'],['종지기','전투: 공격 오라·충격파','찬가: 이동·경험치·자석','저주: 약화의 종·적 둔화'],['등불 사제','치유: 회복량·생명의 사슬 대상 수','방벽: 보호막·정화','심판: 언데드 피해·빛 공격'],['강령술사','군단: 하수인 수·수명','뼈: 뼈 창 수·관통 피해','역병: 시체 폭발·죽음의 장막']];
-document.getElementById('branches').innerHTML=BR.map(r=>`<tr><td data-l="직업">${r[0]}</td><td data-l="갈래 1">${r[1]}</td><td data-l="갈래 2">${r[2]}</td><td data-l="갈래 3">${r[3]}</td></tr>`).join('');
+const BR=[["룬 마법사", "화염", "불씨(화염구 폭발 범위 +15%) → 잔불(화염구 피해 +20%) → 연소(상태이상 위력·지속 +15% (화상 전파도 강해짐)) → 이중 화염구(화염구를 들고 시작, 화염구 +1발) → 궁극 · 태양 낙하(룬 폭주를 쓰면 주변에 거대한 화염 폭발)"], ["룬 마법사", "번개", "전도체(연쇄 번개 튕김 +2) → 과충전(치명타 확률 +5%) → 폭풍의 눈(비전 화살 +1발, 피해 +15%) → 정전기장(뇌운을 들고 시작) → 궁극 · 뇌운(룬 폭주 동안 주변 적에게 낙뢰가 계속 떨어짐)"], ["룬 마법사", "서리", "한기(서리 창 피해 +20%) → 빙결(상태이상 위력·지속 +15% (냉각이 더 빨리 빙결)) → 얼음 갑옷(받는 피해 -6%) → 산산조각(서리 고리를 들고 시작) → 궁극 · 영구 동토(룬 폭주가 주변 적을 2초 얼림 (큰 적은 무력화 게이지))"], ["보루 기사", "수호", "단련(최대 체력 +10%) → 두꺼운 갑주(받는 피해 -5%) → 외침(도발의 함성을 들고 시작) → 굳건함(효과 지속시간 +15%) → 궁극 · 빛의 성채(철의 성채를 쓰면 주변에 신성 폭발, 지속 +30%)"], ["보루 기사", "반격", "가시(가시 갑주를 들고 시작) → 넓은 휘두름(사슬 닻 범위 +15%) → 무거운 닻(사슬 닻 피해 +25%) → 분노(피해량 +8%) → 궁극 · 심판의 닻(철의 성채 동안 주변 적에게 충격이 계속 떨어짐)"], ["보루 기사", "돌진", "행군(이동 속도 +6%) → 돌격(방패 돌진을 들고 시작) → 연속 돌진(방패 돌진 재사용 25% 빠르게) → 충각(방패 돌진 피해 +30%) → 궁극 · 돌격 명령(궁극기 충전 +25%, 성채가 주변 적을 2초 얼어붙게 함)"], ["그림자 사냥꾼", "처형", "급소(치명타 확률 +4%) → 표식(죽음의 표식을 들고 시작) → 사냥 본능(피해량 +8%) → 필살(치명타 확률 +6%) → 궁극 · 피의 처형(처형의 춤을 쓰면 주변에 칼날 폭발)"], ["그림자 사냥꾼", "칼날", "날 세우기(귀환 칼날 피해 +20%) → 칼날 꺼내기(귀환 칼날을 들고 시작) → 쌍칼(귀환 칼날 +1개) → 큰 낫(회전 낫 범위 +15%) → 궁극 · 칼날 폭풍(처형의 춤 동안과 뒤에 주변 적에게 칼날이 계속 떨어짐, 지속 +60%)"], ["그림자 사냥꾼", "분신", "잔상(효과 지속시간 +10%) → 분신술(그림자 분신을 들고 시작) → 세 번째 그림자(그림자 분신 +1) → 그림자 칼(그림자 분신 피해 +25%) → 궁극 · 그림자 군무(궁극기 충전 +30%, 처형의 춤이 주변 적을 2초 묶음)"], ["종지기", "전투", "큰 종(전투의 종 피해 +20%) → 울림 범위(전투의 종 범위 +15%) → 전투 찬송(피해량 +8%) → 빠른 타종(전투의 종 재사용 20% 빠르게) → 궁극 · 천둥 종(대합창을 쓰면 주변에 거대한 충격파)"], ["종지기", "찬가", "가벼운 발(이동 속도 +6%) → 끌어당김(보석 흡수 범위 +30%) → 찬가(질주의 찬가를 들고 시작) → 긴 여운(효과 지속시간 +15%) → 궁극 · 끝없는 찬가(대합창 지속 +60%, 궁극기 충전 +25%)"], ["종지기", "저주", "저주의 종(약화의 종을 들고 시작) → 깊은 저주(상태이상 위력·지속 +20%) → 넓은 저주(약화의 종 범위 +20%) → 저주의 무게(약화의 종 피해 +30%) → 궁극 · 파멸의 종(대합창을 쓰면 주변 적을 2초 묶음)"], ["등불 사제", "치유", "강인한 믿음(최대 체력 +10%) → 넓은 고동(치유의 고동 범위 +15%) → 생명의 사슬(생명의 사슬을 들고 시작) → 빠른 고동(치유의 고동 재사용 20% 빠르게) → 궁극 · 생명의 성가(성역 지속 +50%, 궁극기 충전 +25%)"], ["등불 사제", "방벽", "가호(받는 피해 -4%) → 빛의 방벽(빛의 방벽을 들고 시작) → 오랜 가호(효과 지속시간 +15%) → 정화(정화를 들고 시작) → 궁극 · 빛의 요새(성역이 주변 적을 2초 눈멀게 해 묶음)"], ["등불 사제", "심판", "빛의 매(치유의 고동 피해 +25%) → 신성 낙인(상태이상 위력·지속 +20%) → 심판관(피해량 +8%) → 성광(성광 원반을 들고 시작) → 궁극 · 심판의 빛(성역 동안 주변 적에게 빛기둥이 계속 떨어짐)"], ["강령술사", "군단", "부름(하수인 최대 수 +1) → 질긴 뼈(효과 지속시간 +15%) → 군단장(하수인 최대 수 +1) → 빠른 소환(망자 일으키기 재사용 20% 빠르게) → 궁극 · 망자의 행진(망자의 군단 지속 +50%, 궁극기 충전 +25%)"], ["강령술사", "뼈", "뼈 창(뼈 창을 들고 시작) → 날카로운 뼈(뼈 창 피해 +20%) → 뼈 다발(뼈 창 +1개) → 골절(치명타 확률 +5%) → 궁극 · 뼈의 폭풍(망자의 군단 동안 주변 적에게 뼈가 계속 떨어짐)"], ["강령술사", "역병", "장막(죽음의 장막을 들고 시작) → 독한 역병(상태이상 위력·지속 +20%) → 넓은 장막(죽음의 장막 범위 +20%) → 시체 폭발(시체 폭발을 들고 시작) → 궁극 · 역병 폭발(망자의 군단을 부르면 주변에 독 폭발)"]];
+document.getElementById('branches').innerHTML=BR.map(r=>`<tr><td data-l="직업">${r[0]}</td><td data-l="갈래">${r[1]}</td><td data-l="노드 (비용 1·1·2·2·3)">${r[2]}</td></tr>`).join('');
 
 const COMMON=[['철퇴 사슬','몸 주위를 크게 회전하며 적을 튕겨 냄','강인함 → 별똥 철퇴'],['금서','룬 페이지가 날아가 가장 체력 높은 적을 추적','지혜 → 끝없는 장서'],['성광 원반','금빛 원반 2~4개가 주위를 공전','범위 → 태양 고리'],['역병 안개','이동 경로에 독구름을 남김','지속 → 검은 역병']];
 document.getElementById('common').innerHTML=COMMON.map(r=>`<tr><td data-l="무기">${r[0]}</td><td data-l="동작">${r[1]}</td><td data-l="각성 짝">${r[2]}</td></tr>`).join('');
@@ -523,13 +673,32 @@ const PROMPTS=[
  ['폐허 맵 장식 12종','Pixel art environment props sheet for a ruined dark temple ground, top-down 3/4 view, 12 separate objects arranged in a clean 4x3 grid with generous empty space between them, each object fully visible and not touching any other: broken stone pillar, tall intact pillar with a glowing cyan rune, cracked gravestone, cluster of three small gravestones, skull and bone pile, dead thorny bush, glowing teal mushroom cluster, iron brazier with a magenta flame, toppled statue head, pile of rubble rocks, small rune obelisk, stone block wrapped in roots. Same pixel scale as the attached hooded mage sheet (tall pillars about twice the character height). No ground plate under the objects, plain solid flat gray background. '+STYLE],
  ['각성 무기 아이콘 9종','Pixel art item icon sheet, 9 weapon icons in a clean 3x3 grid with even spacing, each an empowered awakened weapon glowing brighter than normal: meteor flail with a burning gold head, endless grimoire with floating rune pages, golden sun ring, black plague cloud with a skull shape, storm of cyan arcane runes, abyss chain anchor with a dark-blue aura, blood-red crescent scythe, cathedral bell with a golden shockwave, lantern of life with a mint-green flame. Plain solid flat gray background. '+STYLE]
 ];
-document.getElementById('prompts').innerHTML=PROMPTS.map((p,i)=>`<div class="prompt"><header><b>${esc(p[0])}</b><button type="button" data-i="${i}">복사</button></header><code>${esc(p[1])}</code></div>`).join('');
-document.getElementById('prompts').addEventListener('click',e=>{
+const FXSTYLE='16-bit pixel art visual effects, top-down 3/4 view, vivid neon glow colors, limited palette, crisp hard-edged pixels, no anti-aliasing, pure solid black background (#000000) everywhere so the sheet can be used with additive blending, no characters, no people, no creatures, no text, no labels, no watermark, original design';
+const FXGRID='Each row is one effect, its frames left to right in equal square cells with generous black space between cells; every frame is centered in its cell and never touches the cell edge or a neighbouring frame; the same effect keeps the same size and colors across its frames.';
+const FX=(what,rows)=>`Pixel art visual effect sprite sheet of ${what}, arranged in a clean grid: ${rows} ${FXGRID} ${FXSTYLE}`;
+const FX_PROMPTS=[
+ ['1. 타격감: 베기·충격·치명타·처치 (8줄)',FX('hit-impact effects for an action game','row 1 a crescent sword slash swoosh arc in white and cyan (5 frames); row 2 the same crescent slash in magenta (5 frames); row 3 a heavy impact with a ground crack, dust ring and flying debris (5 frames); row 4 a thin circular shockwave ring expanding and fading (5 frames); row 5 a critical hit, a big gold four-point star burst with sparks (5 frames); row 6 a small white hit spark burst (5 frames); row 7 an enemy death, a burst of glowing violet particles dissolving into smoke (5 frames); row 8 a small knockback dust puff (5 frames).')],
+ ['2. 상태이상 8종 (적 몸에 붙는 효과)',FX('status effect overlays that sit on top of a small 32-pixel enemy','row 1 burning, small orange-red flames licking upward (4 frames); row 2 chilled, pale blue frost mist with tiny drifting snowflakes (4 frames); row 3 frozen, a translucent icy-white crystal block, the last frame cracking (4 frames); row 4 shocked, jagged yellow electric arcs crackling around a center (4 frames); row 5 poisoned, toxic lime-green bubbles rising and popping (4 frames); row 6 vulnerable, a glowing violet broken-shield sigil slowly rotating (4 frames); row 7 blinded, a golden starburst flash with radiating rays (4 frames); row 8 bleeding, dark crimson drops dripping (4 frames).')],
+ ['3. 반응 폭발 6종',FX('elemental reaction explosions','row 1 steam explosion, a burst of white steam with an orange fire ring (6 frames); row 2 shatter, an ice block exploding into flying pale-blue shards (6 frames); row 3 overload, yellow lightning crackling inside an orange fireball that pops with a shockwave ring (6 frames); row 4 corrosion, a splash of green acid with violet smoke (6 frames); row 5 judgment, a narrow golden light pillar striking down from above with violet cracks spreading on the ground (6 frames); row 6 conduction, cyan lightning jumping between three small frost crystals (6 frames).')],
+ ['4. 궁극기 6종 (화면을 채우는 큰 효과)',FX('large ultimate ability effects, each filling a big 128-pixel cell','row 1 iron citadel, a cyan translucent hexagon-pattern energy dome forming and pulsing (6 frames); row 2 rune surge, a giant rotating magic circle of cyan runes erupting into a storm of light (6 frames); row 3 execution dance, rapid crimson and magenta crescent slash marks crisscrossing in a whirl (6 frames); row 4 grand chorus, concentric golden sound-wave rings expanding with floating light motes (6 frames); row 5 sanctuary, a wide mint-green and gold holy circle on the ground with light pillars rising (6 frames); row 6 legion of the dead, a green spectral portal on the ground with skeletal hands and green soul flames rising (6 frames).')],
+ ['5. 새 공용 무기 3종 (불씨 등잔·서리 고리·뇌운)',FX('projectiles and areas for three new weapons','row 1 a small hanging iron lantern with an orange flame, swinging (4 frames); row 2 an oval patch of burning orange flames on the ground, seamless loop (4 frames); row 3 a ring of six pale-blue ice shards orbiting a center, seen from above (4 rotation frames); row 4 a single spinning ice shard (4 frames); row 5 a small dark storm cloud with yellow flicker inside (4 frames); row 6 a yellow lightning bolt striking down to the ground with an impact flash (5 frames).')],
+ ['6. 적의 속성 공격',FX('enemy elemental attacks','row 1 a pale blue frost orb with a frost trail (4 frames); row 2 the frost orb hitting, a small frost splash (4 frames); row 3 an oval toxic green puddle bubbling, seamless loop (4 frames); row 4 a yellow lightning diving streak (4 frames); row 5 dark thorny roots bursting out of the ground in a line (6 frames); row 6 a drifting brownish-green spore cloud (4 frames); row 7 a boss stagger indicator, a circle of spinning gold stars above a head (4 frames).')],
+ ['7. 바닥 장판 6종',FX('top-down oval ground area effects, each a seamless loop','row 1 a field of fire (4 frames); row 2 an icy floor with growing frost crystals (4 frames); row 3 a holy circle with rotating gold runes (4 frames); row 4 a violet dark sigil circle (4 frames); row 5 a bubbling poison swamp (4 frames); row 6 a red danger warning circle whose fill grows from the center outward (4 frames).')],
+ ['8. 상태·속성 아이콘 16종 (HUD와 카드용)','Pixel art UI icon sheet, 16 small icons in a clean 4x4 grid with even spacing, each readable at 16x16 pixels inside a dark rounded-square frame: fire flame, snowflake, ice block, lightning bolt, poison drop with a tiny skull, broken violet shield, golden eye with rays, blood drop, clenched fist, tangled roots, spinning stun stars, cracked gauge ring, steam cloud, shattering crystal, exploding spark, golden scales of judgment. Consistent outline thickness, plain solid flat dark background, no text. '+STYLE],
+ ['9. 연출 반짝임 (상자·각성·부활·보석)',FX('reward and celebration effects','row 1 a treasure chest opening light burst with gold rays (6 frames); row 2 an awakening transformation, a rising spiral of gold and magenta light (6 frames); row 3 a revive, a soft mint-green light column with a rising cross of light (6 frames); row 4 an experience gem pickup sparkle trail in cyan (4 frames); row 5 a gold coin pickup glint (4 frames); row 6 a mid-boss arrival, a dark violet portal tearing open (6 frames).')],
+ ['10. 폐허 맵 장식 5종 다시 (지난번에 마법사가 겹쳐 그려진 칸)','Pixel art environment props sheet for a ruined dark temple ground, top-down 3/4 view, 5 separate objects in a single row with wide empty space between them, each object fully visible and not touching any other: a cracked gravestone, a toppled statue head lying on its side, a pile of broken stone rubble, a short stone obelisk with glowing cyan runes, a stone block wrapped in thick dark tree roots. Props only: no characters, no people, no creatures, no text, no labels. Plain solid flat gray background. '+STYLE],
+];
+const renderPrompts=(id,list)=>{
+const el=document.getElementById(id);
+el.innerHTML=list.map((p,i)=>`<div class="prompt"><header><b>${esc(p[0])}</b><button type="button" data-i="${i}">복사</button></header><code>${esc(p[1])}</code></div>`).join('');
+el.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
-  const t=PROMPTS[+b.dataset.i][1];
+  const t=list[+b.dataset.i][1];
   const done=ok=>{b.textContent=ok?'복사됨':'직접 선택해 복사하세요';setTimeout(()=>b.textContent='복사',1800)};
   try{navigator.clipboard.writeText(t).then(()=>done(true),()=>done(false))}catch(err){done(false)}
 });
+};
+renderPrompts('prompts',FX_PROMPTS);
 }
 </script>
 </body>

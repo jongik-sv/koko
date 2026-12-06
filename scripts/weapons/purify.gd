@@ -9,13 +9,17 @@ func base_cooldown() -> float:
 
 
 func fire() -> void:
-	var r: float = (50.0 + level * 3.0) * player.area()
+	var r: float = (50.0 + level * 3.0) * area()
 	game.fx.ring(player.position, r, Color(1.0, 1.0, 0.9), 0.3)
 	game.enemies.in_radius(player.position, r, _tmp)
 	for e: EnemyManager.Enemy in _tmp.duplicate():
 		hit(e, 6.0 + level * 3.0, player.position, 200.0)
 	if game.has_method("clear_enemy_shots"):
 		game.clear_enemy_shots(player.position, r)
+	# 범위 안 아군의 상태이상을 지운다
+	for p in game.players:
+		if p.alive and p.position.distance_to(player.position) <= r:
+			p.cleanse()
 
 
 func next_desc() -> String:

@@ -7,7 +7,7 @@ var _tmp: Array = []
 
 
 func radius() -> float:
-	return (70.0 + level * 4.0) * player.area()
+	return (70.0 + level * 4.0) * area()
 
 
 func update(delta: float) -> void:
@@ -22,7 +22,7 @@ func update(delta: float) -> void:
 	player.auras.append([r, Color(1.0, 0.79, 0.29)])
 	_ring -= delta
 	if _ring <= 0.0:
-		_ring = 2.2 * player.cooldown_mult() * aw(1.0, 0.5)
+		_ring = 2.2 * cd_mult() * aw(1.0, 0.5)
 		game.fx.ring(player.position, r, Color(1.0, 0.79, 0.29), 0.35)
 		game.enemies.in_radius(player.position, r, _tmp)
 		for e: EnemyManager.Enemy in _tmp.duplicate():

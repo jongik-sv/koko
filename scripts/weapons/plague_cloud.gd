@@ -23,7 +23,7 @@ func fire() -> void:
 		m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 		s.material = m
 		game.pickups.add_child(s)
-	var r: float = (22.0 + level * 2.0) * player.area() * aw(1.0, 1.6)
+	var r: float = (22.0 + level * 2.0) * area() * aw(1.0, 1.6)
 	s.texture = FRAMES[GameRng.rng.randi() % FRAMES.size()]
 	s.scale = Vector2.ONE * r / 22.0
 	s.self_modulate = aw(Color(0.9, 1.4, 0.7, 0.8), Color(1.2, 0.5, 1.6, 0.9))
@@ -51,7 +51,7 @@ func update(delta: float) -> void:
 			c[4] = 0.5
 			game.enemies.in_radius(c[1], c[3], _tmp)
 			for e: EnemyManager.Enemy in _tmp.duplicate():
-				game.enemies.damage(e, dmg(2.5 + level * 1.25), Vector2.INF, 0.0, false, true, player)
+				game.enemies.damage(e, dmg(2.5 + level * 1.25), Vector2.INF, 0.0, false, true, player, Elem.POISON)
 
 
 func next_desc() -> String:

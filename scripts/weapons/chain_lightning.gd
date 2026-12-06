@@ -7,11 +7,11 @@ func base_cooldown() -> float:
 
 
 func bounces() -> int:
-	return 2 + level + player.amount()
+	return 2 + level + amount()
 
 
 func fire() -> void:
-	var first: EnemyManager.Enemy = game.enemies.nearest(player.position, 170.0 * player.area())
+	var first: EnemyManager.Enemy = game.enemies.nearest(player.position, 170.0 * area())
 	if first == null:
 		return
 	var pts: Array[Vector2] = [player.position + Vector2(0, -14)]
@@ -22,7 +22,7 @@ func fire() -> void:
 		pts.append(cur.pos + Vector2(0, -cur.radius))
 		hit(cur, 12.0 + level * 4.0)
 		game.fx.hit_spark(cur.pos + Vector2(0, -cur.radius))
-		var nxt: EnemyManager.Enemy = game.enemies.nearest(cur.pos, 95.0 * player.area(), seen)
+		var nxt: EnemyManager.Enemy = game.enemies.nearest(cur.pos, 95.0 * area(), seen)
 		if nxt == null:
 			break
 		cur = nxt

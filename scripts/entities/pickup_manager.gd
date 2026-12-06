@@ -113,6 +113,7 @@ func _collect(p: Pickup, pl: Node2D) -> void:
 	match p.kind:
 		"xp":
 			game.give_party_xp(p.value)
+			game.fx.sfx(p.pos, "gem")
 		"potion":
 			pl.heal(pl.max_hp * 0.3)
 		"magnet":
@@ -122,6 +123,7 @@ func _collect(p: Pickup, pl: Node2D) -> void:
 			game.open_chest(pl)
 		"coin":
 			game.gold += p.value
+			game.fx.play("cel_coin", p.pos, 1.0, Color(1.4, 1.3, 1.0), 14.0, true, 0.0, 6.0)
 
 
 func nearest_gem(pos: Vector2, max_r: float) -> Variant:

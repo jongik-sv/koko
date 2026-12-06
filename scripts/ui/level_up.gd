@@ -5,6 +5,9 @@ extends CanvasLayer
 ## 조작: 1·2·3 키, 좌우 + 확인, 마우스 클릭, 게임패드.
 
 signal chosen(index: int)
+## 성소: 다시 뽑기 / 카드 지우기 (지우기 모드에서 카드를 누르면 그 카드를 지운다)
+signal reroll
+signal banish(index: int)
 
 const COLORS := {
 	"cyan": Color(0.25, 0.89, 1.0),
@@ -18,6 +21,11 @@ var _sel := 0
 var _opts: Array = []
 var _open := false
 var _title: Label
+var _reroll_btn: Button
+var _banish_btn: Button
+var _rerolls := 0
+var _banishes := 0
+var _banish_mode := false
 var _add_mat := CanvasItemMaterial.new()
 
 
@@ -26,11 +34,11 @@ func _ready() -> void:
 	_add_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_root = Control.new()
-	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_root)
 	var dim := ColorRect.new()
 	dim.color = Color(0.03, 0.02, 0.07, 0.72)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(dim)
 	_title = Label.new()
 	var ls := LabelSettings.new()
@@ -63,6 +71,15 @@ func _ready() -> void:
 		v.add_theme_constant_override("separation", 6)
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(v)
+		# 속성 아이콘 (카드 왼쪽 위)
+		var el := TextureRect.new()
+		el.name = "Elem"
+		el.position = Vector2(8, 8)
+		el.size = Vector2(16, 16)
+		el.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		el.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		el.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(el)
 		var icon := TextureRect.new()
 		icon.custom_minimum_size = Vector2(0, 56)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -83,12 +100,59 @@ func _ready() -> void:
 			l.label_settings = s
 			v.add_child(l)
 		_cards.append(b)
+	# 다시 뽑기·지우기 버튼 (카드 아래). 남은 횟수가 0이면 숨긴다
+	var brow := HBoxContainer.new()
+	brow.alignment = BoxContainer.ALIGNMENT_CENTER
+	brow.add_theme_constant_override("separation", 12)
+	_place(brow, Control.PRESET_CENTER, Vector2(-200, 122), Vector2(400, 26))
+	_root.add_child(brow)
+	_reroll_btn = _small_btn(brow, Color(0.25, 0.89, 1.0))
+	_reroll_btn.pressed.connect(func() -> void:
+		if _open and _rerolls > 0:
+			Sfx.play("select")
+			reroll.emit())
+	_banish_btn = _small_btn(brow, Color(1.0, 0.45, 0.45))
+	_banish_btn.pressed.connect(func() -> void:
+		if _open and _banishes > 0:
+			_banish_mode = not _banish_mode
+			_refresh_extra())
 	_root.hide()
 
 
-func open(opts: Array, player_name: String) -> void:
+func _small_btn(parent: Node, c: Color) -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(150, 24)
+	b.add_theme_font_size_override("font_size", 11)
+	b.add_theme_color_override("font_color", c)
+	b.add_theme_color_override("font_hover_color", c.lightened(0.3))
+	for st in ["normal", "hover", "pressed"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.09, 0.08, 0.14, 0.95)
+		sb.border_color = c if st != "normal" else c.darkened(0.45)
+		sb.set_border_width_all(1)
+		sb.set_corner_radius_all(4)
+		b.add_theme_stylebox_override(st, sb)
+	parent.add_child(b)
+	return b
+
+
+func _refresh_extra() -> void:
+	_reroll_btn.visible = _rerolls > 0
+	_reroll_btn.text = "다시 뽑기 [R]  %d번 남음" % _rerolls
+	_banish_btn.visible = _banishes > 0
+	_banish_btn.text = ("지울 카드를 누르세요 [X 취소]" if _banish_mode else "카드 지우기 [X]  %d번 남음" % _banishes)
+	for k in _cards.size():
+		_cards[k].modulate = Color(1.0, 0.6, 0.6) if _banish_mode else Color.WHITE
+
+
+func open(opts: Array, player_name: String, rerolls := 0, banishes := 0) -> void:
 	_opts = opts
 	_open = true
+	_rerolls = rerolls
+	_banishes = banishes
+	_banish_mode = false
+	_refresh_extra()
 	_title.text = "LEVEL UP!" if player_name == "" else "LEVEL UP! " + player_name
 	for i in 3:
 		var o: Dictionary = opts[i]
@@ -98,13 +162,19 @@ func open(opts: Array, player_name: String) -> void:
 		var ic: TextureRect = v.get_node("Icon")
 		ic.texture = load(o.icon)
 		# 이펙트 이미지는 검은 배경이라 가산 블렌딩으로 배경을 지운다
-		ic.material = _add_mat if String(o.icon).contains("/fx/") else null
+		ic.material = _add_mat if String(o.icon).contains("/fx/") or String(o.icon).contains("/fx2/") else null
+		var elem := Elem.of(o.id) if o.kind == "weapon" else ""
+		var et: TextureRect = b.get_node("Elem")
+		var ep := Elem.icon(elem)
+		et.texture = load(ep) if ep != "" else null
 		var nm: Label = v.get_node("Name")
 		nm.text = o.name
 		nm.label_settings.font_color = c
 		var lv: Label = v.get_node("Lv")
 		lv.text = "새로 획득" if o.level == 1 and o.kind == "weapon" else ("" if o.level == 0 else "Lv %d" % o.level)
-		lv.label_settings.font_color = Color(0.7, 0.68, 0.8)
+		if elem != "":
+			lv.text = Elem.NAME[elem] + " · " + lv.text
+		lv.label_settings.font_color = Color(0.7, 0.68, 0.8) if elem == "" else Elem.COLOR[elem].lerp(Color(0.8, 0.78, 0.9), 0.3)
 		var ds: Label = v.get_node("Desc")
 		ds.text = o.desc
 		ds.label_settings.font_color = Color(0.9, 0.88, 0.96)
@@ -131,9 +201,28 @@ func _select(i: int) -> void:
 func _pick(i: int) -> void:
 	if not _open:
 		return
+	if _banish_mode:
+		# 회복·금화 카드는 지울 수 없다
+		if i < _opts.size() and _opts[i].kind in ["weapon", "passive"]:
+			Sfx.play("select")
+			_banish_mode = false
+			banish.emit(i)
+		return
+	Sfx.play("select")
 	_open = false
 	_root.hide()
 	chosen.emit(i)
+
+
+## 협동: 남은 시간 표시 (시간이 다 되면 가운데 카드가 골라진다)
+func set_countdown(t: float) -> void:
+	_title.text = "LEVEL UP!   %d초 · 고르는 동안 무적" % ceili(maxf(t, 0.0))
+
+
+## 시간이 다 되어 방장이 대신 골랐을 때 닫는다
+func close() -> void:
+	_open = false
+	_root.hide()
 
 
 func is_open() -> bool:
@@ -148,6 +237,13 @@ func _unhandled_input(ev: InputEvent) -> void:
 			KEY_1: _pick(0)
 			KEY_2: _pick(1)
 			KEY_3: _pick(2)
+			KEY_R:
+				if _rerolls > 0:
+					reroll.emit()
+			KEY_X:
+				if _banishes > 0:
+					_banish_mode = not _banish_mode
+					_refresh_extra()
 	if ev.is_action_pressed("move_left"):
 		_select(maxi(_sel - 1, 0))
 	elif ev.is_action_pressed("move_right"):

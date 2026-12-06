@@ -75,7 +75,7 @@ func update(delta: float) -> void:
 				goal = m.pos
 				if m.atk <= 0.0:
 					m.atk = 0.6
-					game.enemies.damage(e, m.dmg, m.pos, 50.0, false, false, m.owner)
+					game.enemies.damage(e, m.dmg, m.pos, 50.0, false, false, m.owner, Elem.PHYS)
 		else:
 			goal = m.owner.position + Vector2.RIGHT.rotated(m.slot) * 30.0
 		var to := goal - m.pos

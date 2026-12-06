@@ -4,12 +4,24 @@ extends RefCounted
 ## 새 맵은 여기에 항목 하나를 더하고 바닥 이미지를 assets/sprites/ 에 넣으면 된다.
 ## M2 에서 data/stages/*.tres Resource 로 옮기고, 장식(기둥, 묘비, 횃불)과 장애물을 붙인다.
 
+const PROP := "res://assets/sprites/props/"
 const STAGES := {
 	"ruins": {
 		"name": "저주받은 폐허",
 		"floor": "res://assets/sprites/floor_placeholder.png",
 		"floor_alt": "res://assets/sprites/floor_ruins.png", # 있으면 이쪽을 쓴다
 		"floor_tint": Color(0.5, 0.48, 0.62),
+		# 맵 장식 (art/3. 폐허 맵 장식). 크기는 그림 자체에 맞춰 두어 scale 1.
+		"prop_density": 0.16,
+		"props": [
+			{"tex": PROP + "pillar_broken.png", "weight": 1.2},
+			{"tex": PROP + "pillar_rune.png", "weight": 0.6},
+			{"tex": PROP + "graves.png", "weight": 1.2},
+			{"tex": PROP + "skull_pile.png", "weight": 1.6},
+			{"tex": PROP + "dead_bush.png", "weight": 1.4},
+			{"tex": PROP + "mushrooms.png", "weight": 1.4},
+			{"tex": PROP + "brazier.png", "weight": 0.5},
+		],
 		# 20:00 에 최종 보스. 쓰러뜨리면 승리, fail_at 까지 못 잡으면 패배.
 		"fail_at": 1500.0,
 		# [시작 초, 끝 초, 적 종류, 가중치]
@@ -33,12 +45,19 @@ const STAGES := {
 		# 시간 이벤트: t 초에 kind 를 count 마리 (dist: 화면 둘레 대비 거리). 시간 순서로 정렬해 둘 것.
 		# chest 미니 엘리트는 처치하면 보물 상자를 떨군다.
 		"events": [
-			{"t": 300.0, "kind": "skeleton_brute", "toast": "거대 해골이 나타났습니다!"},
-			{"t": 480.0, "kind": "skeleton_brute", "count": 2, "toast": "거대 해골 둘이 다가옵니다!"},
+			# 중간보스: 약 1분 30초마다 (사용자 요청으로 더 자주)
+			{"t": 150.0, "kind": "skeleton_brute", "toast": "거대 해골이 나타났습니다!"},
+			{"t": 240.0, "kind": "gargoyle_alpha", "toast": "가고일 우두머리가 내려옵니다!"},
+			{"t": 330.0, "kind": "skeleton_brute", "count": 2, "toast": "거대 해골 둘이 다가옵니다!"},
+			{"t": 420.0, "kind": "gargoyle_alpha", "toast": "가고일 우두머리가 내려옵니다!"},
+			{"t": 510.0, "kind": "skeleton_brute", "count": 2, "toast": "거대 해골 둘이 다가옵니다!"},
 			{"t": 600.0, "kind": "knight_elite", "toast": "암흑 기사 대장이 나타났습니다!"},
-			{"t": 780.0, "kind": "gargoyle_alpha", "toast": "가고일 우두머리가 내려옵니다!"},
-			{"t": 960.0, "kind": "gargoyle_alpha", "count": 2, "toast": "가고일 우두머리 둘이 내려옵니다!"},
-			{"t": 1080.0, "kind": "skeleton_brute", "count": 2, "toast": "거대 해골들이 깨어났습니다!"},
+			{"t": 720.0, "kind": "gargoyle_alpha", "count": 2, "toast": "가고일 우두머리 둘이 내려옵니다!"},
+			{"t": 810.0, "kind": "skeleton_brute", "count": 2, "toast": "거대 해골들이 깨어났습니다!"},
+			{"t": 900.0, "kind": "knight_elite", "toast": "암흑 기사 대장이 다시 나타났습니다!"},
+			{"t": 990.0, "kind": "gargoyle_alpha", "count": 2, "toast": "가고일 우두머리 둘이 내려옵니다!"},
+			{"t": 1080.0, "kind": "skeleton_brute", "count": 3, "toast": "거대 해골 무리가 깨어났습니다!"},
+			{"t": 1140.0, "kind": "gargoyle_alpha", "count": 2, "toast": "가고일 우두머리들이 마지막으로 덮칩니다!"},
 			{"t": 1200.0, "kind": "boss_treant", "dist": 0.6, "toast": "타락한 고목 골렘이 깨어났습니다!"},
 		],
 	},

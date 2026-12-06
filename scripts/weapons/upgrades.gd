@@ -44,6 +44,9 @@ const WEAPONS := {
 	"flail": {"name": "철퇴 사슬", "icon": ICON + "items/flail.png", "classes": []},
 	"grimoire": {"name": "금서", "icon": ICON + "items/grimoire.png", "classes": []},
 	"plague_cloud": {"name": "역병 안개", "icon": ICON + "fx/poison_cloud_0.png", "classes": []},
+	"ember_lantern": {"name": "불씨 등잔", "icon": ICON + "fx2/wp_lantern_1.png", "classes": []},
+	"frost_ring": {"name": "서리 고리", "icon": ICON + "fx2/wp_frost_ring_1.png", "classes": []},
+	"thunder_cloud": {"name": "뇌운", "icon": ICON + "fx2/wp_cloud_1.png", "classes": []},
 }
 
 const PASSIVES := {
@@ -56,10 +59,11 @@ const PASSIVES := {
 	"swift": {"name": "신속", "desc": "이동 속도 +7%", "color": "magenta", "icon": ICON + "items/gem_green.png"},
 	"attract": {"name": "인력", "desc": "보석 흡수 범위 +25%", "color": "magenta", "icon": ICON + "items/magnet.png"},
 	"duration": {"name": "지속", "desc": "효과 지속시간 +10%", "color": "magenta", "icon": ICON + "items/bell.png"},
+	"hex": {"name": "주술", "desc": "상태이상 위력·지속 +12%", "color": "magenta", "icon": ICON + "icons/status_vulnerable.png"},
 }
 
 
-## 각성 짝: 스킬 id -> 짝 패시브, 각성 이름, 설명
+## 각성 짝: 스킬 id -> 짝 패시브, 각성 이름, 설명. 아이콘은 items/awaken_<id>.png (art/4. 각성 무기 아이콘)
 const AWAKEN := {
 	"flail": {"passive": "vigor", "name": "별똥 철퇴", "desc": "철퇴 +2, 피해 1.5배"},
 	"grimoire": {"passive": "wisdom", "name": "끝없는 장서", "desc": "페이지 2배, 무한 관통"},
@@ -75,6 +79,11 @@ const AWAKEN := {
 
 
 ## 보물 상자에서 각성할 스킬. 없으면 null.
+static func awaken_icon(id: String) -> String:
+	var p := ICON + "items/awaken_%s.png" % id
+	return p if ResourceLoader.exists(p) else ""
+
+
 static func awaken_candidate(player: Node2D) -> Weapon:
 	for w: Weapon in player.weapons:
 		if w.awakened or w.level < Weapon.MAX_LEVEL or not AWAKEN.has(w.id):
@@ -91,12 +100,15 @@ static func make_weapon(id: String) -> Weapon:
 
 
 ## 플레이어가 지금 고를 수 있는 선택지 전체. 각 항목: {kind, id, name, desc, color, icon, level}
-static func pool_for(player: Node2D) -> Array:
+static func pool_for(player: Node2D, exclude := {}) -> Array:
 	var out: Array = []
 	var owned := {}
 	for w: Weapon in player.weapons:
 		owned[w.id] = w
+	var banned: Dictionary = player.banned
 	for id: String in WEAPONS:
+		if banned.has(id) or exclude.has(id):
+			continue
 		var def: Dictionary = WEAPONS[id]
 		var cls: Array = def.classes
 		if not cls.is_empty() and not cls.has(player.class_id):
@@ -112,6 +124,8 @@ static func pool_for(player: Node2D) -> Array:
 			out.append({"kind": "weapon", "id": id, "name": def.name, "desc": tmp.next_desc(),
 				"color": "gold", "icon": def.icon, "level": 1, "weight": 4.0 if player.weapons.size() < 3 else 2.0})
 	for id: String in PASSIVES:
+		if banned.has(id) or exclude.has(id):
+			continue
 		var def: Dictionary = PASSIVES[id]
 		var lv: int = player.passives.get(id, 0)
 		var mx: int = def.get("max", PASSIVE_MAX)
@@ -125,8 +139,8 @@ static func pool_for(player: Node2D) -> Array:
 
 
 ## 가중치에 따라 서로 다른 n 개를 뽑는다. 다 떨어지면 회복/금화 카드로 채운다.
-static func roll(player: Node2D, n: int, rng: RandomNumberGenerator) -> Array:
-	var pool := pool_for(player)
+static func roll(player: Node2D, n: int, rng: RandomNumberGenerator, exclude := {}) -> Array:
+	var pool := pool_for(player, exclude)
 	var picks: Array = []
 	while picks.size() < n and not pool.is_empty():
 		var total := 0.0

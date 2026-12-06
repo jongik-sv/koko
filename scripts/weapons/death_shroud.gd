@@ -11,7 +11,7 @@ func setup(p: Node2D, g: Node) -> void:
 
 
 func radius() -> float:
-	return (58.0 + level * 4.0) * player.area()
+	return (58.0 + level * 4.0) * area()
 
 
 func _on_killed(pos: Vector2, _kind: String, _xp: int, _elite: bool) -> void:
@@ -28,7 +28,7 @@ func update(delta: float) -> void:
 	_tick = 0.5
 	game.enemies.in_radius(player.position, r, _tmp)
 	for e: EnemyManager.Enemy in _tmp.duplicate():
-		game.enemies.damage(e, dmg(3.0 + level * 1.5), Vector2.INF, 0.0, false, true, player)
+		game.enemies.damage(e, dmg(3.0 + level * 1.5), Vector2.INF, 0.0, false, true, player, Elem.POISON)
 
 
 func next_desc() -> String:

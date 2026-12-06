@@ -10,7 +10,7 @@ func update(delta: float) -> void:
 	_pulse -= delta
 	if _pulse <= 0.0:
 		_pulse = 1.5
-		var r: float = 26.0 * player.area()
+		var r: float = 26.0 * area()
 		game.enemies.in_radius(player.position, r, _tmp)
 		for e: EnemyManager.Enemy in _tmp.duplicate():
 			hit(e, 4.0 + level * 2.0, player.position, 50.0)

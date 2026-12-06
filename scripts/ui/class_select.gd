@@ -4,6 +4,8 @@ extends CanvasLayer
 ## 조작: 숫자 키, 좌우 + 확인(Enter), 마우스 클릭. 난이도는 Tab 또는 오른쪽 위 버튼.
 
 signal chosen(class_id: String)
+## 메뉴로 돌아가기 (친구와 협동하려면 메뉴에서 방 만들기 / 참가하기)
+signal back
 
 var _root: Control
 var _cards: Array[Button] = []
@@ -18,11 +20,11 @@ func _ready() -> void:
 	layer = 30
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_root = Control.new()
-	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_root)
 	var bg := ColorRect.new()
 	bg.color = Color(0.04, 0.03, 0.08, 0.92)
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(bg)
 
 	var title := _label(_root, 30, Color(1.0, 0.82, 0.3), 6, Color(0.55, 0.05, 0.4))
@@ -131,7 +133,32 @@ func _ready() -> void:
 		_root.add_child(sb)
 		_start_btns.append(sb)
 	_set_start(Game.start_choice)
+
+	# 메뉴로 돌아가기 (왼쪽 아래)
+	var bb := Button.new()
+	bb.text = "← 메뉴로 [Esc]"
+	bb.focus_mode = Control.FOCUS_NONE
+	bb.add_theme_font_size_override("font_size", 10)
+	bb.add_theme_color_override("font_color", Color(0.85, 0.82, 0.95))
+	for st in ["normal", "hover", "pressed"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.1, 0.08, 0.16, 0.95)
+		sb.border_color = Color(0.7, 0.68, 0.8) if st != "normal" else Color(0.35, 0.33, 0.45)
+		sb.set_border_width_all(1)
+		sb.set_corner_radius_all(4)
+		bb.add_theme_stylebox_override(st, sb)
+	_place(bb, Control.PRESET_BOTTOM_LEFT, Vector2(10, -30), Vector2(110, 22))
+	bb.pressed.connect(_go_back)
+	_root.add_child(bb)
 	_root.hide()
+
+
+func _go_back() -> void:
+	if not _open:
+		return
+	_open = false
+	_root.hide()
+	back.emit()
 
 
 func _set_start(i: int) -> void:
@@ -222,6 +249,10 @@ func _unhandled_input(ev: InputEvent) -> void:
 		var k: int = ev.physical_keycode - KEY_1
 		if k >= 0 and k < _cards.size():
 			_pick(k)
+			return
+		if ev.physical_keycode == KEY_ESCAPE:
+			_go_back()
+			get_viewport().set_input_as_handled()
 			return
 		if ev.physical_keycode == KEY_TAB:
 			_set_diff((Game.difficulty + 1) % Game.DIFFS.size())

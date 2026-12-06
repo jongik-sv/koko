@@ -11,7 +11,7 @@ func base_cooldown() -> float:
 
 func update(delta: float) -> void:
 	if player.dash_t > 0.0:
-		game.enemies.in_radius(player.position, 14.0 * player.area(), _tmp)
+		game.enemies.in_radius(player.position, 14.0 * area(), _tmp)
 		for e: EnemyManager.Enemy in _tmp.duplicate():
 			if not _hit.has(e.id):
 				_hit[e.id] = true
@@ -21,7 +21,7 @@ func update(delta: float) -> void:
 		if player.move_dir.length_squared() < 0.04:
 			_t = 0.2
 			return
-		_t = base_cooldown() * player.cooldown_mult()
+		_t = base_cooldown() * cd_mult()
 		_hit.clear()
 		player.dash(player.move_dir, 60.0 + level * 5.0, 0.18)
 		game.fx.ring(player.position, 20.0, player.cdef.color, 0.25)

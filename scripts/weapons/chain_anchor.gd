@@ -9,7 +9,7 @@ func base_cooldown() -> float:
 
 
 func fire() -> void:
-	var r: float = (44.0 + level * 2.0) * player.area() * aw(1.0, 1.3)
+	var r: float = (44.0 + level * 2.0) * area() * aw(1.0, 1.3)
 	var c: Vector2 = player.position + Vector2(0, -8)
 	# 가장 가까운 적 쪽으로 휘두른다 (도망치며 싸워도 헛치지 않게)
 	var near: EnemyManager.Enemy = game.enemies.nearest(c, r * 2.5)

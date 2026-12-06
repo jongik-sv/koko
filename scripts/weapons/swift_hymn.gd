@@ -3,7 +3,7 @@ extends Weapon
 
 
 func update(_delta: float) -> void:
-	var r: float = (76.0 + level * 4.0) * player.area()
+	var r: float = (76.0 + level * 4.0) * area()
 	var mult := 1.25 if solo() else 1.0
 	for p: Player in game.players:
 		if p.alive and p.position.distance_to(player.position) <= r:

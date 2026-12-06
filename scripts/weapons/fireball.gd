@@ -9,7 +9,7 @@ func base_cooldown() -> float:
 
 
 func count() -> int:
-	return 1 + (1 if level >= 4 else 0) + (1 if level >= 7 else 0) + player.amount()
+	return 1 + (1 if level >= 4 else 0) + (1 if level >= 7 else 0) + amount()
 
 
 func fire() -> void:
@@ -18,7 +18,7 @@ func fire() -> void:
 		var dir: Vector2 = player.facing if t == null else (t.pos - player.position).normalized()
 		dir = dir.rotated((k - (count() - 1) * 0.5) * 0.3)
 		game.projectiles.fire(TEX, player.position + Vector2(0, -12), dir * 150.0, popts({
-			"dmg": dmg(16.0 + level * 5.0), "radius": 7.0, "explode_r": (24.0 + level * 3.0) * player.area(),
+			"dmg": dmg(16.0 + level * 5.0), "radius": 7.0, "explode_r": (24.0 + level * 3.0) * area(),
 			"burn_dps": dmg(3.0 + level * 1.5), "life": 1.8, "scale": 0.42,
 			"color": Color(2.0, 1.4, 1.0), "knock": 90.0,
 		}))

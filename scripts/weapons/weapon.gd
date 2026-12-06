@@ -19,6 +19,17 @@ func setup(p: Node2D, g: Node) -> void:
 	game = g
 
 
+## 무기가 만든 장식 스프라이트를 치운다 (나간 플레이어를 지울 때)
+func cleanup() -> void:
+	for k in ["_balls", "_discs", "_pool", "_clones", "_blades"]:
+		var arr: Variant = get(k)
+		if arr is Array:
+			for s in arr:
+				if is_instance_valid(s):
+					s.queue_free()
+			arr.clear()
+
+
 func base_cooldown() -> float:
 	return 1.0
 
@@ -26,7 +37,7 @@ func base_cooldown() -> float:
 func update(delta: float) -> void:
 	_t -= delta
 	if _t <= 0.0:
-		_t = base_cooldown() * player.cooldown_mult()
+		_t = base_cooldown() * cd_mult()
 		fire()
 		player.on_cast(id)
 
@@ -41,7 +52,21 @@ func next_desc() -> String:
 
 
 func dmg(base: float) -> float:
-	return base * player.might() * (1.5 if awakened else 1.0)
+	return base * player.might() * (1.5 if awakened else 1.0) * (1.0 + player.m("dmg:" + id))
+
+
+## 성장(스킬트리)의 무기별 범위·발 수를 더한 값. 무기 스크립트는 player.area() 대신 이것을 쓴다
+func area() -> float:
+	return player.area() * (1.0 + player.m("area:" + id))
+
+
+## 재사용 배율 (성장의 무기별 재사용 속도 포함)
+func cd_mult() -> float:
+	return player.cooldown_mult() / (1.0 + player.m("cd:" + id))
+
+
+func amount() -> int:
+	return player.amount() + int(player.m("amt:" + id))
 
 
 ## 각성 전이면 a, 후면 b
@@ -52,13 +77,15 @@ func aw(a: Variant, b: Variant) -> Variant:
 ## 직접 타격: 치명타 판정과 직업 패시브를 함께 처리한다.
 func hit(e: EnemyManager.Enemy, base: float, from_pos := Vector2.INF, knock := 0.0) -> void:
 	var crit: bool = GameRng.rng.randf() < player.crit_chance()
-	game.enemies.damage(e, dmg(base) * (2.0 if crit else 1.0), from_pos, knock, crit, false, player)
+	game.enemies.damage(e, dmg(base) * (2.0 if crit else 1.0), from_pos, knock, crit, false, player, Elem.of(id))
 
 
 ## 투사체 공통 옵션 (주인, 치명타 확률)을 덧붙인다.
 func popts(opts: Dictionary) -> Dictionary:
 	opts["owner"] = player
 	opts["crit"] = player.crit_chance()
+	if not opts.has("elem"):
+		opts["elem"] = Elem.of(id)
 	return opts
 
 

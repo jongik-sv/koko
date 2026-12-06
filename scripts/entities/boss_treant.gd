@@ -212,7 +212,9 @@ func _resolve(a: Array) -> void:
 		_:
 			g.fx.ring(pos, r * 1.3, Color(0.5, 1.0, 0.3), 0.35)
 			g.fx.shake(1.0)
-	var n := mgr.hit_players(pos, r, dmg, "boss " + str(a[4]))
+	# 뿌리는 1초 묶음(점멸로 풀림), 내려찍기는 0.3초 경직
+	var st: String = {"root": "root", "slam": "stun"}.get(a[4], "")
+	var n := mgr.hit_players(pos, r, dmg, "boss " + str(a[4]), st)
 	hits += n
 	dmg_to_players += n * dmg
 

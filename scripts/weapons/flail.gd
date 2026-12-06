@@ -11,7 +11,7 @@ var _tmp: Array = []
 
 
 func count() -> int:
-	return 1 + level / 4 + player.amount() + aw(0, 2)
+	return 1 + level / 4 + amount() + aw(0, 2)
 
 
 func update(delta: float) -> void:
@@ -25,7 +25,7 @@ func update(delta: float) -> void:
 		game.projectiles.add_child(s)
 		_balls.append(s)
 	_angle += delta * (1.8 + level * 0.1)
-	var r: float = (52.0 + level * 2.0) * player.area()
+	var r: float = (52.0 + level * 2.0) * area()
 	var center: Vector2 = player.position + Vector2(0, -8)
 	for k in n:
 		var p: Vector2 = center + Vector2.RIGHT.rotated(_angle + TAU * k / n) * r

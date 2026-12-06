@@ -7,7 +7,7 @@ func base_cooldown() -> float:
 
 
 func max_count() -> int:
-	return 2 + level / 2 + player.amount() + aw(0, 3) + player.minion_bonus()
+	return 2 + level / 2 + amount() + aw(0, 3) + player.minion_bonus()
 
 
 func fire() -> void:

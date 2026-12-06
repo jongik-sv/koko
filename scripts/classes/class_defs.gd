@@ -56,11 +56,10 @@ const DEFS := {
 		"desc": "동료를 치유합니다. 자기 치유는 조금 약합니다.",
 		"stats": [50, 40, 40, 50, 95],
 	},
-	# 강령술사: 전용 그림이 오기 전까지 마법사 그림에 초록빛을 입혀 쓴다 (tint)
 	"necro": {
 		"name": "강령술사", "role": "소환계", "color": Color(0.62, 1.0, 0.35),
-		"dir": "res://assets/sprites/player/", "prefix": "mage", "tint": Color(0.62, 0.95, 0.55),
-		"hp": 85.0, "speed": 78.0, "armor": 0.0, "crit": 0.05,
+		"dir": "res://assets/sprites/necro/", "prefix": "necro",
+		"hp": 95.0, "speed": 78.0, "armor": 0.06, "crit": 0.05,
 		"skills": ["raise_dead", "bone_spear", "corpse_blast", "death_shroud"],
 		"ult": "legion", "ult_name": "망자의 군단",
 		"passive": "망자의 군주: 하수인 최대 수 +2, 근처에서 적이 죽으면 가끔 해골이 일어남",

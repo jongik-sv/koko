@@ -27,7 +27,7 @@ func update(delta: float) -> void:
 		var pts: Array[Vector2] = [player.position + Vector2(0, -14), target.position + Vector2(0, -14)]
 		game.fx.lightning(pts, Color(1.0, 2.4, 1.6))
 	if solo():
-		var e: EnemyManager.Enemy = game.enemies.nearest(player.position, 130.0 * player.area())
+		var e: EnemyManager.Enemy = game.enemies.nearest(player.position, 130.0 * area())
 		if e != null:
 			var pts: Array[Vector2] = [player.position + Vector2(0, -14), e.pos + Vector2(0, -e.radius)]
 			game.fx.lightning(pts, Color(2.6, 2.2, 1.0))

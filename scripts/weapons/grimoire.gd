@@ -9,7 +9,7 @@ func base_cooldown() -> float:
 
 
 func count() -> int:
-	return (1 + level / 3 + player.amount()) * aw(1, 2)
+	return (1 + level / 3 + amount()) * aw(1, 2)
 
 
 func fire() -> void:
