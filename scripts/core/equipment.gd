@@ -109,6 +109,13 @@ static func reroll_cost(stage: int, rerolls_done: int) -> int:
 	return 5 + 2 * maxi(stage, 1) + 5 * maxi(rerolls_done, 0)
 
 
+## 체력 물약 값 (stage = 방금 깬 스테이지): 15 + 5×스테이지 → 1: 20, 5: 40, 9: 60, 10: 65.
+## 클리어 금화(50·190·330·365)의 1/5 안팎. 1스테이지 뒤에는 일반 장비(40)와 물약 하나를 다 살 수 없어 고르게 된다.
+## 한 정비 안에서 여러 개 사도 값은 그대로다 (드는 개수는 Player.POTION_MAX 까지)
+static func potion_cost(stage: int) -> int:
+	return 15 + 5 * maxi(stage, 1)
+
+
 ## 팔 때 값 = 산 값의 절반 (내림)
 static func sell_price(item: Variant) -> int:
 	if not item is Dictionary or (item as Dictionary).is_empty():

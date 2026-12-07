@@ -127,6 +127,7 @@ func _player_state(p: Player) -> Array:
 		p.hp, p.max_hp, p.shield, p.alive, p.downed, p.revive_progress, p.bleed_t,
 		p.auras, p.taunt_t > 0.0, p.level, p.xp, p.xp_next, p.ult_charge, p.ult_t,
 		p.ult_total, p.blink_cd, p.choose_t, p.status_bits, p.gold, p.gold_earned,
+		p.potions, snappedf(p.potion_cd, 0.1),
 	]
 
 

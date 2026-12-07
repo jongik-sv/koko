@@ -13,6 +13,10 @@ const ULT_TIME := 8.0
 ## 점멸: 짧은 순간이동 회피기
 const BLINK_CD := 7.0
 const BLINK_DIST := 84.0
+## 체력 물약: 정비 상점에서 사서 판 내내 들고 다니다 전투 중에 마신다 (H 키, HUD·터치 버튼)
+const POTION_MAX := 3
+const POTION_HEAL := 0.4 # 최대 체력의 40%
+const POTION_CD := 1.0
 
 var peer_id := 1
 var class_id := "mage"
@@ -29,6 +33,10 @@ var move_dir := Vector2.ZERO
 var ult_request := false
 var blink_request := false
 var blink_cd := 0.0
+## 들고 있는 체력 물약 수 (판 동안 유지, 새 판은 0). 판정은 방장, 참가자는 NetSync 로 받는다
+var potions := 0
+var potion_cd := 0.0
+var potion_request := false
 ## 테스트 보고용: 받은 피해 합계, 가장 낮았던 체력 비율
 var dmg_taken := 0.0
 var dmg_taken_contact := 0.0 # 측정: 그중 몸통 박치기 몫
@@ -319,9 +327,13 @@ func add_xp(v: int) -> void:
 		leveled_up.emit(self)
 
 
+## 궁극기 충전 기본 배율 (2026-12-07, 사용자: "궁극기 차는 것을 1.5배"). 처치·치유 등 모든 충전에 곱한다
+const ULT_GAIN := 1.5
+
+
 func add_ult_charge(v: float) -> void:
 	if ult_t <= 0.0:
-		ult_charge = minf(ult_charge + v * (1.0 + m("ult_charge")), 100.0)
+		ult_charge = minf(ult_charge + v * ULT_GAIN * (1.0 + m("ult_charge")), 100.0)
 
 
 func on_kill() -> void:
@@ -487,6 +499,9 @@ func dash(dir: Vector2, dist: float, t: float) -> void:
 # ---------------------------------------------------------------- 갱신 (Game 이 호출)
 
 func tick(delta: float) -> void:
+	# 쓰러진 동안 누른 물약은 버린다 (일어나자마자 저절로 마시지 않게)
+	var want_potion := potion_request
+	potion_request = false
 	if downed:
 		_downed_tick(delta)
 		return
@@ -537,6 +552,10 @@ func tick(delta: float) -> void:
 		blink(blink_offset if blink_offset != Vector2.ZERO else _blink_dir())
 	blink_request = false
 	blink_offset = Vector2.ZERO
+	potion_cd = maxf(potion_cd - delta, 0.0)
+	want_potion = want_potion or (_local_input() and Input.is_action_just_pressed("potion"))
+	if want_potion and (self != game.local_player or _potion_press_ok()):
+		drink_potion()
 	for w in weapons:
 		game.enemies.dmg_tag = w.id + ("*" if w.awakened else "")
 		w.update(delta)
@@ -587,6 +606,36 @@ func blink(offset: Vector2) -> bool:
 	var pts: Array[Vector2] = [from + Vector2(0, -12), position + Vector2(0, -12)]
 	game.fx.lightning(pts, Color(c.r * 2.4, c.g * 2.4, c.b * 2.4))
 	return true
+
+
+# ---------------------------------------------------------------- 체력 물약
+
+## 지금 마실 수 있나: 물약이 있고, 살아 있고(쓰러짐 아님), 체력이 덜 찼고, 재사용 대기가 끝났을 때
+func can_drink() -> bool:
+	return potions > 0 and alive and not downed and hp < max_hp and potion_cd <= 0.0
+
+
+## 물약 마시기 (방장 판정): 최대 체력의 POTION_HEAL 만큼 회복. 회복 숫자와 고리는 참가자에게도 간다
+func drink_potion() -> bool:
+	if not can_drink():
+		return false
+	potions -= 1
+	potion_cd = POTION_CD
+	var got := heal(max_hp * POTION_HEAL)
+	game.fx.ring(position + Vector2(0, -10), 20.0, Color(0.4, 1.0, 0.55), 0.35)
+	print("[player] potion peer=%d +%.0f left=%d t=%.0f" % [peer_id, got, potions, game.time])
+	return true
+
+
+## 내가 누른 물약: 못 마시면 까닭을 알린다 (참가자 화면에서도 같은 판단, 실제 판정은 방장)
+func _potion_press_ok() -> bool:
+	if potions <= 0:
+		game.hud.toast("체력 물약이 없습니다 (정비 상점에서 삽니다)")
+		return false
+	if hp >= max_hp:
+		game.hud.toast("체력이 가득 찼습니다")
+		return false
+	return potion_cd <= 0.0
 
 
 ## 적 공격이 거는 상태이상. kind: chill, poison, shock, vuln, root, stun. v: 중독 초당 피해
@@ -1009,6 +1058,11 @@ func client_tick(delta: float) -> void:
 	if blink_cd <= 0.0 and (blink_request or (not autoplay and Input.is_action_just_pressed("blink"))):
 		Net.req_blink.rpc_id(1, _blink_dir())
 	blink_request = false
+	var want_potion := potion_request or (not autoplay and Input.is_action_just_pressed("potion"))
+	potion_request = false
+	if want_potion and _potion_press_ok():
+		Net.req_potion.rpc_id(1)
+		potion_cd = POTION_CD # 방장 상태가 올 때까지 두 번 보내지 않게 (판정은 방장)
 
 
 ## 참가자: 방장이 보낸 상태를 그대로 적용 (위치는 NetSync 가 보간)
@@ -1038,6 +1092,9 @@ func apply_state(st: Array) -> void:
 	if st.size() > 24:
 		gold = st[23]
 		gold_earned = st[24]
+	if st.size() > 26:
+		potions = st[25]
+		potion_cd = st[26]
 	if anim != _last_anim:
 		_last_anim = anim
 		_sprite.play(anim)

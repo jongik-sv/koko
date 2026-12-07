@@ -5,10 +5,12 @@ extends CanvasLayer
 const CY := Color(0.25, 0.89, 1.0)
 const MG := Color(1.0, 0.31, 0.72)
 const GD := Color(1.0, 0.79, 0.29)
+const POTION_ICON := "res://assets/sprites/items/potion.png"
 
 signal pause_pressed
 signal ult_pressed
 signal blink_pressed
+signal potion_pressed
 
 var game: Node
 var _xp_fill: ColorRect
@@ -34,6 +36,9 @@ var _debug: Label
 var _overlay: ColorRect
 var _blink_fill: ColorRect
 var _blink_label: Label
+var _potion_box: ColorRect # 체력 물약 버튼 (순간이동 오른쪽)
+var _potion_label: Label
+var _potion_icon: TextureRect
 var _banner: Label
 var _banner_sub: Label
 var _banner_t := 0.0
@@ -128,10 +133,30 @@ func _ready() -> void:
 	var blink_btn := _hit_button(root, "")
 	_place(blink_btn, Control.PRESET_BOTTOM_LEFT, Vector2(188, -34), Vector2(30, 28))
 	blink_btn.pressed.connect(func() -> void: blink_pressed.emit())
+	# 체력 물약 버튼 (순간이동 오른쪽): 물약 그림 + 남은 수, 없으면 흐리게
+	_potion_box = _rect(root, Color(0.08, 0.2, 0.11, 0.9)) # 초록빛 바탕 (생명의 사당 색)
+	_place(_potion_box, Control.PRESET_BOTTOM_LEFT, Vector2(224, -34), Vector2(30, 28))
+	_potion_icon = TextureRect.new()
+	if ResourceLoader.exists(POTION_ICON):
+		_potion_icon.texture = load(POTION_ICON)
+	_potion_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_potion_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_potion_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_potion_icon.position = Vector2(1, 1)
+	_potion_icon.size = Vector2(18, 18)
+	_potion_box.add_child(_potion_icon)
+	_potion_label = _label(_potion_box, 8, Color(0.9, 1.0, 0.92))
+	_potion_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_potion_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	_potion_label.size = Vector2(29, 28)
+	var potion_btn := _hit_button(root, "")
+	_place(potion_btn, Control.PRESET_BOTTOM_LEFT, Vector2(224, -34), Vector2(30, 28))
+	potion_btn.tooltip_text = "체력 물약 [H]: 최대 체력 40% 회복"
+	potion_btn.pressed.connect(func() -> void: potion_pressed.emit())
 	var pause_btn := _hit_button(root, "II")
 	_place(pause_btn, Control.PRESET_TOP_RIGHT, Vector2(-26, 28), Vector2(18, 16))
 	pause_btn.pressed.connect(func() -> void: pause_pressed.emit())
-	_mouse_widgets = [ult_bg, _ult_label, ult_btn, blink_bg, blink_btn, pause_btn]
+	_mouse_widgets = [ult_bg, _ult_label, ult_btn, blink_bg, blink_btn, _potion_box, potion_btn, pause_btn]
 	_status_row = HBoxContainer.new()
 	_status_row.add_theme_constant_override("separation", 2)
 	_status_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -390,6 +415,10 @@ func refresh(delta: float) -> void:
 		_blink_fill.position.y = 1.0 + 26.0 * cd
 		_blink_fill.color = Color(0.25, 0.89, 1.0, 0.7 if cd <= 0.0 else 0.25)
 		_blink_label.text = "순간\n이동" if cd <= 0.0 else "%.0f" % ceilf(p.blink_cd)
+		# 체력 물약: 남은 수 (H 키). 없으면 흐리게, 마신 직후 1초는 조금 어둡게
+		_potion_label.text = "H\n%d" % p.potions
+		var pa := 0.35 if p.potions <= 0 else (0.6 if p.potion_cd > 0.0 else 1.0)
+		_potion_box.modulate = Color(1, 1, 1, pa)
 	if _banner_t > 0.0:
 		_banner_t -= delta
 		var k := 1.6 - _banner_t # 지난 시간

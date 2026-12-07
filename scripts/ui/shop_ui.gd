@@ -4,7 +4,7 @@ extends CanvasLayer
 ## 화면은 받은 state 를 그리고 신호만 보낸다. 게임 상태(금화·장비)는 절대 직접 바꾸지 않는다 (협동은 방장이 판정).
 ## 조작: 누르면 고르고 자세히 보기, 고른 것을 한 번 더 누르거나 오른쪽 누르기·버튼 = 사기·입기·벗기. 끌어 놓기도 된다.
 ##   가방 장비를 고른 채 초록 칸(장착 칸)을 누르면 그 칸에 입는다 (반지 1·2 고르기).
-##   키보드: 1-5 바로 사기, E 입기·벗기, X 팔기(입은 것, 두 번), 화살표 고르기, R 다시 뽑기, T 스킬트리, I 큰 가방, Enter·Space 다음 스테이지, Esc 메뉴로(두 번).
+##   키보드: 1-5 바로 사기, H 체력 물약 사기, E 입기·벗기, X 팔기(입은 것, 두 번), 화살표 고르기, R 다시 뽑기, T 스킬트리, I 큰 가방, Enter·Space 다음 스테이지, Esc 메뉴로(두 번).
 ## 산 장비는 판이 끝나도 가방(Save)에 남는다. 같은 칸 장비를 사면 쓰던 것은 가방으로 간다 (자동 판매 없음).
 ## 가방 내용은 내 컴퓨터의 Save 에서 읽는다 (협동 참가자도 같은 길: 방장 상태가 오면 게임이 Save 에 먼저 맞춘다).
 ##
@@ -14,6 +14,8 @@ extends CanvasLayer
 ##   equip:{칸: 아이템}  (없는 칸은 키가 없거나 {})
 ##   reroll_cost:int  stats_text:String (비어 있으면 숨김)
 ##   party:Array[{name, class_name, ready}] (1인은 빈 배열)  my_ready:bool  msg:String
+##   potions:int (들고 있는 체력 물약)  potion_max:int  potion_cost:int (없으면 물약 칸을 숨긴다)
+## 체력 물약은 상인 6번째 칸(빈 자리)에 있다. 누르면 바로 산다 (판 동안 들고 다니다 전투 중 H 로 마신다).
 ## 장착 칸의 '판매'는 판 금화를 받고 그 장비를 가방에서도 없앤다.
 
 signal buy(i: int)
@@ -25,6 +27,7 @@ signal ready_pressed()
 signal leave_pressed() # 메뉴로 나가기 (두 번 눌러 확인)
 signal wear(item: Dictionary) # 가방의 이 장비를 입혀 달라 (item._to = 칸 이름, 비면 알아서)
 signal unwear(slot: String) # 이 칸을 벗겨 달라
+signal buy_potion() # 체력 물약 하나 사기
 
 const IG := preload("res://scripts/ui/item_grid.gd")
 const CY := Color(0.25, 0.89, 1.0)
@@ -33,6 +36,8 @@ const MG := Color(1.0, 0.31, 0.72)
 const MUTE := Color(0.7, 0.68, 0.8)
 const BAD := Color(1.0, 0.45, 0.45)
 const OK := Color(0.45, 1.0, 0.55)
+const POTION_COL := Color(0.4, 1.0, 0.55)
+const POTION_ICON := "res://assets/sprites/items/potion.png"
 const MAX_OFFERS := 5
 ## 화면 틀 (기준 해상도 640x360 가운데)
 const FW := 624.0
@@ -72,6 +77,9 @@ var _leave_btn: Button
 var _leave_armed_ms := 0 # 나가기를 한 번 누른 시각 (3초 안에 한 번 더 누르면 나간다)
 var _sell_armed := "" # 팔기 첫 누름을 받은 칸
 var _sell_armed_ms := 0
+var _potion_btn: Button # 상인 6번째 칸: 체력 물약
+var _potion_count: Label
+var _potion_price: Label
 
 
 func _ready() -> void:
@@ -151,12 +159,34 @@ func _build() -> void:
 	vh.text = "상인"
 	IG.U.place(vh, Vector2(8, 4), Vector2(60, 13))
 	var vk := IG.U.label(lp, 8, MUTE.darkened(0.15))
-	vk.text = "1-5 키: 바로 사기"
+	vk.text = "1-5·H 키: 바로 사기"
 	vk.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	IG.U.place(vk, Vector2(60, 6), Vector2(COL_L - 68, 11))
 	_vendor = IG.Vendor.new()
 	IG.U.place(_vendor, Vector2(10, 21), Vector2(150, 112))
 	lp.add_child(_vendor)
+	# 체력 물약: 상인 물건 3+2 줄의 빈 6번째 칸 (같은 크기·같은 값 글 자리)
+	var vc := Vector2(10, 21) + Vector2(2 * IG.Vendor.COL_W + (IG.Vendor.COL_W - IG.Vendor.CELL) * 0.5, IG.Vendor.ROW_H)
+	_potion_btn = IG.U.button(lp, "", POTION_COL, _on_potion, 8)
+	IG.U.place(_potion_btn, vc, Vector2(IG.Vendor.CELL, IG.Vendor.CELL))
+	_potion_btn.mouse_entered.connect(_show_potion_info)
+	var pic := TextureRect.new()
+	if ResourceLoader.exists(POTION_ICON):
+		pic.texture = load(POTION_ICON)
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	IG.U.place(pic, Vector2(6, 5), Vector2(28, 28))
+	_potion_btn.add_child(pic)
+	var pk := IG.U.label(_potion_btn, 8, GD, 2)
+	pk.text = "H"
+	IG.U.place(pk, Vector2(3, 1), Vector2(10, 10))
+	_potion_count = IG.U.label(_potion_btn, 8, Color(0.9, 1.0, 0.92), 2)
+	_potion_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	IG.U.place(_potion_count, Vector2(2, 28), Vector2(35, 10))
+	_potion_price = IG.U.label(lp, 8, GD, 2)
+	_potion_price.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	IG.U.place(_potion_price, Vector2(10 + 2 * IG.Vendor.COL_W - 4, 21 + IG.Vendor.ROW_H + IG.Vendor.CELL + 2), Vector2(IG.Vendor.COL_W + 8, 11))
 	var sep := ColorRect.new()
 	sep.color = IG.FRAME.darkened(0.2)
 	IG.U.place(sep, Vector2(8, 138), Vector2(COL_L - 16, 1))
@@ -292,6 +322,7 @@ func _refresh() -> void:
 		_sell_armed = ""
 	_ctl.refresh()
 	_fill_side()
+	_refresh_potion()
 
 	# 버튼
 	var rc := int(_state.get("reroll_cost", 0))
@@ -306,6 +337,40 @@ func _refresh() -> void:
 	if Time.get_ticks_msec() < _local_msg_until and m == "":
 		m = _local_msg
 	_set_msg(m)
+
+
+## 체력 물약 칸: 가진 수 n/최대, 값. 가득 찼거나 금화가 모자라면 흐리게
+func _refresh_potion() -> void:
+	var has := _state.has("potion_cost")
+	_potion_btn.visible = has
+	_potion_price.visible = has
+	if not has:
+		return
+	var n := int(_state.get("potions", 0))
+	var mx := int(_state.get("potion_max", 3))
+	var cost := int(_state.get("potion_cost", 0))
+	var full := n >= mx
+	var ok := not full and int(_state.get("gold", 0)) >= cost
+	_potion_count.text = "%d/%d" % [n, mx]
+	_potion_price.text = "가득" if full else "%d금화" % cost
+	_potion_price.label_settings.font_color = MUTE if full else (GD if ok else BAD)
+	_potion_btn.modulate = Color.WHITE if ok else Color(0.6, 0.6, 0.66)
+
+
+## 가운데 자세히 보기에 물약 설명
+func _show_potion_info() -> void:
+	if not _open or not _state.has("potion_cost"):
+		return
+	var n := int(_state.get("potions", 0))
+	var mx := int(_state.get("potion_max", 3))
+	var cost := int(_state.get("potion_cost", 0))
+	_info.show_text("체력 물약", POTION_COL, [
+		["전투 중에 마시면 최대 체력의 40% 회복", Color(0.86, 0.84, 0.92), 9],
+		["H 키 · 화면의 물약 버튼 (재사용 1초)", MUTE, 8],
+		["%d개까지 들고 다음 스테이지로 가져갑니다 (판이 끝나면 사라짐)" % mx, MUTE, 8],
+		[],
+		["값 %d금화 · 가진 수 %d/%d" % [cost, n, mx], GD if n < mx else MUTE, 9],
+	])
 
 
 ## 상인 칸 아래: 내 능력치 한 줄 + 파티 준비 목록
@@ -517,6 +582,21 @@ func _on_sell(slot: String) -> void:
 			_ctl.refresh_info())
 
 
+## 체력 물약 사기 (한 번 누르면 바로). 판정은 게임(방장)이 다시 한다
+func _on_potion() -> void:
+	if not _open or not _state.has("potion_cost"):
+		return
+	_show_potion_info()
+	if int(_state.get("potions", 0)) >= int(_state.get("potion_max", 3)):
+		_flash("체력 물약은 %d개까지 들 수 있습니다" % int(_state.get("potion_max", 3)))
+		return
+	if int(_state.get("gold", 0)) < int(_state.get("potion_cost", 0)):
+		_flash("금화가 모자랍니다")
+		return
+	_sfx()
+	buy_potion.emit()
+
+
 func _on_reroll() -> void:
 	if not _open:
 		return
@@ -597,6 +677,9 @@ func _input(ev: InputEvent) -> void:
 			used = true
 		elif k == KEY_R:
 			_on_reroll()
+			used = true
+		elif k == KEY_H:
+			_on_potion()
 			used = true
 		elif k == KEY_T:
 			_on_tree()

@@ -1,6 +1,6 @@
 class_name TouchControls
 extends Control
-## 휴대폰 조작: 왼쪽에 닿은 곳에 생기는 가상 조이스틱, 오른쪽 아래 궁극기·순간이동 버튼, 오른쪽 위 일시정지.
+## 휴대폰 조작: 왼쪽에 닿은 곳에 생기는 가상 조이스틱, 오른쪽 아래 궁극기·순간이동 버튼(궁극기 위에 체력 물약), 오른쪽 위 일시정지.
 ##
 ## 손가락마다(터치 번호) 따로 처리해서, 조이스틱을 누른 채로 다른 손가락으로 버튼을 누를 수 있다.
 ## Godot 는 첫 번째 손가락만 마우스로 흉내 내므로, 두 번째 손가락으로 카드나 화면 글을 누르면
@@ -9,6 +9,7 @@ extends Control
 const STICK_R := 34.0
 const ULT_R := 27.0
 const BLINK_R := 20.0
+const POTION_R := 16.0
 const PAUSE_R := 13.0
 
 var game: Node
@@ -32,6 +33,12 @@ func _ult_center() -> Vector2:
 func _blink_center() -> Vector2:
 	var s := get_viewport_rect().size
 	return Vector2(s.x - 100, s.y - 30)
+
+
+## 체력 물약: 궁극기 바로 위 (누르는 범위가 궁극기·순간이동과 겹치지 않게)
+func _potion_center() -> Vector2:
+	var s := get_viewport_rect().size
+	return Vector2(s.x - 44, s.y - 110)
 
 
 func _pause_center() -> Vector2:
@@ -90,6 +97,10 @@ func _press(index: int, pos: Vector2) -> void:
 		p.blink_request = true
 		get_viewport().set_input_as_handled()
 		return
+	if pos.distance_to(_potion_center()) <= POTION_R + 8.0:
+		p.potion_request = true
+		get_viewport().set_input_as_handled()
+		return
 	if _stick_id < 0 and pos.x < get_viewport_rect().size.x * 0.6:
 		_stick_id = index
 		_stick_base = pos
@@ -141,6 +152,14 @@ func _draw() -> void:
 	draw_arc(bc, BLINK_R - 2.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - cd), 40, Color(0.25, 0.89, 1.0), 2.5)
 	var bt := "순간이동" if cd <= 0.0 else str(ceili(p.blink_cd))
 	draw_string(_font, bc + Vector2(-BLINK_R, 4), bt, HORIZONTAL_ALIGNMENT_CENTER, BLINK_R * 2.0, 9, Color.WHITE if cd <= 0.0 else Color(0.6, 0.65, 0.75))
+	# 체력 물약: 남은 수, 없으면 흐리게
+	var oc := _potion_center()
+	var has: bool = p.potions > 0
+	var pk := 1.0 if has and p.potion_cd <= 0.0 else (0.6 if has else 0.35)
+	draw_circle(oc, POTION_R, Color(0.06, 0.14, 0.08, 0.75 * pk))
+	draw_arc(oc, POTION_R - 1.5, 0.0, TAU, 32, Color(0.4, 1.0, 0.55, pk), 2.0)
+	draw_string(_font, oc + Vector2(-POTION_R, -1), "물약", HORIZONTAL_ALIGNMENT_CENTER, POTION_R * 2.0, 8, Color(1, 1, 1, pk))
+	draw_string(_font, oc + Vector2(-POTION_R, 9), "%d/%d" % [p.potions, Player.POTION_MAX], HORIZONTAL_ALIGNMENT_CENTER, POTION_R * 2.0, 8, Color(0.6, 1.0, 0.7, pk))
 	# 일시정지
 	var pc := _pause_center()
 	draw_circle(pc, PAUSE_R, Color(0.1, 0.08, 0.16, 0.7))

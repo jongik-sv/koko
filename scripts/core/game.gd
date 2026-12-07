@@ -21,6 +21,7 @@ extends Node2D
 ##   --fast=배율      판 시간 압축 배율. 기본 1 (스테이지 5분)
 ##   --give=a,b        시작할 때 무기 a, b 를 준다 (시험용)
 ##   --smoke           모든 직업의 모든 스킬·궁극기·적을 한 번씩 돌려 보고 종료 (오류 점검)
+##   --potion-test=초  스테이지 시작부터 그 시각에 체력 50%·물약 1개로 맞추고 물약을 마셔 본다 (협동이면 각자)
 
 enum State { SELECT, RUNNING, SHOP, OVER }
 
@@ -155,6 +156,8 @@ var _end_at := -1.0 # 테스트: 이 시각에 판을 끝내고 (온라인 방�
 static var _test_restarts := 0
 static var _quick_restart := false # 혼자 다시 하기: 직업·스테이지 고르기를 건너뛴다
 var _down_at := -1.0 # 테스트: 이 시각에 방장 캐릭터를 쓰러뜨린다
+var _potion_test := -1.0 # 테스트(--potion-test=초): 체력 물약 마시기 (_potion_test_step)
+var _potion_test_set := false
 ## 화면(UI 밖)에서 마우스 왼쪽 버튼을 누르고 있는 중
 var mouse_move := false
 ## 마우스를 한 번이라도 움직였으면 마우스 조준을 켠다 (휴대폰·자동 플레이에서는 꺼짐)
@@ -182,6 +185,8 @@ func _ready() -> void:
 			_end_at = float(a.get_slice("=", 1))
 		elif a.begins_with("--down-at="):
 			_down_at = float(a.get_slice("=", 1))
+		elif a.begins_with("--potion-test="):
+			_potion_test = float(a.get_slice("=", 1))
 		elif a == "--god":
 			_god = true
 		elif a.begins_with("--boss="):
@@ -276,6 +281,9 @@ func _add_mouse_bindings() -> void:
 	hud.blink_pressed.connect(func() -> void:
 		if local_player != null:
 			local_player.blink_request = true)
+	hud.potion_pressed.connect(func() -> void:
+		if local_player != null:
+			local_player.potion_request = true)
 
 
 ## 난이도별 받는 피해 배율
@@ -328,6 +336,10 @@ func contact_scale() -> float:
 ##   속도: 6스테이지부터 스테이지마다 +2.5% (보스 제외)
 const STAGE_HP := [1.0, 1.0, 1.0, 1.05, 1.12, 1.28, 1.5, 1.75, 1.9, 2.15]
 const STAGE_DMG := [1.0, 1.0, 1.0, 1.02, 1.05, 1.12, 1.25, 1.32, 1.38, 1.45]
+## 잡몹 체력 (2026-12-07, 사용자: "보통인데 잡몹이 안 죽는다. 보스는 그대로, 일반몹은 약하게").
+## 일반 적·보스가 부르는 부하에 MOB_HP, 엘리트에 ELITE_HP 를 곱한다. 보스 체력(boss_hp_scale)은 그대로.
+const MOB_HP := 0.7
+const ELITE_HP := 0.85
 
 
 func stage_hp() -> float:
@@ -441,6 +453,12 @@ func on_remote_blink(id: int, offset: Vector2) -> void:
 		p.blink_offset = offset
 
 
+func on_remote_potion(id: int) -> void:
+	var p := player_by_peer(id)
+	if p != null:
+		p.potion_request = true
+
+
 func on_remote_card(id: int, i: int) -> void:
 	var p := player_by_peer(id)
 	if p != null:
@@ -486,7 +504,7 @@ func on_game_over(title: String, body: String, color: Color) -> void:
 	var rw := _reward_summary()
 	body = body.replace("{rw}", ("\n\n" + rw) if rw != "" else "")
 	hud.show_overlay(title, body, color, [
-		["다시 하기 요청 [R]", CY_COLOR, restart], ["메뉴로 [M]", MENU_COLOR, _to_menu]])
+		["다시 하기 요청 [R]", CY_COLOR, restart], ["방으로 [M]", GD_COLOR, _to_room], ["방 나가기", MENU_COLOR, _to_menu]])
 	print("[game] client sees game over: %s" % title)
 
 
@@ -649,6 +667,7 @@ func _build() -> void:
 	shop_ui.leave_pressed.connect(_to_menu)
 	shop_ui.sell.connect(func(slot: String) -> void: _shop_action("sell", slot))
 	shop_ui.reroll.connect(func() -> void: _shop_action("reroll", 0))
+	shop_ui.buy_potion.connect(func() -> void: _shop_action("potion", 0))
 	shop_ui.ready_pressed.connect(func() -> void: _shop_action("ready", 0))
 	shop_ui.open_tree.connect(_open_tree)
 	shop_ui.bag_pressed.connect(_open_bag)
@@ -839,6 +858,7 @@ func _physics_process(delta: float) -> void:
 	if _smoke:
 		_smoke_step(delta)
 		return
+	_potion_test_step()
 	if is_client():
 		if local_player != null:
 			local_player.client_tick(delta)
@@ -856,7 +876,12 @@ func _physics_process(delta: float) -> void:
 	if _end_at > 0.0 and time >= _end_at and _test_restarts == 0:
 		_end(false, "테스트 종료")
 		_test_restarts += 1
-		if _online:
+		if _online and "--end-to-room" in OS.get_cmdline_user_args():
+			# 시험: 끝난 뒤 모두 방(로비)으로 → 메뉴가 로비에서 다시 시작한다 (menu.gd)
+			get_tree().create_timer(2.0).timeout.connect(func() -> void:
+				print("[game] test: host back to room")
+				_to_room())
+		elif _online:
 			get_tree().create_timer(2.0).timeout.connect(func() -> void:
 				print("[game] test: host restarting")
 				Net.start_game())
@@ -997,6 +1022,27 @@ func stage_t() -> float:
 	return time - stage_start
 
 
+## 시험 (--potion-test=초, 스테이지 시작부터): 그 시각에 방장이 모두를 체력 50%·물약 1개 이상으로 맞추고,
+## 0.5초 뒤 이 컴퓨터의 캐릭터가 물약 버튼을 누른 것처럼 한다 (참가자는 RPC 로 방장에게 간다). 한 번만
+func _potion_test_step() -> void:
+	if _potion_test < 0.0 or local_player == null:
+		return
+	if not is_client() and not _potion_test_set and stage_t() >= _potion_test:
+		_potion_test_set = true
+		for p in players:
+			p.hp = p.max_hp * 0.5
+			p.potions = maxi(p.potions, 1)
+		print("[game] test: potion setup t=%.1f" % stage_t())
+	if stage_t() >= _potion_test + 0.5:
+		_potion_test = -1.0
+		var p := local_player
+		print("[game] test: potion press peer=%d potions=%d hp=%.0f/%.0f" % [p.peer_id, p.potions, p.hp, p.max_hp])
+		p.potion_request = true
+		get_tree().create_timer(1.5).timeout.connect(func() -> void:
+			if is_instance_valid(p):
+				print("[game] test: potion after peer=%d potions=%d hp=%.0f/%.0f" % [p.peer_id, p.potions, p.hp, p.max_hp]))
+
+
 ## 이번 스테이지 보스가 나왔는지 (나왔고 죽었으면 스테이지 클리어)
 var _boss_up := false
 
@@ -1107,7 +1153,7 @@ var hp_grow := 300.0 # 적 체력이 1배씩 더 느는 데 걸리는 초 (시�
 
 
 func _hp_mult() -> float:
-	return (1.0 + time / hp_grow) * party_tough() * DIFFS[difficulty].hp * pow(_overflow, OVERFLOW_HP) * stage_hp()
+	return (1.0 + time / hp_grow) * party_tough() * DIFFS[difficulty].hp * pow(_overflow, OVERFLOW_HP) * stage_hp() * MOB_HP
 
 
 func _spawn_one(kind: String, pos: Vector2) -> void:
@@ -1116,7 +1162,7 @@ func _spawn_one(kind: String, pos: Vector2) -> void:
 	if def.get("boss", false):
 		m = party_size() * DIFFS[difficulty].hp * boss_hp_scale(stage_no)
 	elif def.get("elite", false):
-		m = party_size() * DIFFS[difficulty].hp * (0.6 + time / 600.0) * stage_hp()
+		m = party_size() * DIFFS[difficulty].hp * (0.6 + time / 600.0) * stage_hp() * ELITE_HP
 	enemies.spawn(kind, clamp_arena(pos, 8.0), m)
 
 
@@ -1303,6 +1349,7 @@ func _shop_state_for(p: Player) -> Dictionary:
 		"offers": sh.get("offers", []), "equip": p.equip.duplicate(),
 		"bought": sh.get("bought", []), "sold": sh.get("sold", []), "result": sh.get("result", {}),
 		"reroll_cost": Equipment.reroll_cost(stage_no, sh.get("rerolls", 0)),
+		"potions": p.potions, "potion_max": Player.POTION_MAX, "potion_cost": Equipment.potion_cost(stage_no),
 		"stats_text": _stats_text(p), "party": party, "my_ready": sh.get("ready", false), "msg": sh.get("msg", ""),
 		"pre": sh.get("pre", false),
 	}
@@ -1382,6 +1429,18 @@ func _do_shop(p: Player, kind: String, arg: Variant) -> void:
 				sh.rerolls += 1
 				sh.offers = Equipment.roll_offers(stage_no + 1, GameRng.rng)
 				sh.msg = ""
+		"potion":
+			# 체력 물약: 판 동안 들고 다니다 전투 중에 마신다 (다음 스테이지 시작에 체력이 다 차므로 바로 회복은 쓸모없다)
+			var cost := Equipment.potion_cost(stage_no)
+			if p.potions >= Player.POTION_MAX:
+				sh.msg = "체력 물약은 %d개까지 들 수 있습니다" % Player.POTION_MAX
+			elif p.gold < cost:
+				sh.msg = "금화가 모자랍니다"
+			else:
+				p.gold -= cost
+				p.potions += 1
+				sh.msg = "체력 물약 구입 (%d/%d) · 전투 중 H 키나 물약 버튼으로 마시면 최대 체력 40%% 회복" % [p.potions, Player.POTION_MAX]
+				print("[shop] peer=%d potion %d/%d cost=%d gold=%d" % [p.peer_id, p.potions, Player.POTION_MAX, cost, p.gold])
 		"loadout":
 			if arg is Dictionary:
 				var nodes: Variant = arg.get("nodes", [])
@@ -1495,6 +1554,7 @@ func on_shop_state(st: Dictionary) -> void:
 	if local_player != null:
 		local_player.gold = int(st.get("gold", local_player.gold))
 		local_player.gold_earned = int(st.get("earned", local_player.gold_earned))
+		local_player.potions = int(st.get("potions", local_player.potions))
 	if st.get("pre", false):
 		# 중간 시작 첫 정비: 건너뛴 스테이지는 보상이 없다 (보정으로 받은 금화도 판 보상 계산에서 뺀다)
 		_granted_gold = int(st.get("earned", _granted_gold))
@@ -1941,12 +2001,15 @@ func _end(win: bool, reason := "") -> void:
 	var title := "완주!" if win else (reason if reason != "" else "쓰러졌습니다")
 	var col := GD_COLOR if win else Color(1.0, 0.35, 0.5)
 	if _online:
-		Net.game_over.rpc(title, body + "\n방장이 다시 시작하면 함께 시작합니다", col)
+		Net.game_over.rpc(title, body + "\n방장이 다시 시작하면 함께 시작합니다 · 방으로를 누르면 방에서 기다립니다", col)
 	Music.play("")
 	_grant_rewards(win)
 	var rw := _reward_summary()
-	hud.show_overlay(title, body.replace("{lv}", str(local_player.level)).replace("{rw}", ("\n\n" + rw) if rw != "" else ""), col, [
-		["다시 하기 [R]", CY_COLOR, restart], ["메뉴로 [M]", MENU_COLOR, _to_menu]])
+	var btns: Array = [["다시 하기 [R]", CY_COLOR, restart], ["메뉴로 [M]", MENU_COLOR, _to_menu]]
+	if _online:
+		# 협동: 방은 그대로 두고 모두 로비로 (방 닫기는 따로)
+		btns = [["다시 하기 [R]", CY_COLOR, restart], ["모두 방으로 [M]", GD_COLOR, _to_room], ["방 닫고 나가기", MENU_COLOR, _to_menu]]
+	hud.show_overlay(title, body.replace("{lv}", str(local_player.level)).replace("{rw}", ("\n\n" + rw) if rw != "" else ""), col, btns)
 	print("[game] end win=%s time=%.0f level=%d kills=%d" % [win, time, local_player.level, kills])
 	if _quit_at > 0.0:
 		_print_report()
@@ -1984,7 +2047,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 		if Time.get_ticks_msec() - _over_ms < 800:
 			return
 		if ev is InputEventKey and ev.pressed and ev.physical_keycode == KEY_M:
-			_to_menu()
+			_to_room()
 			return
 		# 아무 곳이나 클릭하면 실수로 다시 시작되므로 클릭은 버튼으로만
 		if ev.is_action_pressed("confirm") or (ev is InputEventKey and ev.pressed and ev.physical_keycode == KEY_R):
@@ -2054,6 +2117,19 @@ func restart() -> void:
 		Net.start_game()
 	else:
 		Net.req_restart.rpc_id(1)
+
+
+## 판이 끝난 뒤 협동 방(로비)으로. 연결은 끊지 않는다. 혼자 하기면 메뉴로.
+func _to_room() -> void:
+	if not _online or not Net.is_online():
+		_to_menu()
+		return
+	var line := bank_progress()
+	if line != "":
+		Net.last_message = "지금까지의 보상을 저장했습니다: " + line
+	Music.stop()
+	Music.set_paused_duck(false)
+	Net.back_to_lobby()
 
 
 func _to_menu() -> void:

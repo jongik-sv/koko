@@ -42,6 +42,7 @@ var _col: VBoxContainer # 오른쪽 메뉴 줄
 var _solo_btn: TitleButton
 var _join_btn: TitleButton
 var _quit_btn: TitleButton
+var _ver_label: Label
 var _join_panel: PanelContainer
 var _stats: TitleStats # 기록 명판
 var _lobby_dim: ColorRect # 로비가 열리면 배경을 어둡게
@@ -98,7 +99,19 @@ func _ready() -> void:
 	if Net.last_message != "":
 		_status.text = Net.last_message
 		Net.last_message = ""
-	if host:
+	if Net.to_lobby and Net.is_online():
+		# 판이 끝나고 방으로 돌아옴: 연결 그대로, 로비를 다시 연다. 성장이 바뀌었을 수 있어 직업·성장을 다시 올린다
+		Net.to_lobby = false
+		_show_lobby(Net.is_authority())
+		if not Net.is_authority() and _status.text == "":
+			_status.text = "방으로 돌아왔습니다. 방장이 시작하기를 기다립니다"
+		Net.choose_class(String(Net.roster.get(Net.my_id(), {}).get("class", Save.data.last_class)))
+		print("[menu] back in room host=%s roster=%d" % [Net.is_authority(), Net.roster.size()])
+		if Net.is_authority() and "--end-to-room" in OS.get_cmdline_user_args():
+			get_tree().create_timer(3.0).timeout.connect(func() -> void:
+				print("[menu] test: start again from room")
+				Net.start_game())
+	elif host:
 		_host()
 	elif join_addr != "":
 		_ip.text = join_addr
@@ -240,6 +253,9 @@ func _build() -> void:
 	_main.add_child(_quit_btn) # 왼쪽 위 구석 (오른쪽 메뉴 줄은 방 목록이 늘면 꽉 차므로)
 	_stats = TitleStats.new()
 	_main.add_child(_stats)
+	# 버전 표시 (사용자: "버전 표시도 해줘"). 첫 화면 왼쪽 위, 나가기 버튼 아래. 로비에서는 로비 제목 줄에 붙인다
+	_ver_label = _label(_main, 9, Color(0.62, 0.58, 0.72))
+	_ver_label.text = "v" + AppVersion.current()
 
 	_lobby = VBoxContainer.new()
 	_lobby.add_theme_constant_override("separation", 5)
@@ -247,7 +263,7 @@ func _build() -> void:
 	_place(_lobby, Control.PRESET_CENTER_TOP, Vector2(-300, 8), Vector2(600, 300))
 	_root.add_child(_lobby)
 	var lt := _label(_lobby, 13, GD)
-	lt.text = "협동 로비"
+	lt.text = "협동 로비 · v%s" % AppVersion.current()
 	lt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_lobby_title = lt
 	# 방장: 친구가 입력할 내 주소를 크게 보여 준다
@@ -546,6 +562,7 @@ func _layout() -> void:
 	_bg.camp = Vector2(lcx + 18.0, h - oy - 68.0).round()
 	_quit_btn.position = Vector2(8, 8)
 	_quit_btn.size = Vector2(92, 24)
+	_ver_label.position = Vector2(12, 36) if _quit_btn.visible else Vector2(12, 10)
 	_stats.position = Vector2(10, h - 27.0)
 	_stats.size = Vector2(w - 20.0, 20.0)
 	# 알림 줄: 첫 화면은 참가 칸 맨 아래 (접속 실패 같은 협동 알림이 대부분), 로비는 화면 아래 가운데 (예전 자리)
@@ -778,14 +795,25 @@ func _host() -> void:
 		return
 	# 내 직업과 성장을 명단에 올린다 (모두 올려야 시작할 수 있다)
 	Net.choose_class(_cli_class if _cli_class != "" else String(Save.data.last_class))
+	_show_lobby(true)
+
+
+## 로비 화면 열기 (방장: 내 주소를 크게, 참가자: 방장이 시작하기를 기다림)
+func _show_lobby(as_host: bool) -> void:
+	Net.to_lobby = false
 	_main.hide()
 	_title.hide()
 	_lobby.show()
-	# 방장: '협동 로비' 대신 친구가 입력할 내 주소를 크게 (한 줄에)
-	_my_ip.text = "협동 로비 · 방 주소: %s" % _local_ips()
-	_my_ip.show()
-	_lobby_title.hide()
-	_status.text = "친구는 첫 화면의 방 목록에서 이 방을 누르거나, 위 주소를 입력하고 참가하기를 누르면 됩니다"
+	if as_host:
+		# 방장: '협동 로비' 대신 친구가 입력할 내 주소를 크게 (한 줄에)
+		_my_ip.text = "협동 로비 · 방 주소: %s   · v%s" % [_local_ips(), AppVersion.current()]
+		_my_ip.show()
+		_lobby_title.hide()
+		_status.text = "친구는 첫 화면의 방 목록에서 이 방을 누르거나, 위 주소를 입력하고 참가하기를 누르면 됩니다"
+	else:
+		_my_ip.hide()
+		_lobby_title.show()
+		_start_btn.hide()
 	_refresh_lobby()
 
 
@@ -798,14 +826,8 @@ func _join() -> void:
 	if err != OK:
 		_show_main("접속을 시작하지 못했습니다")
 		return
-	_main.hide()
-	_title.hide()
-	_lobby.show()
-	_my_ip.hide()
-	_lobby_title.show()
-	_start_btn.hide()
+	_show_lobby(false)
 	_status.text = "%s 에 접속하는 중..." % addr
-	_refresh_lobby()
 
 
 func _on_joined() -> void:

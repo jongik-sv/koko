@@ -120,6 +120,7 @@ func can_host() -> bool:
 
 
 func leave() -> void:
+	to_lobby = false
 	Discovery.stop_host()
 	roster = {}
 	session = {}
@@ -400,6 +401,42 @@ func start_game() -> void:
 	_begin(s)
 
 
+## 판이 끝난 뒤 방(로비)으로 (2026-12-07, 사용자: "끝나고 나면 친구방에 계속 들어가 있어야지").
+## 연결은 그대로 두고 첫 화면의 로비를 다시 연다. 방장이 부르면 모두 함께 로비로, 참가자는 혼자 먼저 가서 기다릴 수 있다.
+var to_lobby := false # 메뉴 화면이 켜질 때 로비를 바로 열라는 표시
+
+
+func back_to_lobby() -> void:
+	if not is_online():
+		return
+	if is_authority():
+		session = {} # 판이 끝났으니 새 친구도 들어올 수 있다
+		lobby.max_stage = Save.max_start_stage()
+		lobby.best = Save.best_stage()
+		lobby.start_stage = clampi(int(lobby.get("start_stage", 1)), 1, int(lobby.max_stage))
+		for id: int in roster.keys():
+			if id != 1:
+				_go_lobby.rpc_id(id)
+		_push_roster()
+	_enter_lobby()
+
+
+@rpc("authority", "call_remote", "reliable")
+func _go_lobby() -> void:
+	if game != null and is_instance_valid(game):
+		var line: String = game.bank_progress()
+		if line != "":
+			last_message = "지금까지의 보상을 저장했습니다: " + line
+	_enter_lobby()
+
+
+func _enter_lobby() -> void:
+	to_lobby = true
+	game = null
+	get_tree().paused = false
+	get_tree().change_scene_to_file(MENU_SCENE)
+
+
 @rpc("authority", "call_local", "reliable")
 func _begin(s: Dictionary) -> void:
 	session = s
@@ -432,6 +469,12 @@ func req_ult() -> void:
 func req_blink(offset: Vector2) -> void:
 	if game != null:
 		game.on_remote_blink(multiplayer.get_remote_sender_id(), offset.limit_length(Player.BLINK_DIST))
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func req_potion() -> void:
+	if game != null:
+		game.on_remote_potion(multiplayer.get_remote_sender_id())
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -516,8 +559,8 @@ func shop_close() -> void:
 		game.on_shop_close()
 
 
-## 참가자 → 방장: 정비 버튼 (buy 번호, sell 칸, reroll, ready, loadout 스킬트리)
+## 참가자 → 방장: 정비 버튼 (buy 번호, sell 칸, reroll, ready, loadout 스킬트리, potion, wear·unwear 가방 장비)
 @rpc("any_peer", "call_remote", "reliable")
 func shop_act(kind: String, arg: Variant) -> void:
-	if is_authority() and game != null and kind in ["buy", "sell", "reroll", "ready", "loadout"]:
+	if is_authority() and game != null and kind in ["buy", "sell", "reroll", "ready", "loadout", "potion", "wear", "unwear"]:
 		game.on_remote_shop(multiplayer.get_remote_sender_id(), kind, arg)
