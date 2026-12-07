@@ -3,7 +3,7 @@ extends Button
 ## 첫 화면의 큰 메뉴 버튼: 모서리를 깎은 돌 명판 + 왼쪽 둥근 휘장(아이콘) + 제목·작은 설명 + 오른쪽 표(금화 등).
 ## 마우스를 올리거나 키보드·패드로 고르면(포커스) 오른쪽으로 살짝 밀리며 테두리가 빛나고 왼쪽에 화살표가 뜬다.
 ## 마우스를 올리면 포커스도 옮겨서, 마우스와 키보드가 같은 '고른 버튼' 하나를 쓴다.
-## 아이콘은 그림 파일 없이 도형으로 그린다: sword(혼자) · tree(성장) · bag(상점·가방) · party(협동) · door(참가)
+## 아이콘은 그림 파일 없이 도형으로 그린다: sword(혼자) · tree(성장) · bag(상점·가방) · party(협동) · door(참가) · update(새 버전)
 
 const CUT := 7.0 # 깎은 모서리
 const SLIDE := 6.0 # 골랐을 때 밀리는 거리
@@ -259,6 +259,13 @@ static func draw_icon(ci: CanvasItem, kind: String, c: Vector2, s: float, col: C
 					var ang := PI + PI * i / 8.0
 					pts.append(hp + Vector2(cos(ang) * 4.6, 9.0 + sin(ang) * 5.0) * k)
 				ci.draw_colored_polygon(pts, col)
+		"update":
+			# 새 버전 받기: 아래로 향한 화살표 + 받침
+			var k := s / 9.0
+			ci.draw_rect(Rect2(c + Vector2(-1.8, -9) * k, Vector2(3.6, 9) * k), col)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-6, -1) * k, c + Vector2(6, -1) * k,
+				c + Vector2(0, 6) * k]), col)
+			ci.draw_rect(Rect2(c + Vector2(-8, 7.5) * k, Vector2(16, 2.4) * k), col.darkened(0.15))
 
 
 static func _star(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:

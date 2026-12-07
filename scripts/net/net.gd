@@ -13,6 +13,11 @@ extends Node
 ##
 ## 흐름: 메뉴에서 방 만들기/참가 → 로비(각자 직업 선택) → 방장이 시작(start_game) →
 ## 모두 게임 씬으로 이동 → 참가자가 scene_ready 를 보내면 방장이 판을 굴리기 시작한다.
+##
+## 버전 확인: 참가자는 접속하자마자 자기 게임 버전(AppVersion)을 보내고, 방장은 같을 때만 명단에 넣는다.
+## 다르면 두 버전을 알려 주고 돌려보낸다. RPC 번호(메서드 이름순)는 버전마다 달라질 수 있으므로
+## 이 확인만은 RPC 가 아니라 날 바이트(SceneMultiplayer.send_bytes)로 주고받는다.
+## 버전을 안 보내는 예전 판(0.5.0-dev1 이하)은 VER_WAIT 초 뒤 rejected 로 돌려보낸다.
 
 signal hosted
 signal joined
@@ -47,6 +52,10 @@ var drop_rate := 0.0
 
 var _peer: WebSocketMultiplayerPeer
 const BUFFER := 4 * 1024 * 1024
+const VER_HELLO := "KOKO-VER:" # 참가자 → 방장: 내 버전
+const VER_NO := "KOKO-VER-NO:" # 방장 → 참가자: 버전이 달라 못 들어옴 (방장 버전)
+const VER_WAIT := 5.0 # 이 안에 버전을 안 보내면 예전 판으로 본다
+var _verified := {} # 방장: 버전이 맞은 참가자 id
 
 
 func _ready() -> void:
@@ -62,6 +71,7 @@ func _ready() -> void:
 	multiplayer.connected_to_server.connect(_on_connected)
 	multiplayer.connection_failed.connect(_on_connection_failed)
 	multiplayer.server_disconnected.connect(_on_server_disconnected)
+	(multiplayer as SceneMultiplayer).peer_packet.connect(_on_packet)
 	if is_dedicated_server:
 		print("[Net] dedicated server mode requested (stub)")
 
@@ -113,6 +123,7 @@ func leave() -> void:
 	Discovery.stop_host()
 	roster = {}
 	session = {}
+	_verified = {}
 	if _peer == null:
 		return
 	_peer.close()
@@ -141,17 +152,45 @@ func _on_peer_connected(id: int) -> void:
 	peer_joined.emit(id)
 	if not is_authority():
 		return
+	if _reject_if_closed(id):
+		return
+	if _verified.has(id):
+		_admit(id)
+		return
+	# 버전을 기다린다. 안 오면 버전 확인이 없던 예전 판
+	get_tree().create_timer(VER_WAIT).timeout.connect(func() -> void:
+		if _peer != null and is_authority() and not _verified.has(id) and id in multiplayer.get_peers():
+			_reject(id, "방장 버전 %s 과 다른 예전 버전입니다. 같은 버전이어야 해요. 릴리스 페이지에서 새 버전을 받아 주세요" % AppVersion.current()))
+
+
+## 판이 진행 중이거나 방이 가득 차면 돌려보낸다
+func _reject_if_closed(id: int) -> bool:
 	var why := ""
 	if not session.is_empty():
 		why = "이미 게임이 진행 중입니다. 판이 끝난 뒤 다시 참가하세요"
 	elif roster.size() >= MAX_PLAYERS:
 		why = "방이 가득 찼습니다 (최대 %d명)" % MAX_PLAYERS
-	if why != "":
-		print("[Net] reject peer %d: %s" % [id, why])
-		rejected.rpc_id(id, why)
-		get_tree().create_timer(0.5).timeout.connect(func() -> void:
-			if _peer != null:
-				_peer.disconnect_peer(id))
+	if why == "":
+		return false
+	_reject(id, why)
+	return true
+
+
+func _reject(id: int, why: String) -> void:
+	print("[Net] reject peer %d: %s" % [id, why])
+	rejected.rpc_id(id, why)
+	_kick_later(id)
+
+
+func _kick_later(id: int) -> void:
+	get_tree().create_timer(0.5).timeout.connect(func() -> void:
+		if _peer != null:
+			_peer.disconnect_peer(id))
+
+
+## 버전이 맞은 참가자를 명단에 넣는다
+func _admit(id: int) -> void:
+	if roster.has(id) or _reject_if_closed(id):
 		return
 	roster[id] = {"class": _pending_class.get(id, "mage"), "name": "P%d" % (_next_name())}
 	if _pending_meta.has(id):
@@ -180,6 +219,7 @@ func rejected(why: String) -> void:
 
 func _on_peer_disconnected(id: int) -> void:
 	peer_left.emit(id)
+	_verified.erase(id)
 	if is_authority() and roster.has(id):
 		roster.erase(id)
 		_push_roster()
@@ -188,7 +228,41 @@ func _on_peer_disconnected(id: int) -> void:
 
 
 func _on_connected() -> void:
+	# 내 버전을 방장에게 (시험: --test-no-hello 면 안 보내서 예전 판인 척)
+	if not "--test-no-hello" in OS.get_cmdline_user_args():
+		_send_raw(1, VER_HELLO + AppVersion.current())
 	joined.emit()
+
+
+func _send_raw(id: int, text: String) -> void:
+	(multiplayer as SceneMultiplayer).send_bytes(text.to_utf8_buffer(), id, MultiplayerPeer.TRANSFER_MODE_RELIABLE)
+
+
+## 날 바이트: 버전 확인만 쓴다
+func _on_packet(id: int, packet: PackedByteArray) -> void:
+	var s := packet.get_string_from_utf8()
+	if s.begins_with(VER_HELLO) and is_authority() and _peer != null:
+		var theirs := s.substr(VER_HELLO.length())
+		var mine := AppVersion.current()
+		if theirs != mine:
+			print("[Net] reject peer %d: version %s (host %s)" % [id, theirs, mine])
+			_send_raw(id, VER_NO + mine)
+			_kick_later(id)
+			return
+		_verified[id] = true
+		if id in multiplayer.get_peers():
+			_admit(id)
+	elif s.begins_with(VER_NO) and not is_authority() and _peer != null:
+		var host_v := s.substr(VER_NO.length())
+		var mine := AppVersion.current()
+		var msg := "방장 버전 %s / 내 버전 %s — 같은 버전이어야 해요. " % [host_v, mine]
+		if AppVersion.compare(mine, host_v) < 0:
+			msg += "첫 화면에서 업데이트하세요"
+		else:
+			msg += "방장이 첫 화면에서 업데이트해야 해요"
+		print("[Net] rejected: %s" % msg)
+		leave()
+		_back_to_menu(msg)
 
 
 func _on_connection_failed() -> void:
@@ -262,7 +336,10 @@ func everyone_ready() -> bool:
 func _push_roster() -> void:
 	roster_changed.emit()
 	if is_online():
-		roster_update.rpc(roster, lobby)
+		# 버전 확인을 마친(명단에 든) 참가자에게만 보낸다
+		for id: int in roster.keys():
+			if id != 1:
+				roster_update.rpc_id(id, roster, lobby)
 
 
 ## 방장: 난이도 바꾸기
@@ -317,7 +394,10 @@ func start_game() -> void:
 		"fast": fast,
 		"start_stage": st, # 방장이 로비에서 고른 시작 스테이지 (다시 하기도 같은 스테이지)
 	}
-	_begin.rpc(s)
+	for id: int in roster.keys():
+		if id != 1:
+			_begin.rpc_id(id, s)
+	_begin(s)
 
 
 @rpc("authority", "call_local", "reliable")

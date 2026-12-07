@@ -159,7 +159,7 @@ footer{padding:28px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1p
 </header>
 
 <nav class="scroll" aria-label="섹션">
-  <a href="#loop">스테이지 흐름</a><a href="#shop">정비·장비</a><a href="#research">직업 조사</a><a href="#classes">직업 6종</a><a href="#growth">판 안 성장</a><a href="#element">속성</a><a href="#meta">스킬트리·성소</a><a href="#enemies">적과 보스</a><a href="#items">아이템</a><a href="#fx">이펙트</a><a href="#coop">온라인 협동</a><a href="#tech">기술 구조</a><a href="#art">아트 현황</a><a href="#plan">일정</a><a href="#todo">남은 작업</a><a href="#decide">결정 필요</a>
+  <a href="#loop">스테이지 흐름</a><a href="#shop">정비·장비</a><a href="#research">직업 조사</a><a href="#classes">직업 6종</a><a href="#growth">판 안 성장</a><a href="#element">속성</a><a href="#meta">스킬트리·성소</a><a href="#enemies">적과 보스</a><a href="#items">아이템</a><a href="#fx">이펙트</a><a href="#coop">온라인 협동</a><a href="#online">인터넷 협동 시안</a><a href="#tech">기술 구조</a><a href="#art">아트 현황</a><a href="#plan">일정</a><a href="#todo">남은 작업</a><a href="#decide">결정 필요</a>
 </nav>
 
 <section class="band" id="loop">
@@ -502,6 +502,7 @@ footer{padding:28px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1p
         <tr><td data-l="항목">네트워크</td><td data-l="결정"><code>Net</code> 오토로드(WebSocket, 브라우저도 참가 가능), <code>Discovery</code> 오토로드(UDP 방 찾기), 화면 동기화는 <code>NetSync</code></td></tr>
         <tr><td data-l="항목">성능</td><td data-l="결정">적·투사체 풀링, 격자 기반 충돌 검사, 적 600마리에서 60fps</td></tr>
         <tr><td data-l="항목">플랫폼</td><td data-l="결정">macOS·Windows 우선, Linux 전용 서버는 나중에</td></tr>
+        <tr><td data-l="항목">자동 업데이트</td><td data-l="결정"><code>Updater</code> 오토로드: 첫 화면이 열릴 때 GitHub 릴리스(<code>jongik-sv/koko</code>, 미리보기 포함)를 한 번 보고, 더 새 버전(<code>application/config/version</code>과 태그 <code>v주.부.수[-devN]</code> 비교, -dev 없는 정식판이 더 새것)이 있으면 메뉴 줄 아래에 알림 명판. 윈도는 새 exe를 받아 게임이 꺼지면 바꿔 끼우고 다시 켬, 맥은 <code>KOKO-mac.zip</code>을 받아 KOKO.app을 통째로 바꾸고 다시 엶, 안드로이드는 브라우저로 APK를 받아 직접 설치, 웹은 확인 안 함. 바꿀 수 없으면(쓸 수 없는 폴더·이 플랫폼 파일 없음) 릴리스 페이지를 엶. 협동은 접속할 때 버전을 맞춰 보고 다르면 두 버전을 알려 주며 돌려보냄</td></tr>
       </tbody></table>
     </div>
     <pre class="panel" style="margin:0;font:13.5px/1.6 ui-monospace,Menlo,monospace;color:#d9d4ea;overflow-x:auto">godot-jms1/
@@ -589,11 +590,80 @@ footer{padding:28px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1p
   </ul>
 </div>
 </section>
+<section class="band" id="online">
+<div class="wrap">
+  <h2>시안: 인터넷 협동은 중계 서버 하나와 4글자 방 코드로, 친구는 카톡·디스코드 링크를 눌러 들어옵니다</h2>
+  <p class="small">지금 협동은 같은 와이파이에서만 됩니다. 방장 기기가 WebSocket 서버(포트 24680)를 열고 참가자가 그 주소로 붙는 구조라, 집이 다르면 공유기가 막습니다. 웹판은 브라우저가 서버를 열 수 없어 방장이 될 수 없습니다. 아래는 이 두 가지를 함께 푸는 안입니다. 아직 만들지 않았습니다.</p>
+  <h3>한 줄 구조</h3>
+  <ul class="small" style="padding-left:18px;margin:6px 0 0">
+    <li><b>중계 서버(릴레이)</b>를 인터넷에 하나 둡니다. 방장·참가자 모두 <code>wss://릴레이/방코드</code>로 <i>바깥으로</i> 접속하므로 공유기 포트를 열 필요가 없습니다.</li>
+    <li>릴레이는 게임을 모릅니다. 들어온 메시지 앞에 붙은 "받는 사람 번호"만 보고 넘겨 줍니다. 몬스터 계산은 지금처럼 <b>방장 기기</b>가 합니다(방장 권한 구조 그대로).</li>
+    <li>게임 쪽은 Godot의 <code>MultiplayerPeerExtension</code>으로 "릴레이 피어"를 하나 만들어 <code>Net</code>의 <code>WebSocketMultiplayerPeer</code> 자리에 끼웁니다. RPC·스냅샷·이벤트 코드(net_sync.gd 등)는 바꾸지 않습니다.</li>
+    <li>방장도 바깥으로 접속만 하므로 <b>웹판도 방장이 됩니다</b>. 앱 설치 없이 브라우저만으로 4명이 할 수 있습니다.</li>
+    <li>같은 와이파이용 방 찾기·IP 참가는 그대로 둡니다(릴레이가 꺼져 있어도 집에서는 됨).</li>
+  </ul>
+  <h3>쓰는 모습</h3>
+  <ol class="small" style="padding-left:18px;margin:6px 0 0">
+    <li>첫 화면 "방 만들기" → <b>[인터넷 방]</b> / [같은 와이파이] 중 고름. 인터넷 방이면 로비 맨 위에 큰 방 코드 <code>K7Q2</code>와 [링크 복사]·[공유] 버튼.</li>
+    <li>공유 버튼은 휴대폰 공유 창(카톡·디스코드·문자)을 엶. 보내지는 글: "KOKO 같이 하자! 코드 K7Q2 → https://…/koko/?room=K7Q2"</li>
+    <li>친구가 링크를 누르면 웹판이 열리며 그 방 로비로 바로 들어옴. 앱 사용자는 첫 화면 "코드로 참가"에 4글자 입력.</li>
+    <li>방 코드는 헷갈리는 글자(0·O·1·I) 없이 4글자, 방이 비면 10분 뒤 사라짐. 최대 4명. 버전이 다르면 들어오기 전에 "버전이 달라요 (방장 0.5 / 나 0.4)" 알림.</li>
+    <li>음성은 디스코드·카톡 보이스톡을 따로 켜 둠(게임 안 채팅·음성은 넣지 않음 → 아이들끼리 써도 관리할 것이 적음).</li>
+  </ol>
+  <h3>릴레이를 둘 곳 (고를 것)</h3>
+  <table class="small">
+    <tr><th>안</th><th>장점</th><th>단점</th></tr>
+    <tr><td><b>A. 집 맥 + Cloudflare Tunnel</b></td><td>무료, 오늘 시험 가능. 맥에서 릴레이 스크립트를 돌리고 터널이 https 주소를 붙여 줌(포트 열기 없음)</td><td>맥이 켜져 있어야 함. 임시 터널은 켤 때마다 주소가 바뀜(고정하려면 Cloudflare에 도메인 필요)</td></tr>
+    <tr><td><b>B. Fly.io 작은 서버 (도쿄)</b></td><td>늘 켜져 있음. 한국에서 지연 약 30ms 안팎. 릴레이 스크립트를 그대로 올림</td><td>계정·카드 등록. 전송량 요금(아래 추정) 확인 필요</td></tr>
+    <tr><td><b>C. Cloudflare Workers + Durable Objects</b></td><td>방 하나 = 객체 하나로 깔끔, 서버 관리 없음, 웹판도 Cloudflare Pages에 같이 올림</td><td>WebSocket 메시지 수로 요금이 매겨져 스냅샷이 잦으면 확인 필요. 릴레이를 Workers 방식으로 다시 써야 함</td></tr>
+    <tr><td><b>D. Vercel</b></td><td>웹판 올리기에는 아주 좋음(무료, https, 서울 근처 CDN, 깃 푸시하면 자동 배포). Functions 가 WebSocket 도 받음</td><td>릴레이로는 불리: 접속이 함수 최대 시간에 끊김(Hobby 5분 = 한 스테이지 길이, Pro 13~30분) → 판 중간 재접속 필요. 같은 방 사람이 다른 인스턴스에 붙을 수 있어 Redis 로 메시지를 이어 줘야 함(초당 수십 건 × 인원 = Redis 요금). Daemons 는 바깥 접속을 못 받아 릴레이 불가</td></tr>
+  </table>
+  <h3>다른 길: 서버는 소개만, 게임은 직접 연결 (WebRTC)</h3>
+  <ul class="small" style="padding-left:18px;margin:6px 0 0">
+    <li><b>흐름</b>: 방장·친구가 방 코드로 "소개 서버"(시그널링)에 잠깐 붙어 서로의 연결 정보를 주고받고, 그 뒤 게임 통신은 방장 ↔ 친구 직접(WebRTC 데이터 채널). 소개 서버는 몇 초만 쓰므로 Vercel 함수(5분 한도)로 충분, 방 정보는 짧게 Redis/KV 에.</li>
+    <li><b>게임 쪽</b>: Godot 의 <code>WebRTCMultiplayerPeer</code>(방장 = 서버, 친구 = 클라이언트)로 바꿔 끼움. RPC·스냅샷 코드는 그대로. 웹판은 브라우저에 WebRTC 가 있어 바로 되고, 윈도·안드로이드·맥 앱은 <code>webrtc-native</code> GDExtension 을 넣어야 함(플랫폼마다 수 MB, 4.7 호환 확인 필요).</li>
+    <li><b>좋은 점</b>: 서버 전송량·요금이 거의 0. 지연도 중계보다 짧음. 스냅샷은 "순서 상관없고 잃어도 되는" 채널로 보내 끊김을 줄일 수 있음.</li>
+    <li><b>약점</b>: 집 공유기끼리는 대부분 뚫리지만(STUN), 휴대폰 데이터(LTE/5G)나 일부 공유기는 직접 연결이 안 됨 → 이때만 TURN 중계로 넘어감(결국 중계 서버가 비상용으로 필요. Cloudflare·metered 같은 TURN 서비스 사용). 방장 집 인터넷이 3명 몫을 올려야 함(약 50KB/s, 보통 집 인터넷은 충분, 휴대폰 핫스팟 방장은 비추천).</li>
+    <li><b>판단</b>: 아이들이 주로 집 와이파이에서 한다면 이 길이 운영비가 가장 적음. 직접 연결 실패 대비 TURN 은 꼭 같이 둠.</li>
+  </ul>
+  <p class="small"><b>Vercel 을 쓴다면</b>: 웹판(과 방 코드 링크 페이지)은 Vercel, 릴레이는 B 나 C 로 나누는 것이 가장 단순합니다.</p>
+  <p class="small"><b>추천</b>: 릴레이는 작은 Node 스크립트(약 150줄)로 만들어 A로 먼저 시험하고, 아들 친구들이 자주 쓰면 같은 스크립트를 B에 올립니다. 웹판은 GitHub Pages(https)에 올립니다. https 페이지에서 보안 없는 <code>ws://</code>로는 못 붙지만, 릴레이는 <code>wss://</code>라 문제없습니다.</p>
+  <h3>전송량 추정</h3>
+  <ul class="small" style="padding-left:18px;margin:6px 0 0">
+    <li>지금 측정값: 참가자 한 명에게 가는 양이 압축 후 약 14~18KB/s(적 100마리 상한). 4인 방이면 방장 → 릴레이 약 50KB/s, 릴레이 → 참가자 3명 합 약 50KB/s.</li>
+    <li>방 하나 1시간에 릴레이가 내보내는 양 약 0.2GB. 아이들 몇 명이 하루 1~2시간이면 한 달 수~수십 GB 수준.</li>
+    <li>전송량이 문제면 기존 원칙대로 몹 수를 줄이고 한 마리를 세게(스냅샷이 적이 그려지는 수에 비례).</li>
+  </ul>
+  <h3>안전·운영</h3>
+  <ul class="small" style="padding-left:18px;margin:6px 0 0">
+    <li>계정·로그인 없음, 저장하는 개인 정보 없음. 릴레이는 방 코드와 접속만 압니다.</li>
+    <li>방 코드 마구 넣어 보기 막기: 같은 주소에서 잦은 실패는 잠깐 차단. 메시지 크기 상한(64KB), 방당 4명, 방 하나 최대 3시간.</li>
+    <li>릴레이를 거쳐도 지연은 한 번 더 도는 정도(국내·도쿄 서버면 수십 ms). 방장 권한 구조라 참가자는 원래도 방장 화면을 받아 봄.</li>
+  </ul>
+  <h3>다음 단계: 디스코드 액티비티 (선택)</h3>
+  <ul class="small" style="padding-left:18px;margin:6px 0 0">
+    <li>디스코드 음성 채널에서 "액티비티"로 KOKO 웹판을 켜면 채널 사람들이 디스코드 안에서 바로 같이 함. 방 코드 대신 "같은 채널 = 같은 방".</li>
+    <li>필요: 디스코드 개발자 앱 등록, Embedded App SDK 연동, 디스코드 프록시를 거친 릴레이 주소. 위 릴레이를 그대로 씀.</li>
+    <li>디스코드는 만 13세 이상만 가입 가능 — 아이 나이 확인.</li>
+  </ul>
+  <h3>만드는 순서 (시험 포함)</h3>
+  <ol class="small" style="padding-left:18px;margin:6px 0 0">
+    <li>릴레이 스크립트(Node, 방 코드·4명·크기 상한·10분 정리) + 맥에서 띄우는 <code>serve_relay.command</code>.</li>
+    <li>게임: 릴레이 피어(MultiplayerPeerExtension), "인터넷 방 / 코드로 참가" UI, <code>?room=</code> 링크 읽기, 공유 버튼, 버전 확인, 웹판 방장 허용.</li>
+    <li>시험: 헤드리스 방장 + 참가자 2명을 릴레이로 붙여 2스테이지까지 자동 플레이, 끊김·재접속·방장 나감 처리, 웹판 방장 + 안드로이드 참가.</li>
+    <li>웹판 GitHub Pages 배포, 릴레이를 A(맥 터널) → B(Fly.io)로.</li>
+  </ol>
+</div>
+</section>
 <section class="band" id="todo">
 <div class="wrap">
   <h2>남은 작업</h2>
   <p class="small">작업하면서 계속 고칩니다. <b>완료</b>는 게임에 들어가 자동 시험을 통과한 것, <b>진행 중</b>은 지금 만드는 것, <b>예정</b>은 아직 손대지 않은 것입니다.</p>
   <div class="ms" id="todo-list">
+    <div><b>배포</b><span>자동 업데이트: 첫 화면에서 새 릴리스를 찾으면 알림 명판("새 버전 0.5.1 · 업데이트", 내려받는 중 %, 다시 시작합니다…). 윈도 exe 바꿔 끼우기(.cmd), 맥 KOKO.app 바꿔 끼우기(sh, 맥 릴리스에 <code>KOKO-mac.zip</code> 필요), 안드로이드는 APK 받기, 못 바꾸면 릴리스 페이지. 협동 접속 때 버전 확인(다르면 "방장 버전 / 내 버전 — 같은 버전이어야 해요"). 시험: 버전 비교, 실제 내려받기(GitHub 리다이렉트·크기 확인), 맥 내보낸 앱 바꿔 끼우고 다시 켜기, 협동 버전 확인 4가지. 윈도 교체는 윈도에서 아직 못 해 봄</span><em class="next">완료</em></div>
+    <div><b>정할 것</b><span>인터넷 협동(시안 "인터넷 협동 시안" 절): 릴레이를 둘 곳 A 집 맥 + Cloudflare Tunnel(무료·시험용) / B Fly.io 도쿄(늘 켜짐) / C Cloudflare Workers. 웹판을 GitHub Pages에 올릴지</span><em class="next">결정 필요</em></div>
+    <div><b>배포</b><span>v0.5.0-dev2 릴리스: 자동 업데이트 첫 판. 안드로이드 APK, 윈도 exe·zip, 맥 KOKO-mac.zip. 0.5.0-dev1 이하는 업데이트 기능이 없어 한 번 손으로 설치. 협동은 같은 버전끼리만(버전 확인 추가)</span><em class="next">완료</em></div>
+    <div><b>배포</b><span>v0.5.0-dev1 릴리스: 안드로이드 APK, 윈도 exe·zip (맥·웹 빌드는 이번엔 없음). 같은 와이파이 협동만</span><em class="next">완료</em></div>
     <div><b>밸런스</b><span>뒤 스테이지가 1스테이지보다 쉽던 것 바로잡음(사용자: 7·8스테이지가 더 쉽다, 폭발 스킬이 너무 세다). 출처별 피해 측정(<code>[dps]</code> 줄) 결과 뒤 스테이지 피해는 각성 무기(철퇴 사슬·역병 안개 20~55%)와 마법사 화염구+과부하+화상(45~60%)이 차지. 적: 스테이지 위협 배율(체력 7스테이지 ×1.5 ~ 10스테이지 ×2.15, 피해 ×1.25 ~ ×1.45, 6스테이지부터 속도 +2.5%·원거리 적 +25%씩), 엘리트 버프 7스테이지부터 3개, 일반 버프 최대 10%·동시 12마리, 몸통 박치기 상한 30% → 10스테이지 40%. 플레이어: 각성 피해 1.5 → 1.3배, 검은 역병 크기 1.6 → 1.3배, 화염구 폭발 범위 레벨당 +3 → +2, 과부하 폭발 0.6 → 0.4배. 중간 시작 보정 6스테이지부터 덜 줌(레벨 10스테이지 41 → 36, 상자 강화 48 → 44, 상자 각성 최대 2개). 자동 플레이(무적 없음, 4직업 × 시드 4) 생존 판: 1스테이지 8/16 → 8/16, 3: 0/16 → 0/16, 5: 5/16 → 4/16, 7: 7/16 → 1/16, 8: 1/16 → 0/16, 10: 3/16 → 0/16. 무적 측정 분당 받는 피해(최대 체력 대비) 7스테이지 1.1~3.1 → 5.3~12.9, 10스테이지 1.4~2.4 → 8.5~16, 무적 봇 보스 처치 8스테이지 1분 20초~2분 40초 → 1분 50초~4분 35초. 1스테이지부터 이어 하는 무적 봇도 7~9스테이지 분당 받는 피해(최대 체력 대비)가 4.6~14.6으로 1스테이지(0.1~0.6)보다 훨씬 높고, 그때 레벨 28~38·강화 75~78개라 중간 시작 보정(레벨 28~36)은 보통 판보다 조금 낮다</span><em class="next">완료</em></div>
     <div><b>밸런스</b><span>3스테이지가 4~6스테이지보다 아픔: 무적 봇 분당 받는 피해(최대 체력 대비) 3스테이지 4.9~12 vs 4~6스테이지 2.3~6.5, 중간 시작이든 1스테이지부터 이어 하든 같음(중간 시작 보정 탓이 아님). 자동 플레이 3스테이지 시작 16판 모두 1~2분 안에 쓰러짐. 망령·가고일 구간(예전 10~15분 구성)이 들어오는 때라 그 구성·접촉 피해 곡선을 사람 플레이와 함께 다시 볼 것</span><em class="next">예정</em></div>
     <div><b>M7</b><span>종지기: 전투의 종 오라 반경 110+5×레벨(혼자 공격 속도 버프·충격파 1.5배), 버프 받는 동료 발밑 금빛 고리. 궁극기를 공격기 종말의 종소리로(0.45초 간격 6번 울림, 반경 260 피해·밀치기·작은 적 기절, 보스는 무력화 게이지, 마지막 종 2.5배, 덤으로 동료 공격 속도 +20% 5초). 보스 처치 시간 마법사·사제와 비슷</span><em class="next">완료</em></div>
@@ -606,7 +676,7 @@ footer{padding:28px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1p
     <div><b>결정</b><span>사당 이름: 힘 → 용맹, 신속 → 질주 (레벨업 패시브 이름과 겹치지 않게). 작은 엘리트(거대 해골·가고일 우두머리)도 위쪽 큰 체력바에 버프 이름과 함께 띄움</span><em class="next">완료</em></div>
     <div><b>그림</b><span>사당 기둥이 막는 장식 룬 기둥과 똑같이 생겼는데 사당은 막지 않음 → 사당 전용 그림(프롬프트 있음)이 오면 해결. 새 장비 아이콘 2개(핏방울 펜던트, 흡혈귀의 반지)도 프롬프트 있음 (지금은 도형)</span><em class="next">예정</em></div>
     <div><b>밸런스</b><span>사람 플레이로 다시 재기: 자동 플레이 마법사는 시드마다 1스테이지 130초에 쓰러지기도 함(봇이 사당을 쓰지 않음). 중간 시작은 장비가 약해 체력이 낮은 편(3스테이지 시작 최대 체력 83, 보통 판 126). 중간 시작 레벨업 카드가 많음(5스테이지 24장, 10스테이지 40장) → "자동으로 고르기" 버튼 검토. 반지 칸이 늘어 장비 효과 합이 커짐</span><em class="next">예정</em></div>
-    <div><b>배포</b><span>APK·윈도·맥 실행 파일은 이번 변경 전 판이라 협동에 들어올 수 없음(통신 내용이 바뀜). 다시 만들 때 반영</span><em class="next">알림</em></div>
+    <div><b>배포</b><span>웹 zip 릴리스는 아직 0.4 판. 웹판은 방장 맥 :8060 에서만 최신으로 제공 (APK·윈도·맥은 v0.5.0-dev2)</span><em class="next">알림</em></div>
     <div><b>M5</b><span>5분 스테이지 끝없이: 1·2·3·4분 엘리트, 클리어 후 정비. 사람 1배속. 자동 시험 혼자 8판·2인 협동(정비 열기·닫기, 스테이지별 보상)·점검 모드 통과</span><em class="next">완료</em></div>
     <div><b>M6</b><span>매 스테이지 5분에 보스, 쓰러뜨려야 클리어. 보스 5종이 돌아가며 나오고 패턴이 다름(고목 골렘, 서리 마녀, 심연 직조자, 잿불 거상, 뼈의 군주). 공통 보스 틀(예고 원·탄막·장판·소환), 빙결·기절 중에도 예고는 제시간에 터짐, 자동 조작이 예고 원을 피함. 1스테이지 자동 시험: 마법사는 5종 모두 24~37초에 처치, 기사는 고목 골렘 76초·잿불 거상 105초에 처치, 나머지 셋에서 쓰러짐 → 1·2스테이지 보스 피해를 50%·75%로 낮춤. 사람이 해 보고 조정</span><em class="next">완료</em></div>
     <div><b>M6</b><span>모든 화면에 뒤로 가기: 정비 화면 "← 메뉴로"(Esc, 두 번 눌러 확인), 레벨업 카드 중에도 일시정지, 안드로이드 뒤로 버튼(메뉴의 성장·로비·직업 고르기 닫기, 판 중 일시정지, 정비 나가기, 결과 화면 메뉴로)</span><em class="next">완료</em></div>

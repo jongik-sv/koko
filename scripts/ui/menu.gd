@@ -51,6 +51,8 @@ var _sfx_ok := false # 처음 포커스를 줄 때(프로그램이 옮길 때)�
 var _stage_picker: StagePicker # 협동 로비: 시작 스테이지 (방장이 고르고 참가자는 보기만)
 var _stage_hint: Label
 var _tip: ClassTip # 직업 카드 설명 풍선
+var _upd_btn: TitleButton # 새 버전 알림 명판 (오른쪽 메뉴 줄 맨 아래, 새 버전이 있을 때만). scripts/core/updater.gd
+var _upd_compact := false # 메뉴 줄이 꽉 차면 알림 명판을 한 줄로
 
 
 func _ready() -> void:
@@ -105,6 +107,7 @@ func _ready() -> void:
 		Discovery.start_search()
 	if _open_meta >= 0:
 		_open_growth(_open_meta)
+	Updater.check() # 실행마다 한 번 (협동 시험 인자·화면 없는 실행은 건너뜀)
 
 
 # ---------------------------------------------------------------- 화면
@@ -218,6 +221,13 @@ func _build() -> void:
 	_join_btn.focus_entered.connect(_focus_sfx)
 	row.add_child(_join_btn)
 	_ip.focus_neighbor_bottom = _ip.get_path_to(_join_btn) # 주소 칸에서 아래 → 참가하기
+	# 새 버전 알림: 누르면 플랫폼에 맞게 업데이트 (Updater 가 상태를 들고 있어 화면을 다시 열어도 이어서 보인다)
+	_upd_btn = _plaque("새 버전", "", "update", Color(0.45, 0.95, 0.55), func() -> void: Updater.start())
+	_upd_btn.title_size = 12
+	_upd_btn.visible = false
+	_upd_btn.focus_neighbor_top = _upd_btn.get_path_to(_join_btn) # 위 → 참가하기 (주소 칸 말고)
+	Updater.changed.connect(_refresh_update)
+	_refresh_update()
 	# 게임 끄기 (웹은 탭을 닫으면 되므로 없음). 판 보상은 판이 끝날 때 이미 저장된다
 	_quit_btn = TitleButton.new().setup("게임 나가기", "", "door", Color(0.62, 0.58, 0.72))
 	_quit_btn.title_size = 12
@@ -476,8 +486,11 @@ func _layout() -> void:
 	var h := _root.size.y
 	var touch := _is_touch()
 	_join_btn.custom_minimum_size.y = 30.0 if touch else 26.0
+	var ub_full := 38.0 if touch else 32.0
+	_upd_btn.custom_minimum_size.y = ub_full
 	_ip.custom_minimum_size.y = _join_btn.custom_minimum_size.y
 	# 버튼 높이: 터치·넉넉한 화면은 40, 방 목록·알림까지 들어가야 하면 36 → 32 로 줄인다 (아래 기록 명판과 겹치지 않게)
+	# 그래도 넘치면 (새 버전 알림까지 있을 때) 알림을 한 줄로 → 버튼 28 → 줄 간격 4
 	var btns: Array[TitleButton] = [_solo_btn, _growth_btn, _armory_btn, _host_btn]
 	var nb := 0
 	var cur := 0.0
@@ -485,7 +498,11 @@ func _layout() -> void:
 		if b.visible:
 			nb += 1
 			cur = b.custom_minimum_size.y
-	var ch := _col.get_combined_minimum_size().y
+	var nkids := 0
+	for c in _col.get_children():
+		if c is Control and c.visible:
+			nkids += 1
+	var ch := _col.get_combined_minimum_size().y + (nkids - 1) * (6.0 - float(_col.get_theme_constant("separation")))
 	var bh := 32.0
 	for want: float in [40.0, 36.0]:
 		if want > 36.0 and not (touch or h >= 390.0):
@@ -494,8 +511,25 @@ func _layout() -> void:
 			bh = want
 			break
 	ch += nb * (bh - cur)
+	var compact := false
+	var sep := 6
+	if ch > h - 40.0 and _upd_btn.visible:
+		compact = true
+		var ub_small := 30.0 if touch else 24.0
+		ch -= ub_full - ub_small
+		_upd_btn.custom_minimum_size.y = ub_small
+	if ch > h - 40.0:
+		ch -= nb * (bh - 28.0)
+		bh = 28.0
+	if ch > h - 40.0:
+		ch -= (nkids - 1) * 2.0
+		sep = 4
+	_col.add_theme_constant_override("separation", sep)
 	for b in btns:
 		b.custom_minimum_size.y = bh
+	if compact != _upd_compact:
+		_upd_compact = compact
+		_refresh_update()
 	var cw := clampf(w * 0.37, 232.0, 300.0)
 	var mr := clampf(w * 0.045, 16.0, 56.0)
 	var cx := w - cw - mr
@@ -526,6 +560,56 @@ func _layout() -> void:
 	if not in_panel:
 		_status.position = Vector2(w * 0.5 - 300.0, h - 46.0)
 		_status.size = Vector2(600, 0)
+
+
+## 새 버전 알림 명판을 Updater 상태에 맞춘다
+func _refresh_update() -> void:
+	if _upd_btn == null:
+		return
+	var ver := AppVersion.pretty(Updater.latest)
+	var was := _upd_btn.visible
+	_upd_btn.disabled = false
+	_upd_btn.warn = false
+	_upd_btn.badge = ""
+	match Updater.state:
+		Updater.St.AVAILABLE:
+			_upd_btn.title = "새 버전 %s" % ver
+			_upd_btn.badge = "업데이트"
+			match Updater.mode:
+				"replace":
+					_upd_btn.sub = "나왔어요 · 누르면 받고 다시 시작"
+				"android":
+					_upd_btn.sub = "나왔어요 · 누르면 새 APK 받기"
+				_:
+					_upd_btn.sub = "나왔어요 · 누르면 받는 곳 열기"
+		Updater.St.DOWNLOADING:
+			_upd_btn.title = "내려받는 중 %d%%" % int(Updater.progress * 100.0)
+			_upd_btn.sub = "%s · %d MB · 그동안 놀아도 돼요" % [ver, int(Updater.asset_size / 1048576.0 + 0.5)]
+			_upd_btn.disabled = true
+		Updater.St.READY, Updater.St.RESTARTING:
+			_upd_btn.title = "다시 시작합니다…"
+			_upd_btn.sub = "새 버전 %s 로 바꾸는 중" % ver
+			_upd_btn.disabled = true
+		Updater.St.OPENED:
+			_upd_btn.title = "새 버전 %s" % ver
+			_upd_btn.sub = Updater.note
+			_upd_btn.badge = "다시"
+		Updater.St.FAILED:
+			_upd_btn.title = "업데이트하지 못했어요"
+			_upd_btn.sub = Updater.note
+			_upd_btn.badge = "다시"
+			_upd_btn.warn = true
+	if _upd_compact:
+		# 한 줄: 안내가 있으면 그것을 제목으로
+		if Updater.state in [Updater.St.OPENED, Updater.St.FAILED]:
+			_upd_btn.title = Updater.note
+		_upd_btn.sub = ""
+	_upd_btn.visible = Updater.state not in [Updater.St.IDLE, Updater.St.CHECKING, Updater.St.NONE]
+	if _upd_btn.visible != was:
+		if _upd_btn.visible:
+			_upd_btn.appear = 0.0
+			create_tween().tween_property(_upd_btn, "appear", 1.0, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_layout.call_deferred()
 
 
 ## 첫 화면 ↔ 로비가 바뀔 때: 영웅·모닥불과 배경 어둡게 하기를 맞춘다
