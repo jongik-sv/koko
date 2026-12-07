@@ -55,6 +55,7 @@ class Enemy:
 	var stun_t := 0.0 # 눈부심·경직: 멈춤
 	var stun_imm := 0.0
 	var bleed_t := 0.0
+	var st_spr: Sprite2D = null # 상태이상 겹침 그림 (없으면 null)
 	var bleed_dps := 0.0
 	var bleed_tick := 0.0
 	var react_cd := 0.0 # 반응은 한 적에게 0.5초에 한 번
@@ -340,6 +341,7 @@ func _make_aura(e: Enemy, col: Color) -> void:
 
 
 func _free_aura(e: Enemy) -> void:
+	_free_status(e)
 	if e.aura != null:
 		e.aura.hide()
 		_aura_pool.append(e.aura)
@@ -651,6 +653,7 @@ func update(delta: float) -> void:
 			sp.self_modulate = Color(1.8, 1.2, 0.7)
 		else:
 			sp.self_modulate = _status_tint(e)
+		_status_overlay(e)
 
 
 ## 원거리 적: 사거리 안쪽 가장자리를 맴돌며 쏜다. 너무 가까우면 물러서고, 멀면 다가간다.
@@ -789,7 +792,19 @@ func hit_players(pos: Vector2, r: float, amount: float, tag := "", status := "")
 ## src: 피해를 준 플레이어 (직업 패시브 적용용). 없으면 null.
 ## elem: 속성 (Elem). proc 가 true 면 상태이상을 걸고 반응을 일으킨다.
 ## 지속 피해(화상·중독·출혈 틱)와 반응 피해는 proc=false 로 불러 연쇄를 막는다.
+## 피해 주기. src(때린 사람)가 내가 아니면 그 사이 이펙트(반응·숫자·처치 터짐)를 내 화면에서 옅게 한다 (Fx.other)
 func damage(e: Enemy, amount: float, from_pos := Vector2.INF, knock := 0.0, crit := false, dot := false, src: Node2D = null, elem := "", proc := true) -> void:
+	var keep: bool = game.fx.other
+	if src != null and is_instance_valid(src) and src is Player:
+		game.fx.other = src != game.local_player
+		# 혼자 하기의 AI 파티원은 공격력이 약하다 (사람보다 잘 피하고 셋이 함께 싸우면 너무 쉬워서)
+		if (src as Player).follow != null:
+			amount *= Game.AI_POWER
+	_damage(e, amount, from_pos, knock, crit, dot, src, elem, proc)
+	game.fx.other = keep
+
+
+func _damage(e: Enemy, amount: float, from_pos := Vector2.INF, knock := 0.0, crit := false, dot := false, src: Node2D = null, elem := "", proc := true) -> void:
 	if not e.alive:
 		return
 	if e.shield_n > 0 and not dot and _shield_block(e):
@@ -1215,6 +1230,74 @@ func _on_status_death(e: Enemy) -> void:
 
 
 ## 상태이상 색조 (우선순위: 빙결 > 기절/무력화 > 감전 > 화상 > 냉각 > 중독 > 취약 > 둔화)
+## 상태이상 겹침 그림 (assets/sprites/fx2/st2_<이름>_<번호>.png).
+## 관리자 직속 Sprite2D 라 참가자에게도 보인다. 전송량 때문에 한 번에 ST_MAX 마리까지만, 6 프레임/초로만 바꾼다.
+const ST_MAX := 18
+const ST_FPS := 6.0
+var _st_frames := {} # 이름 -> Array[Texture2D] (빈 배열이면 그림 없음)
+var _st_pool: Array[Sprite2D] = []
+var _st_live := 0
+
+
+func _status_key(e: Enemy) -> String:
+	if e.freeze_t > 0.0: return "freeze"
+	if e.stag_t > 0.0 or e.stun_t > 0.0: return "stagger"
+	if e.shock_t > 0.0: return "shock"
+	if e.burn_t > 0.0: return "burn"
+	if e.poison_t > 0.0: return "poison"
+	if e.bleed_t > 0.0: return "bleed"
+	if e.chill_t > 0.0 or e.slow_t > 0.0: return "chill"
+	if e.vuln_t > 0.0 or e.mark_t > 0.0: return "vuln"
+	return ""
+
+
+func _st_tex(key: String) -> Array:
+	if not _st_frames.has(key):
+		var arr: Array[Texture2D] = []
+		for i in 12:
+			var path := "%sst2_%s_%d.png" % [FX2, key, i]
+			if not ResourceLoader.exists(path):
+				break
+			arr.append(load(path))
+		_st_frames[key] = arr
+	return _st_frames[key]
+
+
+func _status_overlay(e: Enemy) -> void:
+	var key := _status_key(e) if e.alive and e.sprite.visible else ""
+	var frames: Array = _st_tex(key) if key != "" else []
+	if frames.is_empty():
+		_free_status(e)
+		return
+	if e.st_spr == null:
+		if _st_live >= ST_MAX:
+			return
+		e.st_spr = _st_pool.pop_back() if not _st_pool.is_empty() else null
+		if e.st_spr == null:
+			e.st_spr = Sprite2D.new()
+			e.st_spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			add_child(e.st_spr)
+		_st_live += 1
+		e.st_spr.show()
+	var big := _big(e) or e.ai != null
+	var k := clampf(e.radius / 9.0, 0.8, 2.2) * (1.15 if big else 1.0)
+	var spr := e.st_spr
+	spr.texture = frames[(int(game.time * ST_FPS) + e.id) % frames.size()]
+	spr.scale = Vector2(k, k)
+	# 그림 아래쪽이 발 근처에 오게 (적 몸 위에 겹친다)
+	spr.position = e.pos + Vector2(0, -e.lift - 12.0 * k)
+	spr.z_index = e.sprite.z_index + 1
+	spr.self_modulate = Color(1, 1, 1, 0.78)
+
+
+func _free_status(e: Enemy) -> void:
+	if e.st_spr != null:
+		e.st_spr.hide()
+		_st_pool.append(e.st_spr)
+		e.st_spr = null
+		_st_live -= 1
+
+
 func _status_tint(e: Enemy) -> Color:
 	if e.freeze_t > 0.0:
 		return Color(1.5, 1.9, 2.6)

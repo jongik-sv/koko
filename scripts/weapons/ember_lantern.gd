@@ -30,7 +30,7 @@ func fire() -> void:
 		var m := CanvasItemMaterial.new()
 		m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 		s.material = m
-		game.pickups.add_child(s)
+		player.fx_parent(game.pickups).add_child(s)
 	var r: float = (16.0 + level * 1.6) * area()
 	s.scale = Vector2.ONE * r / 22.0
 	s.self_modulate = Color(1.3, 1.1, 1.0, 0.9)
@@ -47,7 +47,7 @@ func update(delta: float) -> void:
 		var m := CanvasItemMaterial.new()
 		m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 		_lamp.material = m
-		game.projectiles.add_child(_lamp)
+		player.fx_parent(game.projectiles).add_child(_lamp)
 	_lamp.texture = _lamp_tex[int(_anim) % _lamp_tex.size()]
 	_lamp.position = player.position + Vector2(-12, -26 + sin(_anim * 0.4) * 2.0)
 	_lamp.self_modulate = Color(1.4, 1.2, 1.0)

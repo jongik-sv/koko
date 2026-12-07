@@ -16,7 +16,7 @@ func update(delta: float) -> void:
 				target = p
 	if target == null:
 		return
-	var rate := 1.5 + level * 0.5
+	var rate := (1.5 + level * 0.5) * (Game.AI_HEAL if player.follow != null else 1.0)
 	var got: float = target.heal(rate * delta * (0.6 if target == player else 1.0), false)
 	player.add_ult_charge(got * 0.2)
 	_beam -= delta

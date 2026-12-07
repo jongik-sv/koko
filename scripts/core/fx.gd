@@ -51,6 +51,11 @@ var _sprite_live: Array = [] # [sprite, t, total, grow]
 var _ghost_pool: Array[Sprite2D] = []
 var _ghost_live: Array = [] # [sprite, t, total]
 var _fx2 := {} # 이름 -> SpriteFrames
+## 지금 만드는 이펙트가 다른 사람(동료·AI) 것인가. Player.tick / FxUlt 가 켜고 끈다.
+## 켜져 있으면 내 화면에서만 옅고 작게 그리고, 화면 전체 연출(번쩍·흔들림·어둡게)은 하지 않는다.
+## 참가자에게 보내는 이벤트는 그대로 (참가자 화면에서는 그 사람이 판단한다).
+var other := false
+const OTHER_A := 0.3 # 다른 사람 이펙트의 진하기
 var _last_play := {} # 이름 -> 마지막 재생 시각(ms), 같은 이펙트가 너무 몰리면 건너뛴다
 var _shake := 0.0
 var _kick := Vector2.ZERO # 한 방향으로 밀리는 카메라 (베기 방향 등)
@@ -331,6 +336,10 @@ static func _seg(r: float) -> int:
 # ---------------------------------------------------------------- 이 화면 전용 (이벤트를 보내지 않는다)
 
 func _shape(kind: String, pos: Vector2, r: float, color: Color, t: float, dir := 0.0, extra: Variant = 2.0) -> void:
+	if other:
+		if kind == "pop" or kind == "rays" or kind == "shock" or kind == "implode" or kind == "ring":
+			return
+		color = Color(color.r, color.g, color.b, color.a * OTHER_A)
 	if _shapes.size() >= MAX_SHAPES:
 		_shapes.remove_at(0)
 	_shapes.append([kind, pos, r, color, t, t, dir, extra])
@@ -351,6 +360,8 @@ func _pop_l(pos: Vector2, r: float, color: Color, t := 0.1, force := false) -> v
 
 ## 월드 어둡게. a 는 진하기(0~1), hold 초 동안 유지한 뒤 fade 초에 걸쳐 밝아진다.
 func dim(pos: Vector2, a: float, hold: float, fade := 1.0, tint := Color(0.02, 0.0, 0.06), radius := 40.0) -> void:
+	if other:
+		return
 	if _dim_hold > 0.0 and a < _dim_target:
 		return # 더 진한 어둠이 이미 걸려 있다 (내 궁극기 중 동료 궁극기)
 	_dim.position = pos
@@ -369,6 +380,8 @@ func dim_follow(pos: Vector2) -> void:
 
 ## 카메라 펀치: 확대(최대 8%), 흔들림, 한 방향 밀림
 func punch(zoom: float, shake_amt := 0.0, kick := Vector2.ZERO) -> void:
+	if other:
+		return
 	_zoom = minf(maxf(_zoom, zoom), 0.08)
 	_shake = minf(maxf(_shake, shake_amt), 8.0)
 	_kick += kick
@@ -377,6 +390,11 @@ func punch(zoom: float, shake_amt := 0.0, kick := Vector2.ZERO) -> void:
 ## 입자 한 번 터뜨리기. sphere 가 0 보다 크면 그 반지름 둘레에서 나오고, radial 이 음수면 가운데로 빨려 든다.
 func _emit(pos: Vector2, color: Color, n: int, vmin: float, vmax: float, life: float, grav := Vector2(0, 120),
 		smin := 1.0, smax := 2.0, sphere := 0.0, radial := 0.0, damp := 0.0) -> void:
+	if other:
+		n = n / 4
+		if n <= 0:
+			return
+		color = Color(color.r, color.g, color.b, color.a * 0.5)
 	var p: CPUParticles2D = null
 	for c in _part_pool:
 		if not c.emitting:
@@ -416,6 +434,9 @@ func _emit(pos: Vector2, color: Color, n: int, vmin: float, vmax: float, life: f
 
 
 func _bolt_l(points: Array, color: Color, life := 0.18, width := 1.6) -> void:
+	if other:
+		color = Color(color.r, color.g, color.b, color.a * OTHER_A)
+		width *= 0.7
 	var ln: Line2D = _bolt_pool.pop_back() if not _bolt_pool.is_empty() else null
 	if ln == null:
 		ln = Line2D.new()
@@ -475,6 +496,14 @@ func ring(pos: Vector2, r: float, color: Color, t := 0.4) -> void:
 	_ring_l(pos, r, color, t, 2.0 if r < 100.0 else 3.0)
 
 
+## 버프·치유 범위 고리: 동료·AI 것이어도 내 화면에 그대로 보인다 (공격 고리는 other 일 때 숨는다)
+func ring_buff(pos: Vector2, r: float, color: Color, t := 0.4) -> void:
+	var keep := other
+	other = false
+	ring(pos, r, color, t)
+	other = keep
+
+
 ## 반원 베기 (사슬 닻)
 func arc_slash(pos: Vector2, dir: Vector2, r: float, color: Color) -> void:
 	if sync: sync.push_event("arc_slash", [pos, dir, r, color])
@@ -494,6 +523,8 @@ func telegraph(pos: Vector2, r: float, t: float) -> void:
 ## 참가자에게는 [세기, true] 로 보낸다: 받은 쪽에서 false 는 "내가 맞음"(방장 player.take_damage 가 그 참가자에게만 보냄)이다.
 func shake(amount: float, broadcast := true) -> void:
 	if sync and broadcast: sync.push_event("shake", [amount, true])
+	if other:
+		return
 	_shake = minf(maxf(_shake, amount), 8.0)
 	# 내 캐릭터 피격 (take_damage 의 shake(1.2, false)). 천둥 구름 0.8 같은 약한 흔들림은 빼고.
 	if not broadcast and amount >= 1.0:
@@ -524,8 +555,11 @@ func _number(pos: Vector2, text: String, ls: LabelSettings, life := 0.55, pop :=
 
 func damage_number(pos: Vector2, amount: float, crit: bool, dot := false, elem := "") -> void:
 	if sync: sync.push_event("damage_number_e", [pos, int(round(amount)), crit, dot, Elem.CODE.find(elem)])
+	# 다른 사람이 낸 보통 피해 숫자는 띄우지 않는다 (치명타 숫자만, 별 터짐 없이)
+	if other and not crit:
+		return
 	# 치명타: 금빛 별 터짐 + 번쩍 + 아주 작은 흔들림 (네트워크로는 피해 숫자만 보내고 각자 재생)
-	if crit:
+	if crit and not other:
 		Sfx.play("crit")
 		var now := Time.get_ticks_msec()
 		if now - int(_last_play.get("crit", -1000)) > 60:
@@ -665,6 +699,9 @@ func sfx_g(name: String) -> void:
 
 
 func _anim(frames: SpriteFrames, pos: Vector2, sc: float, color: Color, rot := INF, add := true) -> void:
+	if other:
+		color = Color(color.r, color.g, color.b, color.a * OTHER_A)
+		sc *= 0.85
 	var a: AnimatedSprite2D = _anim_pool.pop_back() if not _anim_pool.is_empty() else null
 	if a == null:
 		a = AnimatedSprite2D.new()

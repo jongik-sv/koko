@@ -46,7 +46,7 @@ const BASES := [
 	{"id": "w_gale_bow", "slot": "weapon", "name": "바람결 활", "desc": "시위가 바람처럼 가볍다", "mods": {"haste": 0.08}, "pm": 1.0},
 	{"id": "w_moon_sickle", "slot": "weapon", "name": "초승달 낫", "desc": "달빛에 벼린 날이 급소를 찾는다", "mods": {"crit": 0.02, "might": 0.04}, "pm": 1.05},
 	{"id": "w_giant_maul", "slot": "weapon", "name": "거인의 철퇴", "desc": "무겁지만 한 방이 크다", "mods": {"might": 0.1, "speed": -0.05}, "pm": 1.0},
-	{"id": "w_twin_fang", "slot": "weapon", "name": "쌍송곳니 단검", "desc": "두 자루가 한 번에 날아간다. 한 발은 가볍다", "mods": {"amount": 1, "might": -0.1, "haste": 0.03}, "pm": 1.1, "min_tier": 2},
+	{"id": "w_twin_fang", "slot": "weapon", "name": "쌍송곳니 단검", "desc": "날아가는 공격이 모두 한 발씩 더 나간다. 대신 한 발은 조금 약하다", "mods": {"amount": 1, "might": -0.1, "haste": 0.03}, "pm": 1.1, "min_tier": 2},
 	{"id": "w_storm_staff", "slot": "weapon", "name": "폭풍 지팡이", "desc": "끝에 매달린 구슬에서 번개가 튄다", "mods": {"area": 0.06, "duration": 0.05}, "pm": 1.0},
 	{"id": "w_venom_whip", "slot": "weapon", "name": "독사 채찍", "desc": "스친 자리마다 독이 스민다", "mods": {"status": 0.1}, "pm": 0.95},
 	{"id": "w_blood_axe", "slot": "weapon", "name": "피에 굶주린 도끼", "desc": "주인의 피까지 탐낸다", "mods": {"might": 0.09, "crit": 0.015, "hp": -0.08, "leech": 0.008}, "pm": 1.1},

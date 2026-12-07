@@ -27,7 +27,9 @@ const SHARE_R := 150.0 # 켜질 때 이 안에 있는 사람 모두 효과를 �
 const HOLD := 1.5 # 채우는 데 걸리는 초 (떠나면 같은 빠르기로 빠진다)
 const RECHARGE := 90.0 # 한 번 쓰면 다시 켜질 때까지 (스테이지 5분에 사당 하나당 3~4번)
 const BUFF_T := 25.0
-const PILLAR := "res://assets/sprites/props/pillar_rune.png"
+const PILLAR := "res://assets/sprites/props/pillar_rune.png" # 사당 그림이 없을 때 (물들여 쓰고 위에 아이콘을 띄운다)
+const SHRINE_DIR := "res://assets/sprites/props/shrine_" # shrine_<종류>.png (켜짐) / shrine_<종류>_off.png (재충전)
+const BASE_Y := 47 # 사당 그림에서 둥근 받침 가운데 줄 (발밑 = 이 줄)
 
 var game: Node
 ## 사당 하나: {kind, pos, cd(남은 재충전 초), prog(0~1 채움), view}
@@ -36,6 +38,7 @@ var _stage := -1
 var _clock := 0.0
 var _pillar: Texture2D
 var _icons := {}
+var _tex := {} # 종류 -> [켜짐, 꺼짐] 사당 그림 (둘 다 있을 때만)
 var _edge: Node2D # 화면 밖 사당을 가리키는 화살표 (화면 좌표)
 
 
@@ -53,6 +56,10 @@ func _ready() -> void:
 		var path: String = KINDS[k].icon
 		if ResourceLoader.exists(path):
 			_icons[k] = load(path)
+		var on := SHRINE_DIR + k + ".png"
+		var off := SHRINE_DIR + k + "_off.png"
+		if ResourceLoader.exists(on) and ResourceLoader.exists(off):
+			_tex[k] = [load(on), load(off)]
 
 
 ## 스테이지가 바뀌었으면 새로 놓는다 (방장·참가자 모두 game.stage_no 를 보고 따라온다)
@@ -196,7 +203,17 @@ func _process(delta: float) -> void:
 		var icon: Sprite2D = v.get_node("Icon")
 		var label: Label = v.get_node("Label")
 		var glow := 0.75 + 0.25 * sin(_clock * 3.0 + s.pos.x)
-		if on:
+		if _tex.has(s.kind):
+			# 사당 그림: 켜짐/꺼짐 그림을 바꿔 끼운다 (색은 그림에 있다)
+			_set_shrine_tex(pillar, _tex[s.kind][0 if on else 1])
+			pillar.self_modulate = Color.WHITE * (1.0 + 0.12 * glow) if on else Color(1.2, 1.2, 1.25) # 꺼짐 그림은 어두워 바닥에서 보이게
+			if on:
+				label.text = KINDS[s.kind].name
+				label.modulate = Color(1, 1, 1, 1)
+			else:
+				label.text = "%s · %d초" % [KINDS[s.kind].name, ceili(s.cd)]
+				label.modulate = Color(0.8, 0.8, 0.85, 0.85)
+		elif on:
 			pillar.self_modulate = Color.WHITE.lerp(col, 0.4) * (1.25 + 0.2 * glow)
 			icon.self_modulate = Color(1.25, 1.25, 1.25) * (0.9 + 0.2 * glow)
 			icon.position.y = -66.0 + sin(_clock * 2.4 + s.pos.y) * 2.5
@@ -246,6 +263,15 @@ func _draw_edge() -> void:
 		_edge.draw_colored_polygon(PackedVector2Array([tip, p + dir * 9.0 + side, p + dir * 9.0 - side]), Color(col.r, col.g, col.b, a))
 
 
+## 사당 그림 끼우기: 받침 가운데(BASE_Y 줄)가 발밑에 오게, 정수 칸에 맞춰 (켜짐·꺼짐 그림 너비가 달라서 매번)
+func _set_shrine_tex(sp: Sprite2D, t: Texture2D) -> void:
+	if sp.texture == t:
+		return
+	sp.texture = t
+	sp.centered = false
+	sp.offset = Vector2(-floori(t.get_width() / 2.0), -BASE_Y)
+
+
 func _make_view(kind: String, pos: Vector2) -> Node2D:
 	var v := Node2D.new()
 	v.position = pos
@@ -257,16 +283,21 @@ func _make_view(kind: String, pos: Vector2) -> Node2D:
 	g.z_index = -5
 	g.draw.connect(_draw_ground.bind(g, kind))
 	v.add_child(g)
+	var whole := _tex.has(kind) # 사당 그림 (수정·문장까지 한 장)
 	var p := Sprite2D.new()
 	p.name = "Pillar"
-	p.texture = _pillar
 	p.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	if _pillar != null:
-		p.offset = Vector2(0, -_pillar.get_height() * 0.5 + 3.0)
+	if whole:
+		_set_shrine_tex(p, _tex[kind][0])
+	else:
+		p.texture = _pillar
+		if _pillar != null:
+			p.offset = Vector2(0, -_pillar.get_height() * 0.5 + 3.0)
 	v.add_child(p)
-	var ic := Sprite2D.new()
+	var ic := Sprite2D.new() # 옛 기둥일 때만 위에 띄우는 아이콘
 	ic.name = "Icon"
-	ic.texture = _icons.get(kind)
+	ic.texture = null if whole else _icons.get(kind)
+	ic.visible = not whole
 	ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	if ic.texture != null:
 		ic.scale = Vector2.ONE * (16.0 / ic.texture.get_width())
@@ -282,7 +313,7 @@ func _make_view(kind: String, pos: Vector2) -> Node2D:
 	l.label_settings = ls
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.size = Vector2(100, 12)
-	l.position = Vector2(-50, -88)
+	l.position = Vector2(-50, -(BASE_Y + 16) if whole else -88)
 	l.z_index = 6
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(l)

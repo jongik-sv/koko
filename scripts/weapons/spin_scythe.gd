@@ -26,7 +26,7 @@ func update(delta: float) -> void:
 		s.texture = TEX
 		s.scale = Vector2.ONE * 0.55
 		s.self_modulate = Color(2.0, 0.8, 1.6)
-		game.projectiles.add_child(s)
+		player.fx_parent(game.projectiles).add_child(s)
 		_blades.append(s)
 	_angle += delta * (4.2 + level * 0.2)
 	var r: float = (30.0 + level * 2.0) * area()

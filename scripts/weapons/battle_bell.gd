@@ -27,10 +27,8 @@ func update(delta: float) -> void:
 		if p.alive and p.position.distance_to(player.position) <= r:
 			inside += 1
 			p.apply_buff("battle_bell", 0.3, {"haste": (0.2 + level * 0.03) * mult})
-			if mark and p != player:
-				game.fx.ring(p.position, 11.0, GOLD, 0.35) # 버프 받는 동료 표시
 	player.apply_buff("resonance", 0.3, {"might": 0.1 * inside})
-	player.auras.append([r, GOLD])
+	player.auras.append([r, GOLD, true]) # true: 버프 오라 (동료 화면에도 보인다)
 	_ring -= delta
 	if _ring <= 0.0:
 		_ring = 2.2 * cd_mult() * aw(1.0, 0.5)

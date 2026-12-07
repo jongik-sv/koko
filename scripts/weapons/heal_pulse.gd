@@ -44,6 +44,9 @@ func fire() -> void:
 	var r := hit_radius()
 	var c := Color(0.49, 1.0, 0.77)
 	game.fx.ring(player.position, r, c, 0.45)
+	# 새 화풍 치유 고리 (그림 고리 지름 약 42px, 땅이 칸 아래쪽 69%)
+	var hs := clampf(r * 2.0 / 42.0, 1.0, 2.4)
+	game.fx.play("heal_pulse", player.position, hs, Color(1.1, 1.2, 1.1), 11.0, true, 0.0, 14.0 * hs)
 	var healed := 0
 	for p: Player in game.players:
 		if not p.alive or p.position.distance_to(player.position) > reach:
@@ -51,6 +54,8 @@ func fire() -> void:
 		var amt := (3.0 + level * 1.5) + p.max_hp * (0.03 + level * 0.005)
 		if p == player:
 			amt *= 1.0 if solo() else 0.8
+		if player.follow != null:
+			amt *= Game.AI_HEAL # AI 파티원 치유는 약하게
 		var got: float = p.heal(amt)
 		if got < 1.0:
 			continue
@@ -58,12 +63,13 @@ func fire() -> void:
 		player.add_ult_charge(got * 0.2)
 		# 치유받은 자리에 초록 빛 고리, 동료에게는 빛줄기
 		game.fx.ring(p.position + Vector2(0, -10), 20.0, Color(0.6, 1.0, 0.75), 0.4)
+		game.fx.play("heal_get", p.position, 0.75, Color(1.1, 1.2, 1.1), 12.0, true, 0.0, 14.0)
 		if p != player:
 			var pts: Array[Vector2] = [player.position + Vector2(0, -14), p.position + Vector2(0, -14)]
 			game.fx.lightning(pts, Color(1.0, 2.4, 1.6))
 	if healed > 0 and r < reach * 0.9:
 		# 치유가 닿는 범위도 옅게 보여 준다
-		game.fx.ring(player.position, reach, Color(0.4, 0.9, 0.6), 0.35)
+		game.fx.ring_buff(player.position, reach, Color(0.4, 0.9, 0.6), 0.35)
 	game.enemies.in_radius(player.position, r, _tmp)
 	for e: EnemyManager.Enemy in _tmp.duplicate():
 		hit(e, 10.0 + level * 4.0, player.position, 40.0)

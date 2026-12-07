@@ -15,6 +15,7 @@ var _open := false
 var _detail: Label
 var _arts: Array[ClassPortrait] = []
 var _diff_btns: Array[Button] = []
+var _ai_btns: Array[Button] = [] # AI 파티원 수 (출발 화면)
 var _solo_only: Array[Control] = [] # 협동 로비에서 열 때 숨기는 것 (난이도·시작 스테이지는 방장 로비에서 정한다)
 var _back_btn: Button
 var _lobby_mode := false
@@ -192,6 +193,23 @@ func _build_stage_page() -> void:
 	_picker = StagePicker.new()
 	_place(_picker, Control.PRESET_CENTER_TOP, Vector2(-300, 62), Vector2(600, 222))
 	_stage_root.add_child(_picker)
+	# AI 파티원: 실제 사람 없이 나를 따라다니며 함께 싸운다 (적도 인원만큼 강해진다)
+	var al := _label(_stage_root, 9, Color(0.7, 0.68, 0.8))
+	al.text = "AI 파티원 (따라다니며 함께 싸움, 적도 그만큼 강해짐)"
+	al.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_place(al, Control.PRESET_CENTER_BOTTOM, Vector2(-150, -104), Vector2(300, 12))
+	Game.ai_party = clampi(int(Save.data.get("ai_party", Game.ai_party)), 0, 3)
+	var labels := ["없음", "1명", "2명", "3명"]
+	for i in 4:
+		var ab := Button.new()
+		ab.text = labels[i]
+		ab.focus_mode = Control.FOCUS_NONE
+		ab.add_theme_font_size_override("font_size", 9)
+		_place(ab, Control.PRESET_CENTER_BOTTOM, Vector2(-104 + i * 52, -90), Vector2(48, 18))
+		ab.pressed.connect(_set_ai.bind(i))
+		_stage_root.add_child(ab)
+		_ai_btns.append(ab)
+	_set_ai(Game.ai_party, false)
 	var go := _wide_button("출발!  [Enter]", Color(1.0, 0.79, 0.29), 13)
 	_place(go, Control.PRESET_CENTER_BOTTOM, Vector2(-80, -66), Vector2(160, 30))
 	go.pressed.connect(_start_from_stage)
@@ -271,6 +289,14 @@ func _style_group(btns: Array[Button], sel: int, colors: Array) -> void:
 			sb.set_border_width_all(2 if on else 1)
 			sb.set_corner_radius_all(4)
 			btns[k].add_theme_stylebox_override(st, sb)
+
+
+func _set_ai(i: int, save := true) -> void:
+	Game.ai_party = i
+	_style_group(_ai_btns, i, [Color(0.75, 0.72, 0.85), Color(0.45, 1.0, 0.8), Color(0.45, 1.0, 0.8), Color(0.45, 1.0, 0.8)])
+	if save:
+		Save.data["ai_party"] = i
+		Save.save()
 
 
 func _set_diff(i: int) -> void:

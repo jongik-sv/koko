@@ -293,6 +293,10 @@ func _label(parent: Node, size: int, c: Color) -> Label:
 
 ## 궁극기 이름을 화면 가운데 크게 띄우고 직업 색으로 번쩍인다.
 func ult_banner(title: String, sub: String, color: Color) -> void:
+	_flash.color = Color(color.r, color.g, color.b, 0.35)
+	# 궁극기 띠가 이름과 설명을 보여 주면 가운데 큰 글씨는 띄우지 않는다
+	if game != null and game.fx != null and game.fx.ult.cutin_line(sub):
+		return
 	_banner.text = title + "!"
 	_banner.label_settings.font_color = Color(color.r * 1.3, color.g * 1.3, color.b * 1.3)
 	_banner.label_settings.outline_size = 6
@@ -348,10 +352,13 @@ func _draw_party() -> void:
 		var bar := Rect2(9, y + 11, 70, 4)
 		_party.draw_rect(bar, Color(0.06, 0.04, 0.1, 0.9))
 		if p.downed:
-			_party.draw_rect(Rect2(bar.position, Vector2(bar.size.x * p.bleed_t / Player.BLEED_TIME, bar.size.y)), Color(0.7, 0.15, 0.2))
+			_party.draw_rect(Rect2(bar.position, Vector2(bar.size.x * p.bleed_t / p.bleed_max(), bar.size.y)), Color(0.3, 0.8, 0.45) if p.second_wind else Color(0.7, 0.15, 0.2))
 			if p.revive_progress > 0.0:
 				_party.draw_rect(Rect2(bar.position, Vector2(bar.size.x * p.revive_progress, 2)), Color(0.5, 2.0, 0.8))
-			_party.draw_string(_font, Vector2(83, y + 15), "쓰러짐 %d초" % ceili(p.bleed_t), HORIZONTAL_ALIGNMENT_LEFT, 70, 8, Color(1.0, 0.4, 0.45))
+			if p.second_wind:
+				_party.draw_string(_font, Vector2(83, y + 15), "두 번째 숨 %d초" % ceili(p.bleed_t), HORIZONTAL_ALIGNMENT_LEFT, 80, 8, Color(0.5, 1.0, 0.65))
+			else:
+				_party.draw_string(_font, Vector2(83, y + 15), "쓰러짐 %d초" % ceili(p.bleed_t), HORIZONTAL_ALIGNMENT_LEFT, 70, 8, Color(1.0, 0.4, 0.45))
 		elif not p.alive:
 			_party.draw_string(_font, Vector2(83, y + 15), "사망", HORIZONTAL_ALIGNMENT_LEFT, 70, 8, Color(0.6, 0.55, 0.65))
 		else:
@@ -738,6 +745,8 @@ class HpOrb extends Control:
 	var _txt := ""
 	var _state := 0 # 0 살아 있음, 1 쓰러짐, 2 죽음
 	var _bleed := 0.0
+	var _bleed_max := 30.0
+	var _sw := false # 두 번째 숨 대기 (초록 고리, "일어남 n")
 	var _revive := 0.0
 
 	func _init() -> void:
@@ -776,6 +785,8 @@ class HpOrb extends Control:
 		var k := clampf(p.hp / mx, 0.0, 1.0)
 		_state = 2 if not p.alive and not p.downed else (1 if p.downed else 0)
 		_bleed = p.bleed_t
+		_bleed_max = p.bleed_max()
+		_sw = p.second_wind
 		_revive = p.revive_progress
 		if _state != 0:
 			k = 0.0
@@ -823,7 +834,7 @@ class HpOrb extends Control:
 		m.set_shader_parameter("hit", _hit)
 		m.set_shader_parameter("gray", 0.0 if _state == 0 else 1.0)
 		if _state == 1:
-			_txt = "쓰러짐 %d" % ceili(_bleed)
+			_txt = ("일어남 %d" if _sw else "쓰러짐 %d") % ceili(_bleed)
 		elif _state == 2:
 			_txt = "사망"
 		elif p.shield > 0.0:
@@ -880,7 +891,7 @@ class HpOrb extends Control:
 			_front.draw_arc(c, r + 3.0, 0.0, TAU, 72, Color(0.4, 1.0, 0.55, _flash * 0.85), 2.5, true)
 		# 쓰러짐: 남은 시간(빨강)과 부활 진행(초록) 고리
 		if _state == 1:
-			_front.draw_arc(c, r + 2.0, -PI * 0.5, -PI * 0.5 + TAU * clampf(_bleed / Player.BLEED_TIME, 0.0, 1.0), 48, Color(1.0, 0.25, 0.25), 2.0, true)
+			_front.draw_arc(c, r + 2.0, -PI * 0.5, -PI * 0.5 + TAU * clampf(_bleed / _bleed_max, 0.0, 1.0), 48, Color(0.4, 1.0, 0.55) if _sw else Color(1.0, 0.25, 0.25), 2.0, true)
 			if _revive > 0.0:
 				_front.draw_arc(c, r - 2.0, -PI * 0.5, -PI * 0.5 + TAU * _revive, 48, Color(0.4, 1.0, 0.6), 2.5, true)
 		# 수치: 구슬 한가운데 (아래에 두면 체력이 적을 때 남은 물을 가린다)

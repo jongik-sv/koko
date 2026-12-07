@@ -35,7 +35,7 @@ func update(delta: float) -> void:
 	_anim += delta * 5.0
 	if _cloud == null:
 		_cloud = Sprite2D.new()
-		game.projectiles.add_child(_cloud)
+		player.fx_parent(game.projectiles).add_child(_cloud)
 	_cloud.texture = _cloud_tex[int(_anim) % _cloud_tex.size()]
 	_cloud.position = player.position + Vector2(10, -44 + sin(_anim * 0.5) * 2.0)
 	var i := 0

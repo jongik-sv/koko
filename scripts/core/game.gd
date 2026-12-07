@@ -35,6 +35,17 @@ static var last_class := "mage"
 static var difficulty := 1
 ## 시작 스테이지 (혼자: 직업을 고른 뒤 스테이지 지도에서, 협동: 방장이 로비에서). 다시 하기도 같은 스테이지에서
 static var start_stage := 1
+## 혼자 하기의 AI 파티원 수 (0~3). 실제 사람 없이 나를 따라다니며 싸운다
+static var ai_party := 0
+const AI_BASE := 100 # AI 파티원의 peer id 시작 (사람 peer id 와 겹치지 않게)
+## AI 파티원 공격력 배율 (2026-12-08, 사용자: "AI 3명 데리고 보통을 하면 너무 쉬워지네").
+## 측정: AI 는 자동 플레이라 거의 맞지 않아(5스테이지 20분까지 받은 피해 0) 사람 4인보다 훨씬 강했다.
+## 2차 (같은 날, 사용자: "보루 기사로 가만히 있어도 체력이 안 떨어져"). 10스테이지 제자리 측정:
+## 혼자는 49초에 쓰러지는데 AI 3명이면 AI 사제 치유·부활로 3분을 버텼다. 공격력 0.6 → 0.45, AI 가 주는 치유 ×0.5.
+const AI_POWER := 0.45
+const AI_HEAL := 0.5
+## AI 파티원 직업 고르는 순서 (내 직업은 빼고 앞에서부터): 회복·방어가 있으면 같이 하기 편하다
+const AI_ORDER := ["priest", "knight", "bell", "necro", "mage", "hunter"]
 ## 판은 10스테이지까지. 10스테이지 보스를 쓰러뜨리면 완주
 const MAX_STAGE := 10
 ## 중간 시작 보정: N스테이지 시작 때 레벨 [1스테이지, 2, 3, ...]. 자동 플레이(무적, 시드 3, 마법사·기사·사제) 측정에서
@@ -116,6 +127,9 @@ var camera: Camera2D
 var _floor: Sprite2D
 var _world: Node2D
 var props: Props
+## 시험용 화면 저장 (--shot-at=초,초 --shot-dir=폴더). 궁극기 띠도 shot_dir 이 있으면 찍는다
+var shot_dir := ""
+var _shot_at: Array[float] = []
 var shrines: Shrines # 맵 사당 (scripts/entities/shrines.gd)
 var minions: MinionManager
 var _spawn_acc := 0.0
@@ -215,6 +229,13 @@ func _ready() -> void:
 			_smoke = true
 		elif a.begins_with("--give="):
 			_give = a.get_slice("=", 1).split(",", false)
+		elif a.begins_with("--ai="):
+			ai_party = clampi(int(a.get_slice("=", 1)), 0, 3)
+		elif a.begins_with("--shot-at="):
+			for v in a.get_slice("=", 1).split(",", false):
+				_shot_at.append(float(v))
+		elif a.begins_with("--shot-dir="):
+			shot_dir = a.get_slice("=", 1)
 	Net.game = self
 	_online = Net.is_online() and not Net.session.is_empty()
 	if _online:
@@ -557,6 +578,7 @@ func start_run(cls: String) -> void:
 			local_player.add_weapon(id)
 	if time > 0.0:
 		_catch_up(local_player)
+	_spawn_ai_party(cls)
 	state = State.RUNNING
 	_mark_stage_base()
 	_begin_run_clock()
@@ -619,6 +641,13 @@ func _build() -> void:
 	shrines = Shrines.new()
 	shrines.game = self
 	_world.add_child(shrines)
+	# 화면 밖 동료를 가리키는 화살표 (협동일 때만 그린다)
+	var ally_layer := CanvasLayer.new()
+	ally_layer.layer = 1
+	add_child(ally_layer)
+	var arrows := preload("res://scripts/ui/ally_arrows.gd").new()
+	arrows.game = self
+	ally_layer.add_child(arrows)
 	minions = MinionManager.new()
 	minions.game = self
 	minions.y_sort_enabled = true
@@ -714,7 +743,29 @@ func _spawn_player(peer_id: int, cls: String) -> Player:
 
 
 ## 이 플레이어가 판에 들고 온 성장. 협동은 명단(참가자가 직업과 함께 보낸 값), 혼자는 저장에서.
+## 혼자 하기: AI 파티원을 내 곁에 세운다 (협동·시험 연기에서는 만들지 않는다)
+func _spawn_ai_party(my_cls: String) -> void:
+	if _online or _smoke or ai_party <= 0 or local_player == null:
+		return
+	var picks: Array = AI_ORDER.filter(func(c: String) -> bool: return c != my_cls)
+	for i in mini(ai_party, 3):
+		var cls: String = picks[i % picks.size()]
+		var b := _spawn_player(AI_BASE + i, cls)
+		b.autoplay = true
+		b.follow = local_player
+		b.display_name = "AI " + String(ClassDefs.DEFS[cls].name)
+		b.position = local_player.position + Vector2.RIGHT.rotated(TAU * (i + 0.5) / 3.0) * 40.0
+		if time > 0.0:
+			_catch_up(b)
+	camera.position = local_player.position
+	camera.reset_smoothing()
+	print("[game] ai party %s" % str(players.slice(1).map(func(q: Player) -> String: return q.class_id)))
+
+
 func _loadout_for(peer_id: int, cls: String) -> Dictionary:
+	if not _online and peer_id >= AI_BASE:
+		# AI 파티원: 그 직업의 스킬트리만 빌린다 (장비·성소는 내 것이라 나눠 쓰지 않는다)
+		return {"nodes": Save.loadout(cls).get("nodes", [])}
 	if not _online:
 		return Save.loadout(cls)
 	var r: Dictionary = Net.session.get("roster", {}).get(peer_id, {})
@@ -888,10 +939,12 @@ func _physics_process(delta: float) -> void:
 		return
 	if _down_at > 0.0 and time >= _down_at:
 		_down_at = -1.0
-		local_player.invuln_t = 0.0
-		local_player.shield = 0.0
-		local_player.take_damage(99999.0)
-		print("[game] test: host downed at t=%.0f downed=%s" % [time, local_player.downed])
+		# --down-all: 참가자 캐릭터도 함께 (협동에서 두 번째 숨 시험)
+		for q in (players if "--down-all" in OS.get_cmdline_user_args() else [local_player]):
+			q.invuln_t = 0.0
+			q.shield = 0.0
+			q.take_damage(99999.0)
+			print("[game] test: peer=%d downed at t=%.0f downed=%s revives_left=%d" % [q.peer_id, time, q.downed, q.revives_left])
 	for p in players.duplicate():
 		p.tick(delta)
 		if p.has_meta("leave_t"):
@@ -919,6 +972,8 @@ func _physics_process(delta: float) -> void:
 	else:
 		_check_levelups()
 	_stage_flow()
+	if not _shot_at.is_empty() and time >= _shot_at[0]:
+		test_shot("t%d" % int(_shot_at.pop_front()))
 	if _quit_at > 0.0:
 		_report_t -= delta
 		if _report_t <= 0.0:
@@ -1331,7 +1386,7 @@ func _push_shop() -> void:
 					shop_ui.update_state(st)
 				else:
 					shop_ui.open(st)
-		elif not p.has_meta("leave_t") and p.peer_id != 1:
+		elif _online and not p.has_meta("leave_t") and p.peer_id != 1:
 			Net.shop_state.rpc_id(p.peer_id, st) # 시험 봇(방장이 대신 고름)에게도 보내 화면·보상 경로를 시험한다
 
 
@@ -1864,6 +1919,11 @@ func open_chest(p: Player) -> void:
 # ---------------------------------------------------------------- 레벨업
 
 func _check_levelups() -> void:
+	# AI 파티원은 멈추지 않고 바로 고른다 (내 카드 고르기 창이 열려 있어도)
+	for q in players:
+		if q != local_player and q.autoplay and q.alive:
+			while q.pending_levels > 0:
+				_apply_choice(q, Upgrades.roll(q, 3, GameRng.rng)[0])
 	if level_ui.is_open():
 		return
 	var p := local_player
@@ -1981,10 +2041,10 @@ func _apply_choice(p: Player, opt: Dictionary) -> void:
 
 func _on_player_died(_p: Player) -> void:
 	if _god:
-		_p.alive = true
-		_p.hp = _p.max_hp
+		_p.revive(1.0)
 		return
-	if alive_count() == 0:
+	# 두 번째 숨을 기다리는 사람이 있으면 아직 끝이 아니다 (10초 뒤 일어난다)
+	if alive_count() == 0 and not players.any(func(q: Player) -> bool: return q.second_wind):
 		_end(false)
 
 
@@ -2196,7 +2256,7 @@ func _exit_tree() -> void:
 
 
 func _print_report() -> void:
-	if _online and not is_client():
+	if (_online and not is_client()) or players.size() > 1:
 		for p in players:
 			print("[coop] t=%.0f peer=%d class=%s lv=%d hp=%.0f/%.0f alive=%s downed=%s weapons=%d minhp=%d%% taken/min=%.0f downs=%d" % [time, p.peer_id, p.class_id, p.level, p.hp, p.max_hp, p.alive, p.downed, p.weapons.size(), int(p.min_hp_ratio * 100.0), p.dmg_taken / maxf(time / 60.0, 0.1), p.downs])
 	var p := local_player
@@ -2220,3 +2280,14 @@ func _print_report() -> void:
 		for k: String in keys:
 			parts.append("%s %d%%" % [k, roundi(enemies.dmg_by[k] * 100.0 / tot)])
 		print("[dps] t=%.0f total=%.0f per_min=%.0f %s" % [time, tot, tot / maxf((time - _run_t0) / 60.0, 0.1), ", ".join(parts)])
+
+
+## 시험용: 지금 화면을 shot_dir/<이름>.png 로 저장 (창 모드에서만 의미 있음)
+func test_shot(name: String) -> void:
+	if shot_dir == "" or DisplayServer.get_name() == "headless":
+		return
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	var path := shot_dir.path_join(name + ".png")
+	img.save_png(path)
+	print("[shot] ", path)

@@ -71,6 +71,9 @@ func fire(tex: Texture2D, pos: Vector2, vel: Vector2, opts: Dictionary) -> Proj:
 	p.sprite.texture = tex
 	p.sprite.scale = Vector2.ONE * opts.get("scale", 0.4)
 	p.sprite.self_modulate = opts.get("color", Color(1.6, 1.6, 1.6))
+	# 혼자 하기의 AI 파티원 투사체는 옅게 (협동에서는 그림이 참가자에게 그대로 가므로 두고, 방장 화면만 다르게 하지 않는다)
+	if game.fx.other and not bool(game.get("_online")):
+		p.sprite.self_modulate.a *= 0.4
 	p.sprite.position = pos
 	p.sprite.rotation = vel.angle()
 	p.sprite.show()
@@ -136,6 +139,14 @@ func update(delta: float) -> void:
 
 
 func _hit(p: Proj, e: EnemyManager.Enemy) -> void:
+	var keep: bool = game.fx.other
+	if is_instance_valid(p.owner):
+		game.fx.other = p.owner != game.local_player
+	_hit_impl(p, e)
+	game.fx.other = keep
+
+
+func _hit_impl(p: Proj, e: EnemyManager.Enemy) -> void:
 	var crit := GameRng.rng.randf() < p.crit
 	var d := p.dmg * (2.0 if crit else 1.0)
 	if p.slow > 0.0:

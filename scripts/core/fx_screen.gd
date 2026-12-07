@@ -95,7 +95,13 @@ func _ready() -> void:
 
 
 ## 화면 번쩍임. a 는 처음 불투명도(0~1), t 초에 걸쳐 사라진다.
+func _other() -> bool:
+	return bool(get_parent().get("other"))
+
+
 func flash(col: Color, a: float, t := 0.3) -> void:
+	if _other():
+		return
 	if a >= _flash:
 		_flash_col = Color(minf(col.r, 1.0), minf(col.g, 1.0), minf(col.b, 1.0))
 		_flash_t = maxf(t, 0.05)
@@ -109,6 +115,8 @@ func hurt(a := 0.55) -> void:
 
 ## 색 번짐 (화면 가장자리로 갈수록 RGB 가 어긋난다). a 는 uv 비율(0.004~0.012 정도).
 func chroma(a: float, t := 0.3) -> void:
+	if _other():
+		return
 	if a >= _chroma:
 		_chroma_t = maxf(t, 0.05)
 	_chroma = maxf(_chroma, a)
@@ -116,6 +124,8 @@ func chroma(a: float, t := 0.3) -> void:
 
 ## 월드 위치에서 퍼지는 충격파 일그러짐. r 은 월드 픽셀 반지름.
 func shock(world_pos: Vector2, r: float, amt := 0.012, t := 0.5) -> void:
+	if _other():
+		return
 	var vp := get_viewport()
 	if vp == null:
 		return

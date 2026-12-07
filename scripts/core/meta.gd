@@ -163,7 +163,7 @@ const SANCT := [
 	{"id": "s_reroll", "name": "운명의 주사위", "desc": "판마다 레벨업 카드 다시 뽑기 +1번", "max": 3, "cost": 150, "mods": {"reroll": 1}},
 	{"id": "s_banish", "name": "망각의 촛불", "desc": "판마다 카드 지우기 +1번 (지운 카드는 그 판에 다시 안 나옴)", "max": 3, "cost": 150, "mods": {"banish": 1}},
 	{"id": "s_pick", "name": "준비된 출발", "desc": "판을 시작할 때 레벨업 카드를 한 번 더 고름", "max": 1, "cost": 400, "mods": {"start_pick": 1}},
-	{"id": "s_revive", "name": "두 번째 숨", "desc": "판마다 한 번, 쓰러지면 체력 50%로 바로 일어남", "max": 1, "cost": 600, "mods": {"revive": 1}},
+	{"id": "s_revive", "name": "두 번째 숨", "desc": "판마다 한 번, 쓰러지면 10초 뒤 체력 50%로 일어남", "max": 1, "cost": 600, "mods": {"revive": 1}},
 ]
 
 

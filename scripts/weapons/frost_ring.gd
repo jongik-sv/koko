@@ -36,7 +36,7 @@ func update(delta: float) -> void:
 		m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 		s.material = m
 		s.self_modulate = Color(1.4, 1.6, 2.0)
-		game.projectiles.add_child(s)
+		player.fx_parent(game.projectiles).add_child(s)
 		_shards.append(s)
 	var r := radius()
 	var center: Vector2 = player.position + Vector2(0, -8)

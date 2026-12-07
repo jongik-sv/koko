@@ -3,10 +3,18 @@ extends Button
 ## 첫 화면의 큰 메뉴 버튼: 모서리를 깎은 돌 명판 + 왼쪽 둥근 휘장(아이콘) + 제목·작은 설명 + 오른쪽 표(금화 등).
 ## 마우스를 올리거나 키보드·패드로 고르면(포커스) 오른쪽으로 살짝 밀리며 테두리가 빛나고 왼쪽에 화살표가 뜬다.
 ## 마우스를 올리면 포커스도 옮겨서, 마우스와 키보드가 같은 '고른 버튼' 하나를 쓴다.
-## 아이콘은 그림 파일 없이 도형으로 그린다: sword(혼자) · tree(성장) · bag(상점·가방) · party(협동) · door(참가) · update(새 버전)
+## 아이콘: sword(혼자) · tree(성장) · bag(상점·가방) · party(협동) · door(참가) · update(새 버전).
+## 그림(icons/menu_*.png, 둥근 돌 휘장까지 그려짐)이 있으면 그것을, 없으면 도형으로 그린다
 
 const CUT := 7.0 # 깎은 모서리
 const SLIDE := 6.0 # 골랐을 때 밀리는 거리
+## 아이콘 종류 -> 그림 (64×64, 가운데 둥근 휘장 지름 60)
+const ICON_TEX := {
+	"sword": "res://assets/sprites/icons/menu_solo.png", "tree": "res://assets/sprites/icons/menu_growth.png",
+	"bag": "res://assets/sprites/icons/menu_bag.png", "party": "res://assets/sprites/icons/menu_room.png",
+	"update": "res://assets/sprites/icons/menu_update.png",
+}
+static var _icon_tex := {}
 
 var title := "":
 	set(v):
@@ -137,12 +145,19 @@ func _draw() -> void:
 	if icon_kind != "" and icon_kind != "door":
 		var r := minf(h * 0.36, 14.0)
 		var c := Vector2(ox + 8.0 + r, h * 0.5)
-		draw_circle(c, r + 1.5, Color(0.02, 0.015, 0.04, 0.9 * mod))
-		draw_circle(c, r, Color(col.r * 0.16, col.g * 0.16, col.b * 0.2, mod))
-		draw_arc(c, r, 0.0, TAU, 28, Color(col.r, col.g, col.b, (0.55 + 0.45 * e) * mod), 1.5, true)
 		var ic := col.lerp(Color.WHITE, 0.25 * e)
 		ic.a = mod
-		draw_icon(self, icon_kind, c, r * 0.62, ic)
+		if icon_tex(icon_kind) != null:
+			# 그림에 돌 휘장이 있다: 그림을 깔고 둘레에 버튼 색 테두리만
+			var tc := col.lerp(Color.WHITE, 0.4 + 0.3 * e) # 그림은 어두운 칸이 많아 덜 물들인다
+			tc.a = mod
+			draw_icon(self, icon_kind, c, r + 1.5, tc)
+			draw_arc(c, r + 1.0, 0.0, TAU, 28, Color(col.r, col.g, col.b, (0.35 + 0.55 * e) * mod), 1.5, true)
+		else:
+			draw_circle(c, r + 1.5, Color(0.02, 0.015, 0.04, 0.9 * mod))
+			draw_circle(c, r, Color(col.r * 0.16, col.g * 0.16, col.b * 0.2, mod))
+			draw_arc(c, r, 0.0, TAU, 28, Color(col.r, col.g, col.b, (0.55 + 0.45 * e) * mod), 1.5, true)
+			draw_icon(self, icon_kind, c, r * 0.62, ic)
 		tx = c.x + r + 8.0
 	# 글자
 	var tcol := col.lerp(Color.WHITE, 0.35 + 0.4 * e)
@@ -207,8 +222,24 @@ static func coin(ci: CanvasItem, c: Vector2, r: float, a := 1.0) -> void:
 	ci.draw_rect(Rect2(c.x - 0.5, c.y - r + 2.0, 1.0, r * 2.0 - 4.0), Color(0.7, 0.48, 0.1, a))
 
 
-## 도형 아이콘. c 가운데, s 반지름쯤
+## 아이콘 그림 (없으면 null). 한 번 읽어 둔다
+static func icon_tex(kind: String) -> Texture2D:
+	if not _icon_tex.has(kind):
+		var p: String = ICON_TEX.get(kind, "")
+		_icon_tex[kind] = load(p) if p != "" and ResourceLoader.exists(p) else null
+	return _icon_tex[kind]
+
+
+## 아이콘. c 가운데, s 반지름쯤. 그림이 있으면 휘장 반지름이 s 가 되게 깔고(색은 col 로 물들임), 없으면 도형
 static func draw_icon(ci: CanvasItem, kind: String, c: Vector2, s: float, col: Color) -> void:
+	var t := icon_tex(kind)
+	if t != null:
+		var d := roundf(s * 2.0 * t.get_width() / 60.0)
+		if absf(d - t.get_width() * 0.5) <= 3.0:
+			d = t.get_width() * 0.5 # 반 크기에 가까우면 딱 반으로 (점이 고르게)
+		var sz := Vector2(d, d)
+		ci.draw_texture_rect(t, Rect2((c - sz * 0.5).round(), sz), false, col)
+		return
 	var dark := Color(0.02, 0.015, 0.04, col.a)
 	match kind:
 		"sword":

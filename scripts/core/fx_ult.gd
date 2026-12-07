@@ -8,6 +8,7 @@ extends Node2D
 ##   ult2_citadel_dome, ult2_rune_circle, ult2_execution_x, ult2_chorus_wave(종말의 종소리), ult2_sanctuary_pillar(광휘 강림), ult2_legion_gate
 
 const LEAD := 0.14 # 예고 뒤 폭발까지 (판정은 시전 순간에 이미 끝났으므로 짧게)
+const DROP_TIME := 0.42 # 광휘 강림의 빛점이 떨어지는 시간
 ## 직업별: 폭발 반지름, 예전 궁극기 그림 [이름, 크기, 빛 더하기, 띄우기]
 const SPEC := {
 	"iron_citadel": [150.0, ["ult_citadel", 1.25, true, 22.0]],
@@ -27,8 +28,49 @@ const BEATS := {
 	"legion": [0.3],
 }
 
+## 새 화풍 궁극기 그림 (art/추가 이미지 1·2번, tools/art/slice_m8.py): [이름, 크기, 땅 높이(칸 위에서 0~1), 칸 높이, 초당 프레임]
+## 있으면 예전 그림(ult_*, ult2_*) 대신 쓴다.
+const ULT3 := {
+	"iron_citadel": ["ult3_citadel", 1.25, 0.66, 180.0, 9.0],
+	"rune_surge": ["ult3_rune", 1.35, 0.69, 180.0, 10.0],
+	"execution_dance": ["ult3_execution", 1.15, 0.5, 180.0, 11.0],
+	"doom_toll": ["ult3_chorus", 1.25, 0.75, 240.0, 9.0],
+	"radiant_fall": ["ult3_sanctuary", 1.1, 0.84, 240.0, 10.0],
+	"legion": ["ult3_legion", 1.2, 0.79, 240.0, 9.0],
+}
+const UltCutin := preload("res://scripts/ui/ult_cutin.gd")
+
 var fx: Node2D # Fx (부모)
 var _shows: Array = []
+var _cutin: Node2D
+
+
+func _ready() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 3 # HUD(1~2) 위
+	add_child(layer)
+	_cutin = UltCutin.new()
+	layer.add_child(_cutin)
+
+
+## 궁극기 띠의 설명 줄 (HUD 의 ult_banner 가 부른다). 띠가 있으면 true
+func cutin_line(sub: String) -> bool:
+	return _cutin != null and _cutin.set_line(sub)
+
+
+func _has_ult3(kind: String) -> bool:
+	return ULT3.has(kind) and fx.fx2_frames(ULT3[kind][0], ULT3[kind][4]) != null
+
+
+## 새 화풍 궁극기 그림: 땅 높이가 시전자 발밑에 오게 놓는다
+func _ult3(s: Show) -> void:
+	if not _has_ult3(s.kind):
+		return
+	var u: Array = ULT3[s.kind]
+	var f: SpriteFrames = fx.fx2_frames(u[0], u[4])
+	var sc: float = u[1]
+	var up: float = (float(u[2]) - 0.5) * float(u[3]) * sc
+	fx._anim(f, s.at - Vector2(0, up), sc, Color(1.1, 1.1, 1.1), 0.0, true)
 
 
 class Show:
@@ -44,6 +86,7 @@ class Show:
 	var tick := 0.0
 	var tick2 := 0.0
 	var finished := false # 처형 마무리
+	var impact := false # 광휘 강림의 낙하 충돌 완료
 	var tolls := 0 # 종말의 종소리: 울린 종 수
 	var rot := 0.0
 
@@ -63,7 +106,14 @@ func start(pos: Vector2, kind: String, col: Color, peer: int, total: float) -> v
 		if o.peer == peer and o.kind == kind:
 			o.total = minf(o.total, o.t)
 	_shows.append(s)
-	_anticipate(s)
+	# 다른 사람(동료·AI) 궁극기는 예고·여운 없이 폭발 그림 한 번만 옅게 (화면이 너무 번쩍이지 않게)
+	if s.m >= 1.0:
+		_anticipate(s)
+	if _cutin != null:
+		var who := ""
+		if not s.m >= 1.0 and Net.roster.has(peer):
+			who = String(Net.roster[peer].get("name", ""))
+		_cutin.show_cut(kind, who, s.m >= 1.0)
 
 
 func dash(from: Vector2, to: Vector2, col: Color, peer: int) -> void:
@@ -72,6 +122,7 @@ func dash(from: Vector2, to: Vector2, col: Color, peer: int) -> void:
 	var a := from + Vector2(0, -12)
 	var b := to + Vector2(0, -12)
 	var dir := (b - a).normalized() if a != b else Vector2.RIGHT
+	fx.other = not _is_mine(peer)
 	fx._bolt_l([a, b], h, 0.16, 1.4)
 	fx._shape("slash", a, 4.0, c, 0.24, 0.0, b + dir * 10.0)
 	var f: SpriteFrames = fx.fx2_frames("slash_magenta", 26.0)
@@ -88,6 +139,7 @@ func dash(from: Vector2, to: Vector2, col: Color, peer: int) -> void:
 			fx._ghost_l(tex, from + spr.position, spr.offset, spr.scale, spr.flip_h, Color(c.r * 1.6, c.g * 0.9, c.b * 1.6), 0.35)
 	if _is_mine(peer):
 		fx.punch(0.0, 1.6, dir * 2.5)
+	fx.other = false
 
 
 # ---------------------------------------------------------------- 박자
@@ -127,26 +179,29 @@ func _burst(s: Show) -> void:
 	var r: float = spec[0]
 	var body := s.at + Vector2(0, -12)
 	var mine := s.m >= 1.0
-	fx.screen.flash(Color(1, 1, 1).lerp(c, 0.45), 0.38 * s.m, 0.35)
-	if fx._near_view(s.at, 400.0):
-		fx.screen.shock(s.at, r * 1.1, 0.016 * s.m, 0.6)
-	if mine:
-		fx.screen.chroma(0.012, 0.35)
-		fx.punch(0.065, 6.5)
-	else:
-		fx.punch(0.0, 2.5)
-	fx._shape("shock", s.at, r, c, 0.6, 0.0, 12.0)
-	fx._shape("shock", s.at, r * 0.6, Color.WHITE.lerp(c, 0.3), 0.4, 0.0, 6.0)
-	fx._shape("rays", body, r * 0.75, c, 0.5, s.rot, 16)
-	fx._pop_l(body, 14.0, Color.WHITE.lerp(c, 0.35), 0.18, true)
-	fx._emit(body, _hdr(c, 1.6), 36, 90.0, 280.0, 0.7, Vector2(0, 80), 1.4, 3.2, 6.0, 0.0, 160.0)
-	# 원래 궁극기 그림 (art 4. 궁극기 6종)
-	var uf: Array = spec[1]
+	if s.kind != "radiant_fall":
+		fx.screen.flash(Color(1, 1, 1).lerp(c, 0.45), 0.38 * s.m, 0.35)
+		if fx._near_view(s.at, 400.0):
+			fx.screen.shock(s.at, r * 1.1, 0.016 * s.m, 0.6)
+		if mine:
+			fx.screen.chroma(0.012, 0.35)
+			fx.punch(0.065, 6.5)
+		else:
+			fx.punch(0.0, 2.5)
+		fx._shape("shock", s.at, r, c, 0.6, 0.0, 12.0)
+		fx._shape("shock", s.at, r * 0.6, Color.WHITE.lerp(c, 0.3), 0.4, 0.0, 6.0)
+		fx._shape("rays", body, r * 0.75, c, 0.5, s.rot, 16)
+		fx._pop_l(body, 14.0, Color.WHITE.lerp(c, 0.35), 0.18, true)
+		fx._emit(body, _hdr(c, 1.6), 36, 90.0, 280.0, 0.7, Vector2(0, 80), 1.4, 3.2, 6.0, 0.0, 160.0)
+	# 원래 궁극기 그림 (art 4. 궁극기 6종). 새 화풍 그림이 있으면 그것만
+	var uf: Array = [] if _has_ult3(s.kind) else spec[1]
+	_ult3(s)
 	if not uf.is_empty():
 		var f: SpriteFrames = fx.fx2_frames(uf[0], 9.0)
 		if f != null:
 			fx._anim(f, s.at - Vector2(0, uf[3]), uf[1], Color(1.15, 1.15, 1.15), 0.0, uf[2])
-	_extra_art(s, "burst")
+	if s.kind != "radiant_fall":
+		_extra_art(s, "burst")
 	match s.kind:
 		"iron_citadel":
 			var dust: SpriteFrames = fx.fx2_frames("dust", 14.0)
@@ -181,23 +236,11 @@ func _burst(s: Show) -> void:
 			# 머리 위로 큰 종이 내려앉는 빛 (종소리 자체는 _toll)
 			fx._shape("pillar", s.at, 10.0, Color(1.0, 0.85, 0.45), 0.5, 0.0, 260.0)
 		"radiant_fall":
-			# 금빛 십자 빛살 + 공격 범위만큼 퍼지는 충격파 (빛기둥은 판정과 함께 Fx.play 로 따로 떨어진다)
+			# 먼저 하늘의 빛점만 터뜨리고, 실제 충돌은 낙하가 끝난 뒤 재생한다.
 			var gold := Color(1.0, 0.88, 0.5)
-			fx._shape("rays", body, 200.0, gold, 0.6, 0.0, 4)
-			fx._shape("rays", body, 120.0, Color(1.0, 0.97, 0.8), 0.5, PI * 0.25, 4)
-			fx._shape("shock", s.at, 280.0, gold, 0.7, 0.0, 5.0)
-			fx.screen.flash(Color(1.0, 0.95, 0.75), 0.45 * s.m, 0.4)
-			var bt: Texture2D = fx._burst_tex
-			if bt != null:
-				var sp := Sprite2D.new()
-				sp.texture = bt
-				sp.material = fx._add
-				sp.self_modulate = Color(1.6, 1.4, 0.8)
-				sp.offset = Vector2(0, -bt.get_height() * 0.45)
-				sp.position = s.pos
-				fx.add_child(sp)
-				fx._sprite_live.append([sp, 0.7, 0.7, 1.2])
-			fx._emit(body, Color(2.4, 2.0, 1.0), 40, 120.0, 300.0, 0.6, Vector2(0, 60), 1.2, 2.6, 6.0, 0.0, 120.0)
+			var sky := s.at + Vector2(0, -250)
+			fx._pop_l(sky, 16.0, Color(1.0, 0.96, 0.7), 0.18, true)
+			fx._emit(sky, Color(2.4, 2.0, 1.0), 18, 20.0, 70.0, 0.5, Vector2(0, 30), 1.0, 2.0, 0.0, 0.0, 30.0)
 		"legion":
 			var dust: SpriteFrames = fx.fx2_frames("dust", 14.0)
 			for k in 10:
@@ -207,6 +250,39 @@ func _burst(s: Show) -> void:
 				if dust != null:
 					fx._anim(dust, at, 1.0, Color(0.6, 0.9, 0.6), 0.0, false)
 			fx._emit(s.pos, Color(0.6, 2.4, 0.7), 40, 20.0, 70.0, 1.2, Vector2(0, -110), 1.2, 2.6, 46.0, 0.0, 20.0)
+
+
+## 광휘 강림: 하늘의 한 점이 커지며 내려와 바닥에 충돌한다.
+func _drop_impact(s: Show) -> void:
+	var gold := Color(1.0, 0.88, 0.5)
+	var body := s.at + Vector2(0, -12)
+	var mine := s.m >= 1.0
+	Sfx.play("boom")
+	fx.screen.flash(Color(1.0, 0.95, 0.75), 0.62 * s.m, 0.42)
+	fx._shape("shock", s.at, 280.0, gold, 0.75, 0.0, 13.0)
+	fx._shape("shock", s.at, 150.0, Color(1.0, 0.97, 0.8), 0.5, 0.0, 6.0)
+	fx._shape("rays", body, 210.0, gold, 0.65, 0.0, 4)
+	fx._shape("rays", body, 130.0, Color(1.0, 0.97, 0.8), 0.5, PI * 0.25, 4)
+	fx._ring_l(s.at, 280.0, Color(1.0, 0.75, 0.3), 0.55, 3.0)
+	fx._pop_l(body, 18.0, Color.WHITE, 0.2, true)
+	fx._emit(body, Color(2.4, 2.0, 1.0), 46, 120.0, 320.0, 0.7, Vector2(0, 80), 1.3, 3.0, 6.0, 0.0, 160.0)
+	_extra_art(s, "burst")
+	var bt: Texture2D = fx._burst_tex
+	if bt != null:
+		var sp := Sprite2D.new()
+		sp.texture = bt
+		sp.material = fx._add
+		sp.self_modulate = Color(1.8, 1.5, 0.8)
+		sp.offset = Vector2(0, -bt.get_height() * 0.45)
+		sp.position = s.at
+		fx.add_child(sp)
+		fx._sprite_live.append([sp, 0.8, 0.8, 1.35])
+	fx.screen.shock(s.at, 300.0, 0.022 * s.m, 0.65)
+	if mine:
+		fx.screen.chroma(0.014, 0.45)
+		fx.punch(0.08, 8.0, Vector2(0, 5))
+	else:
+		fx.punch(0.0, 3.0)
 
 
 func _beat(s: Show, i: int) -> void:
@@ -328,13 +404,27 @@ func _process(delta: float) -> void:
 	var i := 0
 	while i < _shows.size():
 		var s: Show = _shows[i]
+		fx.other = s.m < 1.0
 		s.t += delta
 		var p := _player(s.peer)
 		if p != null:
 			s.at = p.position
 		if s.beat < 0 and s.t >= LEAD:
 			s.beat = 0
-			_burst(s)
+			if s.m >= 1.0:
+				_burst(s)
+			else:
+				_ult3(s)
+		if s.m < 1.0:
+			# 남의 궁극기: 나머지 박자·여운은 그리지 않는다
+			if s.t >= s.total + 0.6:
+				_shows.remove_at(i)
+			else:
+				i += 1
+			continue
+		if s.kind == "radiant_fall" and not s.impact and s.t >= LEAD + DROP_TIME:
+			s.impact = true
+			_drop_impact(s)
 		if s.beat >= 0:
 			var bt: Array = BEATS.get(s.kind, [])
 			while s.beat < bt.size() and s.t >= bt[s.beat]:
@@ -356,6 +446,7 @@ func _process(delta: float) -> void:
 			_shows.remove_at(i)
 		else:
 			i += 1
+	fx.other = false
 	queue_redraw()
 
 
@@ -363,7 +454,9 @@ func _draw() -> void:
 	for s: Show in _shows:
 		var grow := clampf((s.t - LEAD) / 0.25, 0.0, 1.0)
 		var fade := clampf((s.total + 0.4 - s.t) / 0.6, 0.0, 1.0)
-		var a := fade * clampf(s.t / 0.1, 0.0, 1.0)
+		if s.m < 1.0:
+			continue
+		var a: float = fade * clampf(s.t / 0.1, 0.0, 1.0)
 		if a <= 0.0:
 			continue
 		var c := s.col
@@ -418,6 +511,17 @@ func _draw() -> void:
 				var cr := 7.0 * grow
 				draw_line(top + Vector2(0, -cr * 1.5), top + Vector2(0, cr), Color(2.8, 2.5, 1.4, 0.8 * a), 2.0)
 				draw_line(top + Vector2(-cr, -cr * 0.5), top + Vector2(cr, -cr * 0.5), Color(2.8, 2.5, 1.4, 0.8 * a), 2.0)
+				# 한 점으로 모인 빛이 커지면서 시전자에게 급강하한다.
+				var drop := clampf((s.t - LEAD) / DROP_TIME, 0.0, 1.0)
+				if s.t < LEAD:
+					drop = 0.0
+				var eased := 1.0 - pow(1.0 - drop, 3.0)
+				var orb := s.at + Vector2(0, -250.0 + 238.0 * eased)
+				var orad := 5.0 + 18.0 * drop
+				if not s.impact:
+					draw_line(orb + Vector2(0, -orad * 3.0), orb + Vector2(0, -orad), Color(2.4, 2.0, 0.9, 0.65 * a), 3.0)
+					draw_circle(orb, orad * 1.8, Color(1.0, 0.8, 0.25, 0.18 * a))
+					draw_circle(orb, orad, Color(3.0, 2.7, 1.3, 0.95 * a))
 			"legion":
 				# 시전 자리의 무덤 문(검은 구덩이 + 초록 테두리)은 2초쯤 남고, 시전자 둘레엔 넋 세 개가 돈다
 				var pit := clampf((2.2 - s.t) / 0.6, 0.0, 1.0) * grow
@@ -485,6 +589,8 @@ func _note(p: Vector2, col: Color) -> void:
 
 ## 새 그림이 있으면 덧붙인다 (assets/sprites/fx2/ult2_*). 없으면 아무것도 안 한다.
 func _extra_art(s: Show, phase: String) -> void:
+	if phase == "burst" and _has_ult3(s.kind):
+		return
 	var name := ""
 	var sc := 1.0
 	var lift := 10.0

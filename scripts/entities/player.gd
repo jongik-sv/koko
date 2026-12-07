@@ -50,6 +50,10 @@ var _contact_flag := false
 const BLEED_TIME := 30.0
 const REVIVE_TIME := 3.0
 const REVIVE_RANGE := 30.0
+## 두 번째 숨 (2026-12-07, 사용자: "죽은 뒤 10초 카운트 하고 살아나는 것으로"): 쓰러진 채 이만큼 센 뒤 50%로 일어난다.
+## 그동안은 보통 쓰러짐과 같아서 동료가 곁에 서면 더 빨리 일으킬 수 있고, 적은 쓰러진 사람을 노리지 않는다.
+const SECOND_WIND_TIME := 10.0
+var second_wind := false # 지금 쓰러짐이 두 번째 숨 대기인가 (bleed_t 가 남은 초)
 var downed := false
 var bleed_t := 0.0
 var revive_progress := 0.0
@@ -88,6 +92,36 @@ var ult_t := 0.0 # 궁극기 남은 시간 (HUD 표시용)
 var ult_total := 1.0
 var alive := true
 var autoplay := false
+## 무기 장식 그림(돌아가는 철퇴·낫·원반 등)을 붙일 곳. 혼자 하기의 AI 파티원 것은 옅은 층에 붙인다.
+## (협동에서는 그림이 그대로 참가자에게 가므로 바꾸지 않는다)
+var _dim_layers := {}
+const OTHER_SPRITE_A := 0.4
+
+
+func fx_parent(base: Node) -> Node:
+	if self == game.local_player or bool(game.get("_online")):
+		return base
+	var n: Node2D = _dim_layers.get(base)
+	if n == null or not is_instance_valid(n):
+		n = Node2D.new()
+		n.modulate = Color(1, 1, 1, OTHER_SPRITE_A)
+		base.add_child(n)
+		_dim_layers[base] = n
+	return n
+
+
+## AI 파티원: 이 사람을 따라다닌다 (null 이면 자동 플레이처럼 혼자 돌아다닌다)
+var follow: Player = null
+const FOLLOW_NEAR := 70.0 # 이 안에서는 자유롭게 싸운다
+const FOLLOW_FAR := 190.0 # 이보다 멀면 하던 일을 멈추고 돌아간다
+const FOLLOW_BLINK := 330.0 # 이보다 멀면 순간이동으로 따라잡는다
+## AI 파티원은 사람처럼 덜 피한다 (2026-12-08, 사용자: "좀 못 피하게 해. 사람처럼 어느 정도는 맞아야지").
+## 2초마다 주사위: AI_CARELESS 확률로 1.4초 동안 한눈판다 (투사체·적을 피하지 않고 하던 대로 움직인다).
+## 평소에도 적을 늦게 알아챈다 (피하는 거리 55 → AI_AVOID_R). 시험용 자동 플레이(follow 없음)는 그대로.
+const AI_CARELESS := 0.5
+const AI_AVOID_R := 32.0
+var _ai_roll_t := 0.0
+var _ai_lazy_t := 0.0
 var game: Node
 
 # 전투 상태
@@ -350,6 +384,8 @@ var _resonance := 0
 
 
 func on_cast(weapon_id: String) -> void:
+	if game != null and self != game.local_player:
+		_push_cast_pop(weapon_id)
 	if class_id != "mage":
 		return
 	if buffs.has("element") and weapon_id != _last_cast:
@@ -418,18 +454,19 @@ func take_damage(amount: float) -> void:
 			game.sync.push_event("shake", [1.2, false], peer_id)
 			game.fx.sfx(position, "hurt", peer_id)
 	if hp <= 0.0 and revives_left > 0:
-		# 성소 '두 번째 숨': 판마다 한 번 바로 일어난다
+		# 성소 '두 번째 숨': 판마다 한 번. 쓰러져서 SECOND_WIND_TIME 초를 센 뒤 일어난다 (_downed_tick)
 		revives_left -= 1
-		hp = max_hp * 0.5
-		invuln_t = 2.0
-		game.fx.play("cel_revive", position, 1.0, Color(1.3, 1.5, 1.3), 10.0, true, 0.0, 20.0)
-		game.fx.ring(position, 90.0, Color(0.5, 1.0, 0.7), 0.5)
-		game.enemies.clear_hazards()
-		if self == game.local_player:
-			game.hud.toast("두 번째 숨! 체력 50%로 일어났습니다")
-		elif game.sync != null:
-			game.sync.push_event("toast", ["두 번째 숨! 체력 50%로 일어났습니다"], peer_id)
-		print("[player] second wind t=%.0f class=%s" % [game.time, class_id])
+		hp = 0.0
+		alive = false
+		downed = true
+		second_wind = true
+		bleed_t = SECOND_WIND_TIME
+		revive_progress = 0.0
+		dash_t = 0.0
+		_sprite.play("death")
+		_tell("두 번째 숨: %d초 뒤 일어납니다" % int(SECOND_WIND_TIME))
+		print("[player] second wind wait t=%.0f class=%s" % [game.time, class_id])
+		died.emit(self)
 		return
 	if hp <= 0.0:
 		hp = 0.0
@@ -482,6 +519,7 @@ func add_shield(amount: float, t: float) -> void:
 
 func revive(ratio: float) -> void:
 	downed = false
+	second_wind = false
 	revive_progress = 0.0
 	alive = true
 	hp = max_hp * ratio
@@ -540,6 +578,7 @@ func tick(delta: float) -> void:
 		position += move_dir * speed() * (1.0 - 0.1 * st_chill_n) * delta
 	position = game.props.resolve(game.clamp_arena(position, radius), radius) # 벽과 맵 장애물
 	game.enemies.dmg_tag = "궁극기"
+	game.fx.other = self != game.local_player # 동료·AI 의 기술 이펙트는 내 화면에서 옅게
 	if ult_t > 0.0:
 		ult_t -= delta
 		_ult_tick(delta)
@@ -559,7 +598,9 @@ func tick(delta: float) -> void:
 	for w in weapons:
 		game.enemies.dmg_tag = w.id + ("*" if w.awakened else "")
 		w.update(delta)
+	_tick_cast_pops(delta)
 	game.enemies.dmg_tag = ""
+	game.fx.other = false
 	_tick_status(delta)
 	_animate(delta)
 
@@ -623,6 +664,7 @@ func drink_potion() -> bool:
 	potion_cd = POTION_CD
 	var got := heal(max_hp * POTION_HEAL)
 	game.fx.ring(position + Vector2(0, -10), 20.0, Color(0.4, 1.0, 0.55), 0.35)
+	game.fx.play("heal_potion", position, 0.8, Color(1.15, 1.15, 1.15), 12.0, true, 0.0, 16.0)
 	print("[player] potion peer=%d +%.0f left=%d t=%.0f" % [peer_id, got, potions, game.time])
 	return true
 
@@ -754,7 +796,7 @@ func cast_ult() -> void:
 			_ult_hits = 0
 			for p: Player in game.players:
 				if p.alive and p.position.distance_to(position) < 220.0:
-					p.heal(p.max_hp * 0.15)
+					p.heal(p.max_hp * 0.15 * (Game.AI_HEAL if follow != null else 1.0))
 			line = "2초 동안 빛기둥 %d개가 강한 적부터 내리꽂힘" % int(RADIANT_TIME / RADIANT_GAP)
 		"legion":
 			ult_total = 10.0
@@ -982,7 +1024,7 @@ func _animate(delta: float) -> void:
 func _draw() -> void:
 	if downed:
 		# 쓰러짐: 남은 시간 고리(빨강) + 부활 진행 고리(초록)
-		draw_arc(Vector2(0, -12), 14.0, -PI * 0.5, -PI * 0.5 + TAU * bleed_t / BLEED_TIME, 32, Color(2.0, 0.4, 0.4, 0.8), 1.5)
+		draw_arc(Vector2(0, -12), 14.0, -PI * 0.5, -PI * 0.5 + TAU * bleed_t / bleed_max(), 32, Color(0.6, 2.2, 1.0, 0.9) if second_wind else Color(2.0, 0.4, 0.4, 0.8), 1.5)
 		if revive_progress > 0.0:
 			draw_arc(Vector2(0, -12), 18.0, -PI * 0.5, -PI * 0.5 + TAU * revive_progress, 32, Color(0.6, 2.4, 1.0), 2.5)
 		draw_arc(Vector2.ZERO, REVIVE_RANGE, 0.0, TAU, 40, Color(0.6, 1.6, 0.9, 0.35), 1.0)
@@ -990,11 +1032,17 @@ func _draw() -> void:
 	if not alive:
 		return
 	# 오라: 가장자리 선 + 아주 옅은 안쪽 (여러 개가 겹쳐도 바닥이 회색으로 덮이지 않게 안쪽은 가장 작은 것만)
+	# 동료·AI 는 버프 오라(세 번째 값 true: 질주의 찬가·전투의 종)만 그린다. 공격 범위 원까지 그리면 화면이 원으로 덮인다
+	var mine: bool = self == game.local_player
 	var inner := -1
 	for i in auras.size():
+		if not mine and not (auras[i].size() > 2 and auras[i][2]):
+			continue
 		if inner < 0 or auras[i][0] < auras[inner][0]:
 			inner = i
 	for i in auras.size():
+		if not mine and not (auras[i].size() > 2 and auras[i][2]):
+			continue
 		var c: Color = auras[i][1]
 		var r: float = auras[i][0]
 		draw_arc(Vector2.ZERO, r, 0.0, TAU, 64, Color(c.r * 1.6, c.g * 1.6, c.b * 1.6, 0.5), 1.0)
@@ -1006,11 +1054,80 @@ func _draw() -> void:
 	# 발밑 체력 막대: 동료만. 내 체력은 HUD 의 체력 구슬이 보여 준다
 	if game != null and self == game.local_player:
 		return
+	_draw_cast_pops()
 	var w := 20.0
 	draw_rect(Rect2(-w * 0.5, 3, w, 2.5), Color(0.1, 0.05, 0.1, 0.9))
 	draw_rect(Rect2(-w * 0.5, 3, w * hp / max_hp, 2.5), Color(1.8, 0.3, 0.35))
 	if shield > 0.0:
 		draw_rect(Rect2(-w * 0.5, 6, w * minf(shield / max_hp, 1.0), 1.5), Color(1.6, 1.8, 2.4))
+
+
+## 동료·AI 가 기술을 쓰면 머리 위에 그 기술 아이콘이 잠깐 떠오른다 (2026-12-08, 사용자 요청).
+## 기술이 저절로 자주 나가므로 너무 어지럽지 않게: 같은 기술은 CAST_SAME 초에 한 번, 새 아이콘은 CAST_GAP 초 간격,
+## 머리 위에는 최대 CAST_MAX 개. 방장·혼자 하기 화면에서만 보인다 (참가자 화면에는 아직 없음).
+const CAST_LIFE := 0.9
+const CAST_GAP := 0.3
+const CAST_SAME := 2.5
+const CAST_MAX := 2
+const CAST_PX := 20.0
+static var _cast_icons := {} # 무기 id -> Texture2D (없으면 null)
+var _cast_pops: Array = [] # [Texture2D, 지난 시간]
+var _cast_last := {} # 무기 id -> 마지막으로 띄운 game.time
+var _cast_wait := 0.0
+
+
+## 아이콘을 띄우지 않는 기술 (사용자: 안 보여도 된다)
+##   바닥에 까는 것: 불씨 등잔 불길, 역병 안개 독구름
+##   몸 주위를 도는 것: 철퇴 사슬, 서리 고리, 성광 원반, 회전 낫
+const CAST_SKIP := ["ember_lantern", "plague_cloud", "flail", "frost_ring", "holy_disc", "spin_scythe"]
+
+
+func _push_cast_pop(wid: String) -> void:
+	if wid in CAST_SKIP:
+		return
+	if _cast_wait > 0.0 or game.time - float(_cast_last.get(wid, -99.0)) < CAST_SAME:
+		return
+	if not _cast_icons.has(wid):
+		var path := str(Upgrades.WEAPONS.get(wid, {}).get("icon", ""))
+		_cast_icons[wid] = load(path) if path != "" and ResourceLoader.exists(path) else null
+	var tex: Texture2D = _cast_icons[wid]
+	if tex == null:
+		return
+	_cast_last[wid] = game.time
+	_cast_wait = CAST_GAP
+	_cast_pops.append([tex, 0.0])
+	if _cast_pops.size() > CAST_MAX:
+		_cast_pops.remove_at(0)
+
+
+func _tick_cast_pops(delta: float) -> void:
+	_cast_wait = maxf(_cast_wait - delta, 0.0)
+	if _cast_pops.is_empty():
+		return
+	for c: Array in _cast_pops:
+		c[1] = float(c[1]) + delta
+	while not _cast_pops.is_empty() and float(_cast_pops[0][1]) >= CAST_LIFE:
+		_cast_pops.remove_at(0)
+
+
+func _draw_cast_pops() -> void:
+	var col: Color = ClassDefs.DEFS.get(class_id, {}).get("color", Color.WHITE)
+	for i in _cast_pops.size():
+		var tex: Texture2D = _cast_pops[i][0]
+		var t: float = _cast_pops[i][1]
+		var u := t / CAST_LIFE
+		# 튀어 오르며 커졌다가 위로 떠오르며 사라진다. 두 개면 옆으로 나란히
+		var pop := minf(t / 0.12, 1.0)
+		var sc := 0.6 + 0.4 * pop + (0.25 * (1.0 - (t - 0.12) / 0.15) if t > 0.12 and t < 0.27 else 0.0)
+		var a := 1.0 if u < 0.65 else 1.0 - (u - 0.65) / 0.35
+		var off := (float(i) - float(_cast_pops.size() - 1) * 0.5) * (CAST_PX + 4.0)
+		var c := Vector2(off, -50.0 - u * 8.0)
+		var r := CAST_PX * 0.5 * sc + 2.5
+		draw_circle(c, r, Color(0.04, 0.03, 0.07, 0.55 * a))
+		draw_arc(c, r, 0.0, TAU, 20, Color(col.r * 1.4, col.g * 1.4, col.b * 1.4, 0.9 * a), 1.2)
+		var ts := tex.get_size()
+		var k := CAST_PX * sc / maxf(ts.x, ts.y)
+		draw_texture_rect(tex, Rect2(c - ts * k * 0.5, ts * k), false, Color(1.8, 1.8, 1.8, a)) # 밝게 (이펙트 그림이라 원래 어둡다)
 
 
 ## 방장 쪽에서 본 원격(참가자) 플레이어인가
@@ -1038,9 +1155,36 @@ func _downed_tick(delta: float) -> void:
 	else:
 		revive_progress = maxf(revive_progress - delta * 0.2, 0.0)
 	if bleed_t <= 0.0:
+		if second_wind:
+			_second_wind_up()
+			return
 		downed = false
 		game.hud.toast("%s 완전히 쓰러졌습니다" % display_name)
 	queue_redraw()
+
+
+## 두 번째 숨: 셈이 끝나 체력 50%로 일어난다
+func _second_wind_up() -> void:
+	revive(0.5)
+	game.fx.ring(position, 90.0, Color(0.5, 1.0, 0.7), 0.5)
+	# 불사조 부활 (그림 바닥 고리가 칸 아래쪽 85%: 발밑에 맞춘다)
+	game.fx.play("rebirth_phoenix", position, 1.0, Color(1.2, 1.15, 1.1), 9.0, true, 0.0, 44.0)
+	game.enemies.clear_hazards()
+	_tell("두 번째 숨! 체력 50%로 일어났습니다")
+	print("[player] second wind t=%.0f class=%s" % [game.time, class_id])
+
+
+## 이 플레이어 화면에 짧은 알림 (방장 자신은 바로, 참가자는 이벤트로)
+func _tell(msg: String) -> void:
+	if self == game.local_player:
+		game.hud.toast(msg)
+	elif game.sync != null:
+		game.sync.push_event("toast", [msg], peer_id)
+
+
+## 쓰러짐 고리·막대의 꽉 찬 길이 (두 번째 숨은 10초, 보통 쓰러짐은 30초)
+func bleed_max() -> float:
+	return SECOND_WIND_TIME if second_wind else BLEED_TIME
 
 
 ## 참가자: 내 입력을 방장에게 보낸다 (판정은 방장이 한다)
@@ -1095,6 +1239,8 @@ func apply_state(st: Array) -> void:
 	if st.size() > 26:
 		potions = st[25]
 		potion_cd = st[26]
+	if st.size() > 27:
+		second_wind = st[27]
 	if anim != _last_anim:
 		_last_anim = anim
 		_sprite.play(anim)
@@ -1138,15 +1284,37 @@ func _bot_input(delta: float) -> Vector2:
 	# 묶이면 점멸로 푼다 (사람도 그렇게 하도록 안내)
 	if st_root_t > 0.0 and blink_cd <= 0.0:
 		blink(_bot_dir.normalized() * BLINK_DIST)
+	var ai := follow != null
+	if ai:
+		_ai_roll_t -= delta
+		_ai_lazy_t -= delta
+		if _ai_roll_t <= 0.0:
+			_ai_roll_t = 2.0
+			if GameRng.rng.randf() < AI_CARELESS:
+				_ai_lazy_t = 1.4
+	var lazy := ai and _ai_lazy_t > 0.0
 	# 날아오는 냉기 구슬은 옆으로 비켜 피한다 (사람도 보고 피할 수 있는 속도)
-	var dodge: Vector2 = game.enemies.shot_dodge(position + Vector2(0, -10), 46.0)
+	var dodge: Vector2 = Vector2.ZERO if lazy else game.enemies.shot_dodge(position + Vector2(0, -10), 46.0)
 	if dodge != Vector2.ZERO:
 		return dodge
+	# AI 파티원: 멀어지면 돌아가고, 아주 멀면 순간이동
+	var lead := Vector2.ZERO
+	if follow != null and is_instance_valid(follow) and (follow.alive or follow.downed):
+		var to_l := follow.position - position
+		var dl := to_l.length()
+		if dl > FOLLOW_BLINK and blink_cd <= 0.0:
+			blink(to_l / dl * BLINK_DIST)
+		if dl > FOLLOW_FAR:
+			return (to_l / dl + game.props.push(position) * 0.5).limit_length(1.0)
+		if dl > FOLLOW_NEAR:
+			lead = to_l / dl * clampf((dl - FOLLOW_NEAR) / (FOLLOW_FAR - FOLLOW_NEAR), 0.0, 1.0)
 	# 닫힌 경기장: 벽에 몰리지 않게 벽 가까이에서는 안쪽으로 민다 (사람도 구석을 피한다)
 	var wall: Vector2 = _wall_push() + game.props.push(position) # 맵 장애물도 벽처럼 피한다
 	if wall != Vector2.ZERO and _bot_dir.dot(wall) < 0.0:
 		_bot_dir = _bot_dir.bounce(wall.normalized())
-	game.enemies.in_radius(position, 55.0, _tmp)
+	_tmp.clear()
+	if not lazy:
+		game.enemies.in_radius(position, AI_AVOID_R if ai else 55.0, _tmp)
 	if not _tmp.is_empty():
 		var away := Vector2.ZERO
 		for e: EnemyManager.Enemy in _tmp:
@@ -1154,17 +1322,28 @@ func _bot_input(delta: float) -> Vector2:
 			away += d / maxf(d.length_squared(), 1.0)
 		away = away.normalized() + wall * 1.5
 		# 둘러싸이면 점멸로 빠져나간다
-		if _tmp.size() >= 5 and blink_cd <= 0.0:
+		if _tmp.size() >= (7 if ai else 5) and blink_cd <= 0.0:
 			blink(away.normalized() * BLINK_DIST)
-		return (away.normalized() + away.normalized().orthogonal() * 0.6 + _bot_dir * 0.2).limit_length(1.0)
+		return (away.normalized() + away.normalized().orthogonal() * 0.6 + _bot_dir * 0.2 + lead * 1.2).limit_length(1.0)
 	var gem: Variant = game.pickups.nearest_gem(position, 300.0)
+	if follow != null and is_instance_valid(follow):
+		# AI 파티원: 보석은 따라다니는 사람 근처 것만 줍고, 할 일이 없으면 그 사람 곁(자리 하나씩)으로
+		if gem != null and (gem as Vector2).distance_to(follow.position) > FOLLOW_FAR * 0.8:
+			gem = null
+		if gem == null:
+			var slot: Vector2 = follow.position + Vector2.RIGHT.rotated(TAU * float(peer_id % 3) / 3.0 + game.time * 0.25) * 48.0
+			var ts := slot - position
+			return (ts / maxf(ts.length(), 24.0) + wall).limit_length(1.0) if ts.length() > 8.0 else Vector2.ZERO
 	if gem != null:
-		return ((gem - position).normalized() + wall).limit_length(1.0)
-	return (_bot_dir + wall).limit_length(1.0)
+		return ((gem - position).normalized() + wall + lead).limit_length(1.0)
+	return (_bot_dir + wall + lead).limit_length(1.0)
 
 
 ## 자동 조작 + 맵 장애물: 앞의 바위는 돌아가고, 바위에 걸려 0.5초 동안 거의 못 움직이면 방향을 바꾼다
 func _bot_move(delta: float) -> Vector2:
+	# 시험 --idle: 내 캐릭터는 자동으로 고르기·궁극기만 하고 제자리에 서 있다 (가만히 있을 때 난이도 재기)
+	if follow == null and "--idle" in OS.get_cmdline_user_args():
+		return Vector2.ZERO
 	var mv := _bot_input(delta)
 	if mv == Vector2.ZERO:
 		_bot_stuck_t = 0.0

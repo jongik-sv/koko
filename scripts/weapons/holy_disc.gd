@@ -29,7 +29,7 @@ func update(delta: float) -> void:
 		s.material = m
 		s.scale = Vector2.ONE * 0.45
 		s.self_modulate = Color(2.0, 1.7, 0.9)
-		game.projectiles.add_child(s)
+		player.fx_parent(game.projectiles).add_child(s)
 		_discs.append(s)
 	_angle += delta * (2.6 + level * 0.15)
 	_anim += delta * 12.0

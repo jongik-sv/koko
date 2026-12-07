@@ -26,7 +26,7 @@ func fire() -> void:
 		s.offset = Vector2(0, -24)
 		s.scale = Vector2.ONE * 0.8
 		s.self_modulate = Color(1.6, 0.4, 1.3, 0.55)
-		game.projectiles.add_child(s)
+		player.fx_parent(game.projectiles).add_child(s)
 		_clones.append(s)
 	game.fx.ring(player.position, 30.0, player.cdef.color, 0.3)
 

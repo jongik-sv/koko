@@ -8,7 +8,7 @@ func update(_delta: float) -> void:
 	for p: Player in game.players:
 		if p.alive and p.position.distance_to(player.position) <= r:
 			p.apply_buff("hymn", 0.3, {"speed": (0.1 + level * 0.02) * mult, "magnet": (0.3 + level * 0.05) * mult})
-	player.auras.append([r, Color(0.25, 0.89, 1.0)])
+	player.auras.append([r, Color(0.25, 0.89, 1.0), true]) # true: 버프 오라 (동료 화면에도 보인다)
 
 
 func next_desc() -> String:

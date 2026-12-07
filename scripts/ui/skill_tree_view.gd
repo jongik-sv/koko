@@ -28,7 +28,14 @@ const ELEM_ICON := {
 const ELEM_NAME := {
 	"fire": "화염", "light": "번개", "cold": "서리", "holy": "신성", "phys": "물리", "blade": "칼날", "dark": "암흑", "poison": "독",
 }
-## 능력치 노드 -> 그린 기호
+## 능력치 노드 -> 그림 (둥근 판까지 그려진 48×48). 그림이 없으면 STAT_GLYPH 기호로 그린다
+const STAT_TEX := {
+	"hp": "icons/stat_hp.png", "armor": "icons/stat_armor.png", "might": "icons/stat_might.png",
+	"crit": "icons/stat_crit.png", "ult_charge": "icons/stat_crit.png", "speed": "icons/stat_speed.png",
+	"magnet": "icons/stat_magnet.png", "duration": "icons/stat_duration.png", "ult_time": "icons/stat_duration.png",
+	"status": "icons/stat_status.png", "minion": "icons/stat_minion.png",
+}
+## 능력치 노드 -> 그린 기호 (그림이 없을 때)
 const STAT_GLYPH := {
 	"hp": "heart", "armor": "shield", "might": "sword", "crit": "star", "speed": "boots", "magnet": "magnet",
 	"duration": "hourglass", "status": "swirl", "minion": "skull", "ult_charge": "star", "ult_time": "hourglass",
@@ -38,16 +45,17 @@ const ALTAR_SHORT := {
 	"s_hp": "등급마다 체력 +5%", "s_might": "등급마다 피해 +5%", "s_gold": "등급마다 금화 +10%",
 	"s_reroll": "다시 뽑기 +1번", "s_banish": "카드 지우기 +1번", "s_pick": "시작 카드 +1장", "s_revive": "쓰러지면 한 번 일어남",
 }
-## 성소 제단 -> [아이콘, 색]
+## 성소 제단 -> [아이콘, 색]. 그림(받침돌까지 그려진 64×64)이 없으면 glyph 로 그린다
 const ALTAR := {
-	"s_hp": [{"glyph": "heart"}, Color(1.0, 0.4, 0.45)],
-	"s_might": [{"glyph": "sword"}, Color(1.0, 0.62, 0.3)],
-	"s_gold": [{"tex": "items/coin.png"}, Color(1.0, 0.82, 0.3)],
-	"s_reroll": [{"glyph": "dice"}, Color(0.4, 0.85, 1.0)],
-	"s_banish": [{"glyph": "candle"}, Color(0.75, 0.55, 1.0)],
-	"s_pick": [{"glyph": "card"}, Color(0.45, 1.0, 0.8)],
-	"s_revive": [{"glyph": "ankh"}, Color(0.6, 1.0, 0.55)],
+	"s_hp": [{"tex": "icons/sanct_s_hp.png", "glyph": "heart"}, Color(1.0, 0.4, 0.45)],
+	"s_might": [{"tex": "icons/sanct_s_might.png", "glyph": "sword"}, Color(1.0, 0.62, 0.3)],
+	"s_gold": [{"tex": "icons/sanct_s_gold.png", "glyph": "star"}, Color(1.0, 0.82, 0.3)],
+	"s_reroll": [{"tex": "icons/sanct_s_reroll.png", "glyph": "dice"}, Color(0.4, 0.85, 1.0)],
+	"s_banish": [{"tex": "icons/sanct_s_banish.png", "glyph": "candle"}, Color(0.75, 0.55, 1.0)],
+	"s_pick": [{"tex": "icons/sanct_s_pick.png", "glyph": "card"}, Color(0.45, 1.0, 0.8)],
+	"s_revive": [{"tex": "icons/sanct_s_revive.png", "glyph": "ankh"}, Color(0.6, 1.0, 0.55)],
 }
+const ALTAR_TEX := "icons/sanct_altar.png"
 
 
 # ================================================================ 도우미
@@ -118,7 +126,7 @@ class K:
 				return {"tex": weapon_icon(k.get_slice(":", 1)), "badge": k.get_slice(":", 0)}
 		for k: String in mods:
 			if STAT_GLYPH.has(k):
-				return {"glyph": STAT_GLYPH[k]}
+				return {"tex": STAT_TEX[k], "glyph": STAT_GLYPH[k], "disc": true}
 		return {"glyph": "star"}
 
 	static func weapon_icon(wid: String) -> String:
@@ -163,12 +171,22 @@ class K:
 				var sz := src.size * k
 				ci.draw_texture_rect_region(t, Rect2(r.get_center() - sz * 0.5, sz), src, mod)
 			else:
-				glyph(ci, "star", r.get_center(), minf(r.size.x, r.size.y), mod)
+				glyph(ci, str(spec.get("glyph", "star")), r.get_center(), minf(r.size.x, r.size.y), mod)
 		else:
 			glyph(ci, str(spec.get("glyph", "star")), r.get_center(), minf(r.size.x, r.size.y), mod)
 		var bdg := str(spec.get("badge", ""))
 		if bdg != "":
 			badge(ci, bdg, r.position + r.size * Vector2(0.82, 0.82), r.size.x * 0.34, mod)
+
+	## 성소 제단 머리 그림 (그림이 없으면 그린 기호). c 가운데, s 칸 크기
+	static func altar_icon(ci: CanvasItem, c: Vector2, s: float, mod := Color.WHITE) -> void:
+		var t := tex(ALTAR_TEX)
+		if t == null:
+			glyph(ci, "altar", c, s, mod)
+			return
+		var k := maxf(floorf(s / t.get_height() * 2.0) * 0.5, 0.5) # 반 배수로 맞춰 점이 고르게
+		var sz := t.get_size() * k
+		ci.draw_texture_rect(t, Rect2((c - sz * 0.5).round(), sz), false, mod)
 
 	## 무기 강화 표시 (아이콘 오른쪽 아래 작은 동그라미)
 	static func badge(ci: CanvasItem, kind: String, c: Vector2, s: float, mod: Color) -> void:
@@ -448,7 +466,7 @@ class Tab extends Control:
 				draw_rect(Rect2(0, size.y - 3 - k * 3, size.x, 3), Color(col.r, col.g, col.b, 0.05 * (6 - k)))
 		if cls == "":
 			var fl := 0.85 + 0.15 * sin(_t * 9.0) if selected else 0.6
-			K.glyph(self, "altar", size * 0.5 + Vector2(0, 1), minf(size.x, size.y) * 0.8, Color(fl, fl, fl, 1.0))
+			K.altar_icon(self, size * 0.5 + Vector2(0, 1), minf(size.x, size.y) * 0.8, Color(fl, fl, fl, 1.0))
 
 	func _gui_input(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton:
@@ -582,7 +600,7 @@ class Header extends Control:
 		var h := size.y
 		draw_circle(Vector2(26, h * 0.5), 19.0, Color(GD.r, GD.g, GD.b, 0.1))
 		var fl := 0.88 + 0.12 * sin(_t * 8.0)
-		K.glyph(self, "altar", Vector2(26, h * 0.5), 30.0, Color(fl, fl, fl))
+		K.altar_icon(self, Vector2(26, h * 0.5), 32.0, Color(fl, fl, fl))
 		K.text(self, Vector2(54, 5), "성소", 14, GD)
 		K.text(self, Vector2(54, 25), "모든 직업이 함께 쓰는 제단 · 해골 금화로 올립니다", 9, MUTE, -1, 0, 2)
 		var note := ["해골 금화: 판이 끝날 때 생존 시간·주운 금화만큼 (이기면 1.5배)", "체력·피해 제단은 협동 균형 때문에 각 +25% 까지"]
@@ -756,7 +774,7 @@ class SkillTree extends Control:
 		var s: String = st.st
 		var ult := i == 4
 		var ico := K.node_icon(nd)
-		var shaped := ico.has("tex") and not ult # 무기에 붙는 노드 = 육각형, 능력치 = 동그라미
+		var shaped := ico.has("badge") and not ult # 무기에 붙는 노드 = 육각형, 능력치 = 동그라미
 		var pulse := 0.5 + 0.5 * sin(_t * 4.0 + b * 1.3 + i * 0.7)
 		var sel := cur == Vector2i(b, i)
 		# 겉 빛
@@ -813,7 +831,9 @@ class SkillTree extends Control:
 			"order":
 				mod = Color(0.32, 0.31, 0.36, 0.85)
 		var isz := r * (1.25 if ult else 1.3)
-		K.draw_icon(self, ico, Rect2(p - Vector2(isz, isz) * 0.5, Vector2(isz, isz)), mod)
+		if ico.get("disc", false) and K.tex(str(ico.tex)) != null:
+			isz = 24.0 # 그림에 둥근 판이 있다: 안쪽 고리를 덮게 (48 의 딱 절반)
+		K.draw_icon(self, ico, Rect2((p - Vector2(isz, isz) * 0.5).round(), Vector2(isz, isz)), mod)
 		if ult:
 			K.crown(self, p + Vector2(0, -r - 3.0), 13.0, GD if s == "have" else (GD.darkened(0.2) if s in ["can", "swap"] else Color(0.4, 0.36, 0.3)))
 		if s == "order":
@@ -948,23 +968,31 @@ class Altars extends Control:
 		if hov or sel:
 			bg = bg.lightened(0.05)
 		draw_rect(r, bg)
-		# 받침대 (돌 제단) + 떠 있는 아이콘
+		# 받침대 (돌 제단) + 떠 있는 아이콘. 제단 그림이 있으면 받침돌까지 그림 하나로
 		var cx := r.position.x + r.size.x * 0.5
 		var base_y := r.position.y + 46.0
-		var stone := Color(0.34, 0.31, 0.3) if rank > 0 else Color(0.22, 0.2, 0.21)
-		draw_rect(Rect2(cx - 22, base_y, 44, 5), stone.darkened(0.25))
-		draw_rect(Rect2(cx - 15, base_y - 9, 30, 9), stone)
-		draw_rect(Rect2(cx - 19, base_y - 12, 38, 4), stone.lightened(0.15))
+		var spec: Dictionary = ALTAR[d.id][0]
+		var whole := K.tex(str(spec.get("tex", ""))) != null
 		var lit := rank > 0
 		var pulse := 0.5 + 0.5 * sin(_t * 2.5 + i)
 		var ic := Vector2(cx, base_y - 26 + sin(_t * 2.0 + i * 0.8) * 1.5)
+		if whole:
+			ic = Vector2(cx, base_y - 24) # 그림 속 문장 높이
+		else:
+			var stone := Color(0.34, 0.31, 0.3) if rank > 0 else Color(0.22, 0.2, 0.21)
+			draw_rect(Rect2(cx - 22, base_y, 44, 5), stone.darkened(0.25))
+			draw_rect(Rect2(cx - 15, base_y - 9, 30, 9), stone)
+			draw_rect(Rect2(cx - 19, base_y - 12, 38, 4), stone.lightened(0.15))
 		if lit:
 			draw_circle(ic, 15.0 + 2.0 * pulse, Color(ac.r, ac.g, ac.b, 0.1 + 0.06 * pulse))
 			draw_circle(ic, 10.0, Color(ac.r, ac.g, ac.b, 0.14))
 		else:
 			draw_circle(ic, 12.0, Color(ac.r, ac.g, ac.b, 0.06))
-		var spec: Dictionary = ALTAR[d.id][0]
-		K.draw_icon(self, spec, Rect2(ic - Vector2(13, 13), Vector2(26, 26)), Color.WHITE if (lit or afford) else Color(0.55, 0.53, 0.6))
+		var imod := Color.WHITE if (lit or afford) else Color(0.55, 0.53, 0.6)
+		if whole:
+			K.draw_icon(self, spec, Rect2(Vector2(roundf(cx - 24.0), base_y - 43.0), Vector2(48, 48)), imod)
+		else:
+			K.draw_icon(self, spec, Rect2(ic - Vector2(13, 13), Vector2(26, 26)), imod)
 		# 이름, 등급 점, 값
 		K.text(self, r.position + Vector2(2, 53), str(d.name), 10, ac.lightened(0.2) if lit else Color(0.85, 0.82, 0.92), r.size.x - 4, 1)
 		var pw := 9.0
