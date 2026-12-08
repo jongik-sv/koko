@@ -27,6 +27,14 @@ func fire() -> void:
 		hit(e, 26.0 + level * 9.0)
 
 
+func stats() -> Array:
+	return [
+		["피해", dmg(26.0 + level * 9.0), ""],
+		["범위", (54.0 + level * 3.0) * area() * aw(1.0, 1.3), "px"],
+		["재사용", base_cooldown() * cd_mult(), "초"],
+	]
+
+
 func next_desc() -> String:
 	if level == 0:
 		return "앞쪽 반원을 사슬 닻으로 휩쓸어 적을 끌어당깁니다."

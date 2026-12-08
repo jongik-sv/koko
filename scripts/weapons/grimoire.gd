@@ -24,6 +24,17 @@ func fire() -> void:
 		}))
 
 
+func stats() -> Array:
+	var s := [
+		["피해", dmg(14.0 + level * 5.0), ""],
+		["페이지", count(), "장"],
+	]
+	if not awakened:
+		s.append(["관통", 2, ""])
+	s.append(["재사용", base_cooldown() * cd_mult(), "초"])
+	return s
+
+
 func next_desc() -> String:
 	if level == 0:
 		return "룬 페이지가 날아가 가장 강한 적을 쫓아갑니다."

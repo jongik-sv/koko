@@ -62,6 +62,8 @@ func show_cut(kind: String, peer_name: String, mine: bool) -> void:
 	if g != null and g.has_method("test_shot") and String(g.get("shot_dir")) != "":
 		get_tree().create_timer(0.35).timeout.connect(func() -> void: if is_instance_valid(g): g.test_shot("ult_" + kind))
 		get_tree().create_timer(0.9).timeout.connect(func() -> void: if is_instance_valid(g): g.test_shot("ult_" + kind + "_b"))
+		get_tree().create_timer(2.5).timeout.connect(func() -> void: if is_instance_valid(g): g.test_shot("ult_" + kind + "_c"))
+		get_tree().create_timer(5.0).timeout.connect(func() -> void: if is_instance_valid(g): g.test_shot("ult_" + kind + "_d"))
 
 
 ## 시전자가 보낸 정확한 한 줄(성장으로 바뀐 수치 포함)로 내 띠의 설명을 바꾼다. 내 띠가 없으면 false

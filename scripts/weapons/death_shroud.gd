@@ -31,6 +31,14 @@ func update(delta: float) -> void:
 		game.enemies.damage(e, dmg(3.0 + level * 1.5), Vector2.INF, 0.0, false, true, player, Elem.POISON)
 
 
+func stats() -> Array:
+	return [
+		["피해", dmg(3.0 + level * 1.5) / 0.5, "/초"],
+		["처치 치유", 0.3 + level * 0.1, ""],
+		["반경", radius(), "px"],
+	]
+
+
 func next_desc() -> String:
 	if level == 0:
 		return "주변 적에게 계속 피해. 장막 안에서 적이 죽으면 체력 회복."

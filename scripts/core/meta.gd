@@ -11,7 +11,10 @@ extends RefCounted
 
 ## 노드 비용 (갈래 안 순서대로). 갈래 하나 = 9포인트
 const COST := [1, 1, 2, 2, 3]
-const MAX_CLASS_LEVEL := 20
+## 2026-12-08 (사용자: "스킬 트리를 더 확대하자. 체력 또는 공격력에 영향을 주는 패시브 스킬까지 찍도록"):
+## 직업마다 네 번째 갈래 '단련'(체력·피해 능력치, 궁극 없음)을 더하고 최대 레벨 20 → 30.
+## 다 찍으려면 직업 갈래 셋(궁극 하나만이라 9+9+9-6=21) + 단련 9 = 30
+const MAX_CLASS_LEVEL := 30
 
 ## 직업 -> 갈래 3개. 갈래: {id, name, color, nodes: [[이름, 설명, mods] x5]}. 노드 id = 갈래 id + 번호 (예: mage_fire_3)
 const TREES := {
@@ -37,6 +40,13 @@ const TREES := {
 			["산산조각", "서리 고리를 들고 시작", {"start:frost_ring": 1}],
 			["궁극 · 영구 동토", "룬 폭주가 주변 적을 2초 얼림 (큰 적은 무력화 게이지)", {"cap": "freeze:cold", "ult_time": 0.2}],
 		]},
+		{"id": "mage_core", "name": "단련", "color": Color(0.92, 0.9, 0.98), "nodes": [
+			["단단한 몸", "최대 체력 +6%", {"hp": 0.06}],
+			["날 선 공격", "피해량 +6%", {"might": 0.06}],
+			["강철 심장", "최대 체력 +10%", {"hp": 0.1}],
+			["필살의 힘", "피해량 +10%", {"might": 0.1}],
+			["영웅의 기백", "최대 체력 +8%, 피해량 +8%", {"hp": 0.08, "might": 0.08}],
+		]},
 	],
 	"knight": [
 		{"id": "knight_guard", "name": "수호", "color": Color(0.56, 0.7, 1.0), "nodes": [
@@ -59,6 +69,13 @@ const TREES := {
 			["연속 돌진", "방패 돌진 재사용 25% 빠르게", {"cd:shield_rush": 0.25}],
 			["충각", "방패 돌진 피해 +30%", {"dmg:shield_rush": 0.3}],
 			["궁극 · 돌격 명령", "궁극기 충전 +25%, 성채가 주변 적을 2초 얼어붙게 함", {"cap": "freeze:phys", "ult_charge": 0.25}],
+		]},
+		{"id": "knight_core", "name": "단련", "color": Color(0.92, 0.9, 0.98), "nodes": [
+			["단단한 몸", "최대 체력 +6%", {"hp": 0.06}],
+			["날 선 공격", "피해량 +6%", {"might": 0.06}],
+			["강철 심장", "최대 체력 +10%", {"hp": 0.1}],
+			["필살의 힘", "피해량 +10%", {"might": 0.1}],
+			["영웅의 기백", "최대 체력 +8%, 피해량 +8%", {"hp": 0.08, "might": 0.08}],
 		]},
 	],
 	"hunter": [
@@ -83,6 +100,13 @@ const TREES := {
 			["그림자 칼", "그림자 분신 피해 +25%", {"dmg:shadow_clones": 0.25}],
 			["궁극 · 그림자 군무", "궁극기 충전 +30%, 처형의 춤이 주변 적을 2초 묶음", {"cap": "freeze:dark", "ult_charge": 0.3}],
 		]},
+		{"id": "hunter_core", "name": "단련", "color": Color(0.92, 0.9, 0.98), "nodes": [
+			["단단한 몸", "최대 체력 +6%", {"hp": 0.06}],
+			["날 선 공격", "피해량 +6%", {"might": 0.06}],
+			["강철 심장", "최대 체력 +10%", {"hp": 0.1}],
+			["필살의 힘", "피해량 +10%", {"might": 0.1}],
+			["영웅의 기백", "최대 체력 +8%, 피해량 +8%", {"hp": 0.08, "might": 0.08}],
+		]},
 	],
 	"bell": [
 		{"id": "bell_battle", "name": "전투", "color": Color(1.0, 0.79, 0.29), "nodes": [
@@ -105,6 +129,13 @@ const TREES := {
 			["넓은 저주", "약화의 종 범위 +20%", {"area:curse_bell": 0.2}],
 			["저주의 무게", "약화의 종 피해 +30%", {"dmg:curse_bell": 0.3}],
 			["궁극 · 파멸의 종", "종말의 종소리를 쓰면 주변 적을 2초 묶음, 종 1번 더", {"cap": "freeze:dark", "ult_time": 0.2}],
+		]},
+		{"id": "bell_core", "name": "단련", "color": Color(0.92, 0.9, 0.98), "nodes": [
+			["단단한 몸", "최대 체력 +6%", {"hp": 0.06}],
+			["날 선 공격", "피해량 +6%", {"might": 0.06}],
+			["강철 심장", "최대 체력 +10%", {"hp": 0.1}],
+			["필살의 힘", "피해량 +10%", {"might": 0.1}],
+			["영웅의 기백", "최대 체력 +8%, 피해량 +8%", {"hp": 0.08, "might": 0.08}],
 		]},
 	],
 	"priest": [
@@ -129,6 +160,13 @@ const TREES := {
 			["성광", "성광 원반을 들고 시작", {"start:holy_disc": 1}],
 			["궁극 · 심판의 빛", "광휘 강림 동안 주변 적에게 빛기둥이 더 떨어짐", {"cap": "storm:holy", "ult_time": 0.3}],
 		]},
+		{"id": "priest_core", "name": "단련", "color": Color(0.92, 0.9, 0.98), "nodes": [
+			["단단한 몸", "최대 체력 +6%", {"hp": 0.06}],
+			["날 선 공격", "피해량 +6%", {"might": 0.06}],
+			["강철 심장", "최대 체력 +10%", {"hp": 0.1}],
+			["필살의 힘", "피해량 +10%", {"might": 0.1}],
+			["영웅의 기백", "최대 체력 +8%, 피해량 +8%", {"hp": 0.08, "might": 0.08}],
+		]},
 	],
 	"necro": [
 		{"id": "necro_legion", "name": "군단", "color": Color(0.62, 1.0, 0.35), "nodes": [
@@ -152,6 +190,13 @@ const TREES := {
 			["시체 폭발", "시체 폭발을 들고 시작", {"start:corpse_blast": 1}],
 			["궁극 · 역병 폭발", "망자의 군단을 부르면 주변에 독 폭발", {"cap": "blast:poison", "ult_time": 0.2}],
 		]},
+		{"id": "necro_core", "name": "단련", "color": Color(0.92, 0.9, 0.98), "nodes": [
+			["단단한 몸", "최대 체력 +6%", {"hp": 0.06}],
+			["날 선 공격", "피해량 +6%", {"might": 0.06}],
+			["강철 심장", "최대 체력 +10%", {"hp": 0.1}],
+			["필살의 힘", "피해량 +10%", {"might": 0.1}],
+			["영웅의 기백", "최대 체력 +8%, 피해량 +8%", {"hp": 0.08, "might": 0.08}],
+		]},
 	],
 }
 
@@ -165,6 +210,11 @@ const SANCT := [
 	{"id": "s_pick", "name": "준비된 출발", "desc": "판을 시작할 때 레벨업 카드를 한 번 더 고름", "max": 1, "cost": 400, "mods": {"start_pick": 1}},
 	{"id": "s_revive", "name": "두 번째 숨", "desc": "판마다 한 번, 쓰러지면 10초 뒤 체력 50%로 일어남", "max": 1, "cost": 600, "mods": {"revive": 1}},
 ]
+
+
+## 궁극 노드인가 (갈래의 다섯 번째라도 '단련'처럼 cap 이 없으면 궁극이 아니다)
+static func is_cap(branch: Dictionary, i: int) -> bool:
+	return i >= 0 and i < branch.nodes.size() and (branch.nodes[i][2] as Dictionary).has("cap")
 
 
 static func node_id(branch_id: String, i: int) -> String:
@@ -224,7 +274,7 @@ static func valid_nodes(cls: String, nodes: Array, points := MAX_CLASS_LEVEL) ->
 		var i: int = f[1]
 		if i > 0 and not nodes.has(node_id(f[0].id, i - 1)):
 			return false
-		if i == 4:
+		if is_cap(f[0], i):
 			caps += 1
 	return caps <= 1 and spent(cls, nodes) <= points
 

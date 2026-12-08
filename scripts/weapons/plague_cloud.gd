@@ -26,7 +26,9 @@ func fire() -> void:
 	var r: float = (22.0 + level * 2.0) * area() * aw(1.0, 1.3) # 각성 크기 1.6 → 1.3 (2026-12-07)
 	s.texture = FRAMES[GameRng.rng.randi() % FRAMES.size()]
 	s.scale = Vector2.ONE * r / 22.0
-	s.self_modulate = aw(Color(0.9, 1.4, 0.7, 0.8), Color(1.2, 0.5, 1.6, 0.9))
+	# 2026-12-08 불씨 등잔 불자국과 함께 어둡게 (사용자: 바닥 효과가 너무 밝아 다른 것이 안 보인다). 가산 블렌딩이라 겹치면 하얗게 탄다
+	s.self_modulate = aw(Color(0.45, 0.7, 0.35, 0.32), Color(0.6, 0.25, 0.8, 0.36))
+	s.z_index = -1 # 적·탄 아래 바닥에
 	s.position = player.position
 	s.show()
 	_clouds.append([s, player.position, (3.0 + level * 0.2) * player.duration(), r, 0.0])
@@ -52,6 +54,15 @@ func update(delta: float) -> void:
 			game.enemies.in_radius(c[1], c[3], _tmp)
 			for e: EnemyManager.Enemy in _tmp.duplicate():
 				game.enemies.damage(e, dmg(2.5 + level * 1.25), Vector2.INF, 0.0, false, true, player, Elem.POISON)
+
+
+func stats() -> Array:
+	return [
+		["중독", dmg(2.5 + level * 1.25) / 0.5, "/초"],
+		["반경", (22.0 + level * 2.0) * area() * aw(1.0, 1.3), "px"],
+		["지속", (3.0 + level * 0.2) * player.duration(), "초"],
+		["재사용", base_cooldown() * cd_mult(), "초"],
+	]
 
 
 func next_desc() -> String:

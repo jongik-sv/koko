@@ -7,7 +7,8 @@ extends RefCounted
 ## 아이템 Dictionary:
 ##   {id, base, slot, tier, name, desc, price, mods, icon}
 ##   id    : 이번 판에서 유일한 문자열 (기반_등급_난수)
-##   tier  : 0 일반, 1 희귀, 2 영웅, 3 전설 (TIER_NAME, TIER_COLOR 의 번호)
+##   tier  : 0 일반, 1 희귀, 2 영웅, 3 전설, 4 신화 (TIER_NAME, TIER_COLOR 의 번호)
+##   extra : 추가 옵션 [[효과 키, 굴림 0~100], ...] (2026-12-08). 값은 AFFIX·등급·굴림에서 다시 계산한다 (rebuild 가 검사)
 ##   price : 살 때 값. 팔 때는 절반 (sell_price)
 ##   icon  : res://assets/sprites/equip/<기반>.png (아직 없으면 화면에서 도형으로 대신 그린다)
 ## JSON 을 거치면 int 가 float 로 바뀌므로 읽을 때는 늘 int()/float() 로 감싼다.
@@ -19,21 +20,32 @@ const SLOT_NAME := {"weapon": "무기", "armor": "갑옷", "amulet": "목걸이"
 ## 예전 저장의 장신구 기반 -> 새 종류 (rebuild 가 BASES 의 slot 을 따르므로 기반 id 는 그대로 둔다)
 
 ## 등급: 이름, 색, 기본 값, 효과 배수
-const TIER_NAME := ["일반", "희귀", "영웅", "전설"]
+## 신화 (2026-12-08, 사용자: "아이템 등급 신화 등급 추가하자. 옵션도 더 다양하면 좋겠어"): 7스테이지쯤부터 드물게
+const TIER_NAME := ["일반", "희귀", "영웅", "전설", "신화"]
 const TIER_COLOR := [
 	Color(0.82, 0.82, 0.88),
 	Color(0.35, 0.72, 1.0),
 	Color(0.82, 0.45, 1.0),
 	Color(1.0, 0.72, 0.22),
+	Color(1.0, 0.3, 0.32),
 ]
-const TIER_PRICE := [40, 90, 180, 350]
-## 좋은 효과(+)에 곱한다. 일반 +8% -> 전설 +24%
-const TIER_MULT := [1.0, 1.5, 2.2, 3.0]
+const TIER_PRICE := [40, 90, 180, 350, 650]
+## 좋은 효과(+)에 곱한다. 일반 +8% -> 전설 +24% -> 신화 +32%
+const TIER_MULT := [1.0, 1.5, 2.2, 3.0, 4.0]
+
+## 추가 옵션 (기반 효과 위에 무작위로 붙는다). 등급별 개수, 효과 키 -> 일반 등급 기준 값.
+## 값 = 기준 × 등급 배수 × (0.7 ~ 1.3, 굴림). 기반에 이미 있는 효과와 같은 키는 붙지 않는다.
+const EXTRA_N := [0, 1, 1, 2, 3]
+const AFFIX := {
+	"might": 0.03, "haste": 0.03, "crit": 0.01, "area": 0.03, "duration": 0.03, "status": 0.04,
+	"hp": 0.03, "armor": 0.008, "speed": 0.02, "magnet": 0.1, "ult_charge": 0.04, "leech": 0.003,
+	"regen": 0.001, "xp": 0.04, "gold": 0.05, "boss": 0.04, "dodge": 0.008,
+}
 
 ## 정수로만 의미가 있는 키 (player.gd 가 int() 로 읽는다). 등급 배수를 곱하지 않는다
 const INT_KEYS := ["amount", "minion"]
 ## 값이 비율이 아니라 절대값인 키 (0.05 = 5%p)
-const ABS_KEYS := ["crit", "armor"]
+const ABS_KEYS := ["crit", "armor", "dodge", "regen"]
 
 ## 아이템 기반 24개 (칸마다 8개). 효과는 '일반' 등급 기준 값이다.
 ## 나쁜 효과(-)는 등급이 올라도 sqrt(배수)만큼만 커진다 (전설 맞바꿈 아이템이 체력 -30% 가 되지 않게).
@@ -81,6 +93,7 @@ const MOD_NAME := {
 	"duration": "지속시간", "status": "상태이상", "hp": "최대 체력", "armor": "받는 피해",
 	"speed": "이동 속도", "magnet": "획득 범위", "minion": "하수인", "ult_charge": "궁극기 충전",
 	"ult_time": "궁극기 지속", "leech": "생명력 흡수",
+	"regen": "초당 체력 회복", "xp": "경험치", "gold": "금화 획득", "boss": "보스·엘리트 피해", "dodge": "회피",
 }
 const WEAPON_MOD_NAME := {"dmg": "피해", "area": "범위", "amt": "발 수", "cd": "재사용 속도"}
 
@@ -129,8 +142,8 @@ static func net_cost(_equip: Dictionary, item: Dictionary) -> int:
 	return int(item.get("price", 0))
 
 
-## 스테이지가 오를수록 좋은 등급이 잘 나온다. 등급별 가중치 [일반, 희귀, 영웅, 전설]
-##  스테이지 1: 85/15/0/0   3: 67/23/5/0   5: 49/31/15/3   8: 22/40/30/10   10+: 10/40/35/15 근처
+## 스테이지가 오를수록 좋은 등급이 잘 나온다. 등급별 가중치 [일반, 희귀, 영웅, 전설, 신화]
+##  스테이지 1: 85/15/0/0/0   3: 67/23/5/0/0   5: 49/31/15/3/0   7: 31/39/25/8/1.5   10+: 10/40/35/15/6 근처
 static func tier_weights(stage: int) -> Array:
 	var s := float(maxi(stage, 1) - 1)
 	return [
@@ -138,6 +151,7 @@ static func tier_weights(stage: int) -> Array:
 		minf(40.0, 15.0 + 4.0 * s),
 		clampf(5.0 * (s - 1.0), 0.0, 35.0),
 		clampf(2.5 * (s - 2.0), 0.0, 15.0),
+		clampf(1.5 * (s - 5.0), 0.0, 6.0),
 	]
 
 
@@ -156,6 +170,43 @@ static func roll_tier(stage: int, rng: RandomNumberGenerator) -> int:
 
 # ---------------------------------------------------------------- 아이템 만들기
 
+## 추가 옵션 값 (굴림 0~100 -> 기준의 0.7~1.3배)
+static func affix_value(k: String, tier: int, roll: int) -> float:
+	var v: float = float(AFFIX.get(k, 0.0)) * float(TIER_MULT[clampi(tier, 0, TIER_MULT.size() - 1)]) * (0.7 + 0.6 * clampf(roll / 100.0, 0.0, 1.0))
+	return snappedf(v, 0.0005 if k == "regen" else (0.001 if k in ABS_KEYS else 0.005))
+
+
+static func _roll_extra(b: Dictionary, t: int, rng: RandomNumberGenerator) -> Array:
+	var keys: Array = AFFIX.keys().filter(func(k: String) -> bool: return not (b.mods as Dictionary).has(k))
+	var out: Array = []
+	for i in EXTRA_N[t]:
+		if keys.is_empty():
+			break
+		var k: String = keys[rng.randi() % keys.size()]
+		keys.erase(k)
+		out.append([k, rng.randi() % 101])
+	return out
+
+
+## 저장·네트워크로 온 추가 옵션 검사: 아는 키, 기반과 겹치지 않음, 중복 없음, 개수 상한, 굴림 0~100
+static func _valid_extra(b: Dictionary, t: int, extra: Variant) -> Array:
+	var out: Array = []
+	if not extra is Array:
+		return out
+	var seen := {}
+	for e: Variant in extra:
+		if out.size() >= EXTRA_N[t]:
+			break
+		if not e is Array or (e as Array).size() < 2:
+			continue
+		var k := str(e[0])
+		if not AFFIX.has(k) or (b.mods as Dictionary).has(k) or seen.has(k):
+			continue
+		seen[k] = true
+		out.append([k, clampi(int(e[1]), 0, 100)])
+	return out
+
+
 static func base_def(base_id: String) -> Dictionary:
 	for b: Dictionary in BASES:
 		if b.id == base_id:
@@ -167,8 +218,9 @@ static func bases_of(slot: String) -> Array:
 	return BASES.filter(func(b: Dictionary) -> bool: return b.slot == slot)
 
 
-## 기반 + 등급 -> 아이템. 같은 rng 로 부르면 같은 id 가 나온다 (방장만 부른다)
-static func make_item(base_id: String, tier: int, rng: RandomNumberGenerator) -> Dictionary:
+## 기반 + 등급 -> 아이템. 같은 rng 로 부르면 같은 id 가 나온다 (방장만 부른다).
+## extra: null 이면 추가 옵션을 새로 굴리고, 배열이면 그것을 검사해 쓴다 (rebuild)
+static func make_item(base_id: String, tier: int, rng: RandomNumberGenerator, extra: Variant = null) -> Dictionary:
 	var b := base_def(base_id)
 	if b.is_empty():
 		return {}
@@ -183,8 +235,12 @@ static func make_item(base_id: String, tier: int, rng: RandomNumberGenerator) ->
 			mods[k] = snappedf(v * mult, 0.005 if k in ABS_KEYS else 0.01)
 		else:
 			mods[k] = snappedf(v * sqrt(mult), 0.005 if k in ABS_KEYS else 0.01)
-	var price := int(snappedf(float(TIER_PRICE[t]) * float(b.get("pm", 1.0)), 5.0))
+	var ex: Array = _valid_extra(b, t, extra) if extra != null else _roll_extra(b, t, rng)
+	for e: Array in ex:
+		mods[e[0]] = affix_value(e[0], t, int(e[1]))
+	var price := int(snappedf(float(TIER_PRICE[t]) * float(b.get("pm", 1.0)) * (1.0 + 0.08 * ex.size()), 5.0))
 	return {
+		"extra": ex,
 		"id": "%s_%d_%d" % [b.id, t, rng.randi() % 1000000],
 		"base": b.id,
 		"slot": b.slot,
@@ -234,7 +290,7 @@ static func rebuild(item: Variant) -> Dictionary:
 	var b := base_def(str(item.get("base", "")))
 	if b.is_empty():
 		return {}
-	var it := make_item(b.id, int(item.get("tier", 0)), RandomNumberGenerator.new())
+	var it := make_item(b.id, int(item.get("tier", 0)), RandomNumberGenerator.new(), item.get("extra", []))
 	it.id = str(item.get("id", it.id))
 	return it
 
@@ -380,6 +436,8 @@ static func _describe_one(k: String, v: Variant) -> String:
 		return ""
 	if k in INT_KEYS:
 		return "%s %+d" % [MOD_NAME[k], int(round(f))]
+	if k == "regen":
+		return "%s +%.1f%%" % [MOD_NAME[k], f * 100.0]
 	var pct := int(round(f * 100.0))
 	if pct == 0:
 		return ""

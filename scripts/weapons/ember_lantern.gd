@@ -33,7 +33,9 @@ func fire() -> void:
 		player.fx_parent(game.pickups).add_child(s)
 	var r: float = (16.0 + level * 1.6) * area()
 	s.scale = Vector2.ONE * r / 22.0
-	s.self_modulate = Color(1.3, 1.1, 1.0, 0.9)
+	# 2026-12-08 (사용자: "바닥에 불자국이 너무 밝아. 다른 것이 안보인다"): 가산 블렌딩이라 겹치면 하얗게 타서 많이 어둡게
+	s.self_modulate = Color(0.7, 0.45, 0.3, 0.3)
+	s.z_index = -1 # 적·탄 아래 바닥에
 	s.position = player.position
 	s.show()
 	_patches.append([s, player.position, (2.2 + level * 0.15) * player.duration(), r, 0.0])
@@ -83,6 +85,15 @@ func cleanup() -> void:
 	_pool.clear()
 	if is_instance_valid(_lamp):
 		_lamp.queue_free()
+
+
+func stats() -> Array:
+	return [
+		["화상", dmg(3.0 + level * 1.4) / 0.5, "/초"],
+		["반경", (16.0 + level * 1.6) * area(), "px"],
+		["지속", (2.2 + level * 0.15) * player.duration(), "초"],
+		["재사용", base_cooldown() * cd_mult(), "초"],
+	]
 
 
 func next_desc() -> String:

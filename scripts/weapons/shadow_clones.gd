@@ -57,6 +57,15 @@ func update(delta: float) -> void:
 			}))
 
 
+func stats() -> Array:
+	return [
+		["피해", dmg(7.0 + level * 3.0), ""],
+		["분신", count(), "명"],
+		["지속", (3.0 + level * 0.3) * player.duration(), "초"],
+		["재사용", base_cooldown() * cd_mult(), "초"],
+	]
+
+
 func next_desc() -> String:
 	if level == 0:
 		return "3초 동안 분신 2개가 곁에서 칼날을 던집니다."

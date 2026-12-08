@@ -23,6 +23,16 @@ func fire() -> void:
 		}))
 
 
+func stats() -> Array:
+	return [
+		["피해", dmg(11.0 + level * 3.0), ""],
+		["둔화", 1.5 * player.duration(), "초"],
+		["창", count(), "개"],
+		["관통", 3 + level / 2, ""],
+		["재사용", base_cooldown() * cd_mult(), "초"],
+	]
+
+
 func next_desc() -> String:
 	if level == 0:
 		return "바라보는 방향으로 관통하는 얼음 창. 맞은 적이 느려집니다."

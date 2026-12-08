@@ -20,6 +20,14 @@ func fire() -> void:
 			hit(e, (8.0 + level * 4.0) * (0.75 if solo() else 1.0), p.position, 30.0)
 
 
+func stats() -> Array:
+	return [
+		["피해", dmg((8.0 + level * 4.0) * (0.75 if solo() else 1.0)), ""],
+		["반경", (60.0 + level * 4.0) * area(), "px"],
+		["재사용", base_cooldown() * cd_mult(), "초"],
+	]
+
+
 func next_desc() -> String:
 	if level == 0:
 		return "종소리가 동료 주변에도 울립니다. 혼자면 두 번째 충격파."

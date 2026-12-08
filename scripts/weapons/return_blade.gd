@@ -30,6 +30,14 @@ func throw_from(from: Vector2, base: float, n: int) -> void:
 		}))
 
 
+func stats() -> Array:
+	return [
+		["피해", dmg(10.0 + level * 4.0), ""],
+		["칼날", count(), "개"],
+		["재사용", base_cooldown() * cd_mult(), "초"],
+	]
+
+
 func next_desc() -> String:
 	if level == 0:
 		return "던지면 되돌아오는 칼날. 오고 가며 두 번 벱니다."

@@ -16,6 +16,14 @@ func update(delta: float) -> void:
 			hit(e, 8.0 + level * 4.0, player.position, 50.0)
 
 
+func stats() -> Array:
+	return [
+		["피해", dmg(8.0 + level * 4.0), ""],
+		["반사", (0.5 + level * 0.15) * (1.5 if solo() else 1.0), "%"],
+		["반경", 36.0 * area(), "px"],
+	]
+
+
 func next_desc() -> String:
 	if level == 0:
 		return "부딪힌 적에게 받은 피해를 되돌리고, 주기적으로 가시를 세웁니다."

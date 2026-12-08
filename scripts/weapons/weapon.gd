@@ -52,6 +52,22 @@ func next_desc() -> String:
 	return ""
 
 
+## 카드에 보일 자세한 수치 (2026-12-08, 사용자: "스킬설명에 효과를 자세히 적어줘").
+## [[이름, 값, 단위], ...]. 지금 level·각성·플레이어 능력치 기준으로 실제 쓰는 식 그대로 계산한다.
+## 단위: "" (정수로), "초", "%" (값 0.25 -> 25%), "/초", "px". 무기마다 덮어쓴다
+func stats() -> Array:
+	return [["재사용", base_cooldown() * cd_mult(), "초"]]
+
+
+## 레벨 lv 의 stats (level 을 잠깐 바꿔 부른다)
+func stats_at(lv: int) -> Array:
+	var keep := level
+	level = lv
+	var s := stats()
+	level = keep
+	return s
+
+
 func dmg(base: float) -> float:
 	return base * player.might() * (AWAKEN_DMG if awakened else 1.0) * (1.0 + player.m("dmg:" + id))
 

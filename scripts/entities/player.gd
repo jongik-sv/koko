@@ -13,7 +13,7 @@ const ULT_TIME := 8.0
 ## 점멸: 짧은 순간이동 회피기
 const BLINK_CD := 7.0
 const BLINK_DIST := 84.0
-## 체력 물약: 정비 상점에서 사서 판 내내 들고 다니다 전투 중에 마신다 (H 키, HUD·터치 버튼)
+## 체력 물약: 판을 시작할 때 3개를 갖고 시작, 정비 상점에서 더 사서 판 내내 들고 다니다 전투 중에 마신다 (H 키, HUD·터치 버튼)
 const POTION_MAX := 3
 const POTION_HEAL := 0.4 # 최대 체력의 40%
 const POTION_CD := 1.0
@@ -34,7 +34,7 @@ var ult_request := false
 var blink_request := false
 var blink_cd := 0.0
 ## 들고 있는 체력 물약 수 (판 동안 유지, 새 판은 0). 판정은 방장, 참가자는 NetSync 로 받는다
-var potions := 0
+var potions := POTION_MAX # 판을 시작할 때 물약을 가득 채워 준다 (2026-12-08, 사용자: "게임 시작할 때 그냥 넣어줘")
 var potion_cd := 0.0
 var potion_request := false
 ## 테스트 보고용: 받은 피해 합계, 가장 낮았던 체력 비율
@@ -148,6 +148,22 @@ var banned := {} # 지운 카드 id (이 판 동안 다시 안 나옴)
 var _storm_t := 0.0
 
 var _sprite: AnimatedSprite2D
+## 자연스러운 움직임 (2026-12-08, 사용자: "캐릭터 움직임이 부자연스럽다").
+## 판정과 무관한 보이는 것만: 화면에 보이는 위치 변화로 속도를 재서 걸음마다 몸이 살짝 튀고(bob),
+## 가는 쪽으로 기울고(lean), 멈춰 있으면 숨 쉬듯 조금 부푼다. 참가자 화면도 보간된 위치로 똑같이 계산한다.
+const SPRITE_SCALE := 0.8
+const ACCEL_K := 22.0 # 움직임 시작·멈춤 부드럽게 (1/초, 0.1초에 약 90%)
+var _mv := Vector2.ZERO # 부드럽게 따라가는 실제 이동 입력
+var _vis_pos := Vector2.INF
+var _vis_vel := Vector2.ZERO
+var _step := 0.0
+## 걷기/서기 판정 (2026-12-08, 사용자: "천천히 움직일 때 캐릭터가 엄청 빨리 떤다").
+## 입력이 아주 작거나 멈춤·출발이 프레임마다 바뀌면 걷기·서기 그림과 방향이 매 프레임 뒤바뀌었다.
+## 보이는 속도로 판정하고, 걷기 시작(WALK_ON)과 멈춤(WALK_OFF) 기준을 다르게 둔다.
+const WALK_ON := 16.0
+const WALK_OFF := 8.0
+const FACE_MIN := 0.3 # 이보다 작은 이동 입력은 바라보는 방향을 바꾸지 않는다
+var _walking := false
 var _hurt := 0.0
 var _hurt_sfx_cd := 0.0
 var _bot_t := 0.0
@@ -170,7 +186,7 @@ func _ready() -> void:
 	base_speed = cdef.speed
 	_sprite = AnimatedSprite2D.new()
 	_sprite.sprite_frames = build_frames(class_id)
-	_sprite.scale = Vector2.ONE * 0.8
+	_sprite.scale = Vector2.ONE * SPRITE_SCALE
 	_sprite.offset = Vector2(0, -24)
 	# 직업 색 입히기 (그림이 아직 없는 직업은 다른 직업 그림에 색만 바꿔 쓴다). 피격 깜빡임은 self_modulate 라 겹치지 않는다.
 	_sprite.modulate = cdef.get("tint", Color.WHITE)
@@ -274,7 +290,17 @@ func refresh_mods(md: Variant = null) -> void:
 				add_weapon(wid)
 
 
+## 장비 추가 옵션 '금화 획득'·'경험치' 의 소수 부분을 모아 둔다 (2026-12-08)
+var _gold_frac := 0.0
+var _xp_frac := 0.0
+
+
 func add_gold(v: int) -> void:
+	if m("gold") > 0.0 and v > 0:
+		_gold_frac += v * m("gold")
+		var extra := int(_gold_frac)
+		_gold_frac -= extra
+		v += extra
 	gold += v
 	gold_earned += v
 
@@ -352,6 +378,13 @@ func apply_upgrade(opt: Dictionary) -> void:
 func add_xp(v: int) -> void:
 	if not alive:
 		return
+	# 장비 경험치 보너스 + 난이도별 보석 경험치 배율 (2026-12-08, 사용자: "보석 경험치도 난이도마다 다르게")
+	var bonus: float = m("xp") + float(Game.DIFFS[Game.difficulty].gem) - 1.0
+	if bonus != 0.0 and v > 0:
+		_xp_frac += v * bonus
+		var extra := floori(_xp_frac)
+		_xp_frac -= extra
+		v = maxi(v + extra, 0)
 	xp += v
 	while xp >= xp_next:
 		xp -= xp_next
@@ -429,6 +462,11 @@ func apply_contact(amount: float) -> float:
 
 func take_damage(amount: float) -> void:
 	if not alive or invuln_t > 0.0 or choose_t > 0.0:
+		return
+	# 장비 추가 옵션 '회피': 그 확률로 피해를 통째로 피한다 (상한 30%)
+	if m("dodge") > 0.0 and randf() < minf(m("dodge"), 0.3):
+		if self == game.local_player:
+			game.fx.react_text(position + Vector2(0, -34), "회피", Color(0.7, 1.0, 1.0))
 		return
 	var a: float = amount * game.difficulty_dmg() * (1.0 - armor())
 	a *= 1.0 + (0.1 if st_shock_t > 0.0 else 0.0) + (0.15 if st_vuln_t > 0.0 else 0.0)
@@ -545,6 +583,9 @@ func tick(delta: float) -> void:
 		return
 	if not alive:
 		return
+	# 장비 추가 옵션: 초당 최대 체력의 regen 만큼 회복 (숫자는 띄우지 않는다)
+	if m("regen") > 0.0 and hp < max_hp:
+		heal(max_hp * m("regen") * delta, false)
 	_hurt_sfx_cd -= delta
 	invuln_t = maxf(invuln_t - delta, 0.0)
 	taunt_t = maxf(taunt_t - delta, 0.0)
@@ -569,13 +610,16 @@ func tick(delta: float) -> void:
 	var aim := remote_aim if _is_remote() else aim_dir()
 	if aim != Vector2.ZERO:
 		facing = aim
-	elif move_dir.length_squared() > 0.01:
+	elif move_dir.length() > FACE_MIN:
 		facing = move_dir.normalized()
 	if dash_t > 0.0:
 		dash_t -= delta
 		position += dash_vel * delta
 	elif st_root_t <= 0.0 and st_stun_t <= 0.0:
-		position += move_dir * speed() * (1.0 - 0.1 * st_chill_n) * delta
+		_mv = _mv.lerp(move_dir, 1.0 - exp(-ACCEL_K * delta))
+		if move_dir == Vector2.ZERO and _mv.length_squared() < 0.0025:
+			_mv = Vector2.ZERO
+		position += _mv * speed() * (1.0 - 0.1 * st_chill_n) * delta
 	position = game.props.resolve(game.clamp_arena(position, radius), radius) # 벽과 맵 장애물
 	game.enemies.dmg_tag = "궁극기"
 	game.fx.other = self != game.local_player # 동료·AI 의 기술 이펙트는 내 화면에서 옅게
@@ -992,15 +1036,22 @@ func _animate(delta: float) -> void:
 	var anim := "idle"
 	# 서 있을 때도 마우스로 조준 중이면 그쪽을 바라본다 (아래쪽은 숨 쉬는 idle 그대로)
 	var aiming := (remote_aim if _is_remote() else aim_dir()) != Vector2.ZERO
-	if aiming and move_dir.length_squared() <= 0.01:
+	if aiming and not _walking:
 		if absf(facing.x) > absf(facing.y):
 			anim = "stand_right" if facing.x > 0.0 else "stand_left"
 		elif facing.y < 0.0:
 			anim = "stand_up"
-	if move_dir.length_squared() > 0.01:
-		# 걷는 모습은 바라보는 쪽(마우스 조준 중이면 커서 쪽)으로
+	if _walking:
+		# 걷는 모습은 바라보는 쪽(마우스 조준 중이면 커서 쪽)으로.
+		# 대각선에서 좌우·위아래 그림이 번갈아 깜빡이지 않게, 지금 축을 조금 더 오래 유지한다
 		var look := facing
-		if absf(look.x) > absf(look.y):
+		var horiz := absf(look.x) > absf(look.y)
+		var cur := String(_sprite.animation)
+		if cur == "walk_left" or cur == "walk_right":
+			horiz = absf(look.x) >= absf(look.y) * 0.75
+		elif cur == "walk_up" or cur == "walk_down":
+			horiz = absf(look.x) * 0.75 > absf(look.y)
+		if horiz:
 			anim = "walk_right" if look.x > 0.0 else "walk_left"
 		else:
 			anim = "walk_down" if look.y > 0.0 else "walk_up"
@@ -1036,17 +1087,19 @@ func _draw() -> void:
 	var mine: bool = self == game.local_player
 	var inner := -1
 	for i in auras.size():
-		if not mine and not (auras[i].size() > 2 and auras[i][2]):
+		# 아군 오라 원은 그리지 않는다 (2026-12-08, 사용자: "아군의 스킬원은 안보이게")
+		if not mine:
 			continue
 		if inner < 0 or auras[i][0] < auras[inner][0]:
 			inner = i
 	for i in auras.size():
-		if not mine and not (auras[i].size() > 2 and auras[i][2]):
+		# 아군 오라 원은 그리지 않는다 (2026-12-08, 사용자: "아군의 스킬원은 안보이게")
+		if not mine:
 			continue
 		var c: Color = auras[i][1]
 		var r: float = auras[i][0]
-		draw_arc(Vector2.ZERO, r, 0.0, TAU, 64, Color(c.r * 1.6, c.g * 1.6, c.b * 1.6, 0.5), 1.0)
-		draw_arc(Vector2.ZERO, r - 3.0, 0.0, TAU, 64, Color(c.r, c.g, c.b, 0.12), 4.0)
+		# 오라 = 천천히 도는 룬 고리
+		Rune.circle(self, Vector2.ZERO, r, Color(c.r * 1.2, c.g * 1.2, c.b * 1.2, 0.35), 1.0, Time.get_ticks_msec() * 0.0004 * (1.0 if i % 2 == 0 else -1.0))
 		if i == inner:
 			draw_circle(Vector2.ZERO, r, Color(c.r, c.g, c.b, 0.03))
 	if taunt_t > 0.0:
@@ -1128,6 +1181,50 @@ func _draw_cast_pops() -> void:
 		var ts := tex.get_size()
 		var k := CAST_PX * sc / maxf(ts.x, ts.y)
 		draw_texture_rect(tex, Rect2(c - ts * k * 0.5, ts * k), false, Color(1.8, 1.8, 1.8, a)) # 밝게 (이펙트 그림이라 원래 어둡다)
+
+
+## 걸음 출렁임·기울기·숨쉬기 (보이는 것만). 방장·참가자 모두 매 프레임
+const OUTLINE := preload("res://shaders/outline.gdshader")
+var _outlined := false
+
+
+func _process(delta: float) -> void:
+	if _sprite == null or delta <= 0.0:
+		return
+	# 내 캐릭터만 밝은 테두리 + 이펙트 위에 그린다 (사용자: "내 캐릭이 잘 안보여")
+	if not _outlined and game != null and self == game.local_player:
+		_outlined = true
+		var m := ShaderMaterial.new()
+		m.shader = OUTLINE
+		_sprite.material = m
+		_sprite.z_index = 6
+	if _vis_pos == Vector2.INF:
+		_vis_pos = position
+	var v := (position - _vis_pos) / delta
+	_vis_pos = position
+	if v.length() > 600.0 or not alive or downed:
+		v = Vector2.ZERO # 순간이동·쓰러짐은 걸음으로 치지 않는다
+	_vis_vel = _vis_vel.lerp(v, 1.0 - exp(-14.0 * delta))
+	var sp := _vis_vel.length()
+	if _walking and sp < WALK_OFF:
+		_walking = false
+	elif not _walking and sp > WALK_ON:
+		_walking = true
+	var walk := clampf((sp - WALK_OFF) / 40.0, 0.0, 1.0) if _walking else 0.0
+	# 한 걸음(그림 두 장)마다 한 번 튄다: 걷기 그림 속도도 실제 빠르기에 맞춘다
+	var ref: float = maxf(base_speed, 40.0)
+	_sprite.speed_scale = clampf(sp / ref, 0.6, 1.6) if walk > 0.3 else 1.0
+	_step += delta * TAU * 2.2 * clampf(sp / ref, 0.0, 1.6)
+	var bob := absf(sin(_step)) * 1.5 * walk
+	var land := (1.0 - absf(sin(_step))) * walk # 발이 땅에 닿는 순간 살짝 눌림
+	var breathe := sin(Time.get_ticks_msec() * 0.0032 + float(peer_id)) * (1.0 - walk)
+	if not alive or downed:
+		bob = 0.0
+		land = 0.0
+		breathe = 0.0
+	_sprite.position = Vector2(0.0, -bob)
+	_sprite.rotation = lerpf(_sprite.rotation, clampf(_vis_vel.x / 1600.0, -0.05, 0.05), 1.0 - exp(-12.0 * delta))
+	_sprite.scale = Vector2(SPRITE_SCALE * (1.0 + 0.035 * land - 0.008 * breathe), SPRITE_SCALE * (1.0 - 0.035 * land + 0.012 * breathe))
 
 
 ## 방장 쪽에서 본 원격(참가자) 플레이어인가
@@ -1331,9 +1428,11 @@ func _bot_input(delta: float) -> Vector2:
 		if gem != null and (gem as Vector2).distance_to(follow.position) > FOLLOW_FAR * 0.8:
 			gem = null
 		if gem == null:
-			var slot: Vector2 = follow.position + Vector2.RIGHT.rotated(TAU * float(peer_id % 3) / 3.0 + game.time * 0.25) * 48.0
+			var slot: Vector2 = follow.position + Vector2.RIGHT.rotated(TAU * float(peer_id % 3) / 3.0 + game.time * 0.25) * 36.0 # 버프 오라 반경을 반으로 줄여서 가깝게 붙는다
 			var ts := slot - position
-			return (ts / maxf(ts.length(), 24.0) + wall).limit_length(1.0) if ts.length() > 8.0 else Vector2.ZERO
+			# 자리 근처에서 멈췄다 섰다를 반복하지 않게: 18 안이면 멈추고, 멈춘 뒤엔 30 넘게 벌어져야 다시 간다
+			var near := 30.0 if _mv == Vector2.ZERO else 18.0
+			return (ts / maxf(ts.length(), 24.0) + wall).limit_length(1.0) if ts.length() > near else Vector2.ZERO
 	if gem != null:
 		return ((gem - position).normalized() + wall + lead).limit_length(1.0)
 	return (_bot_dir + wall + lead).limit_length(1.0)

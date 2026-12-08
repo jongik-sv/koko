@@ -50,6 +50,61 @@ var _msg: Label
 var _note: Label
 var _sell_armed_id := ""
 var _sell_armed_ms := 0
+## 한꺼번에 팔기 (2026-12-08): 버튼 둘 = [일반·희귀, 영웅까지]. 첫 누름은 개수·값을 보여 주고 3초 안에 한 번 더 누르면 판다
+const BULK_TIER := [1, 2]
+var _bulk_btns: Array[Button] = []
+var _bulk_armed := -1
+var _bulk_ms := 0
+var _sellbox: SellBox
+
+
+## 판매대: 가방·장착 장비를 끌어다 놓으면 판다 (메뉴 상점 탭)
+class SellBox extends Control:
+	var ok_fn: Callable # (src, key) -> bool
+	var do_fn: Callable # (src, key) -> void
+	var _hot := false
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_STOP
+
+	func _can_drop_data(_at: Vector2, data: Variant) -> bool:
+		var ok := data is Dictionary and (data as Dictionary).has("ig_src") and ok_fn.is_valid() and bool(ok_fn.call(str(data.ig_src), str(data.ig_key)))
+		if ok != _hot:
+			_hot = ok
+			queue_redraw()
+		return ok
+
+	func _drop_data(_at: Vector2, data: Variant) -> void:
+		_hot = false
+		queue_redraw()
+		do_fn.call(str(data.ig_src), str(data.ig_key))
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_DRAG_END or what == NOTIFICATION_MOUSE_EXIT:
+			if _hot:
+				_hot = false
+				queue_redraw()
+
+	func _draw() -> void:
+		var r := Rect2(Vector2.ZERO, size)
+		draw_rect(r, Color(0.35, 0.22, 0.05, 0.35 if _hot else 0.15))
+		var c := Color(1.0, 0.79, 0.29, 0.95 if _hot else 0.45)
+		# 점선 테두리
+		var step := 6.0
+		var x := 0.0
+		while x < size.x:
+			draw_line(Vector2(x, 0.5), Vector2(minf(x + 3.0, size.x), 0.5), c, 1.0)
+			draw_line(Vector2(x, size.y - 0.5), Vector2(minf(x + 3.0, size.x), size.y - 0.5), c, 1.0)
+			x += step
+		var y := 0.0
+		while y < size.y:
+			draw_line(Vector2(0.5, y), Vector2(0.5, minf(y + 3.0, size.y)), c, 1.0)
+			draw_line(Vector2(size.x - 0.5, y), Vector2(size.x - 0.5, minf(y + 3.0, size.y)), c, 1.0)
+			y += step
+		var f := IG.U.font()
+		var t := "여기로 끌어 놓으면 팔기"
+		draw_string_outline(f, Vector2(0, size.y * 0.5 + 4), t, HORIZONTAL_ALIGNMENT_CENTER, size.x, 9, 2, Color(0.03, 0.02, 0.05))
+		draw_string(f, Vector2(0, size.y * 0.5 + 4), t, HORIZONTAL_ALIGNMENT_CENTER, size.x, 9, c)
 
 
 func _ready() -> void:
@@ -170,7 +225,17 @@ func _build() -> void:
 	_left_shop.add_child(sep)
 	_shop_info = IG.U.label(_left_shop, 8, MUTE)
 	_shop_info.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	IG.U.place(_shop_info, Vector2(8, 143), Vector2(COL_L - 16, BODY_H - 150))
+	IG.U.place(_shop_info, Vector2(8, 142), Vector2(COL_L - 16, 34))
+	# 판매대 + 한꺼번에 팔기
+	_sellbox = SellBox.new()
+	_sellbox.ok_fn = func(s: String, k: String) -> bool: return _drop_ok(s, k, "sell", "")
+	_sellbox.do_fn = func(s: String, k: String) -> void: _drop_do(s, k, "sell", "")
+	IG.U.place(_sellbox, Vector2(8, 178), Vector2(COL_L - 16, 28))
+	_left_shop.add_child(_sellbox)
+	for i in BULK_TIER.size():
+		var bb := IG.U.button(_left_shop, "", GD, _on_bulk.bind(i), 8)
+		IG.U.place(bb, Vector2(8, 210 + i * 26), Vector2(COL_L - 16, 23))
+		_bulk_btns.append(bb)
 
 	# 가운데 / 오른쪽
 	_info = IG.Info.new()
@@ -190,6 +255,9 @@ func _build() -> void:
 	_ctl.drop_ok = _drop_ok
 	_ctl.drop_do = _drop_do
 	_ctl.sfx = _sfx
+	_ctl.quick = func(s: String, k: String) -> void:
+		if s in ["bag", "slot"] and not _run:
+			_sell(str(_item_at(s, k).get("id", "")))
 	_ctl.enabled = func() -> bool: return _open
 	_ctl.bind(_inv, _vendor, _info)
 
@@ -318,8 +386,9 @@ func _redraw() -> void:
 		_reroll_btn.modulate = Color.WHITE if int(Save.data.coins) >= rc else Color(0.6, 0.6, 0.66)
 		var full := Save.bag_full()
 		_shop_info.text = "\n".join(IG.U.fit_lines("가방 %d / %d%s" % [n, Equipment.BAG_MAX,
-			" · 가득 참. 가방 탭에서 팔아 비우세요." if full else ""], 8, COL_L - 18)
-			+ IG.U.fit_lines("값은 해골 금화. 1-%d 키로 바로 삽니다. 빈 칸 종류면 바로 장착됩니다." % st.size(), 8, COL_L - 18))
+			" · 가득 참. 아래에서 팔아 비우세요." if full else ""], 8, COL_L - 18)
+			+ IG.U.fit_lines("1-%d 키로 삽니다 · 가방 장비 Shift+누르기 = 바로 팔기" % st.size(), 8, COL_L - 18))
+		_fill_bulk()
 		_shop_info.label_settings.font_color = BAD if full else MUTE
 		_note.text = "해골 금화는 판이 끝날 때 받습니다 · 물건을 가방이나 장착 칸으로 끌어 놓아도 삽니다"
 		IG.U.place(_note, Vector2(COL_L + 6, TOP + BODY_H + 19), Vector2(FW - COL_L - 6, 28))
@@ -356,8 +425,11 @@ func _fill_sum(worn: Dictionary) -> void:
 		"끌어서 칸에 놓기: 그 칸에 장착",
 		"반지: 고른 뒤 초록 칸 누르기",
 		"E 장착·벗기" + ("" if _run else "   X 팔기"),
+		"" if _run else "Shift+누르기: 바로 팔기 (상점 탭에서 한꺼번에)",
 		"화살표: 고르기"]
 	for t: String in help:
+		if t == "":
+			continue
 		for ln: String in IG.U.fit_lines(t, 8, w):
 			var l := IG.U.label(_sum, 8, MUTE.darkened(0.1))
 			l.text = ln
@@ -480,6 +552,8 @@ func _drop_ok(fs: String, fk: String, ts: String, tk: String) -> bool:
 	var it := _item_at(fs, fk)
 	if it.is_empty():
 		return false
+	if ts == "sell":
+		return not _run and fs in ["bag", "slot"]
 	match fs:
 		"bag":
 			return ts == "slot" and Equipment.fits(it, tk)
@@ -494,8 +568,11 @@ func _drop_do(fs: String, fk: String, ts: String, tk: String) -> void:
 	var it := _item_at(fs, fk)
 	if it.is_empty():
 		return
-	_sell_armed_id = ""
 	var id := str(it.get("id", ""))
+	if ts == "sell":
+		_sell(id)
+		return
+	_sell_armed_id = ""
 	if fs == "shop":
 		_on_card(int(fk))
 		if ts == "slot" and not Save.bag_item(id).is_empty() and _worn_slot(id) != tk:
@@ -544,6 +621,49 @@ func _sell(id: String) -> void:
 	_msg.text = Save.sell_bag(id)
 	if int(Save.data.coins) > before:
 		_sfx("coin")
+	_ctl.clear()
+	_redraw_keep_msg()
+
+
+## 한꺼번에 팔기 버튼 글 (개수·값, 확인 대기 중이면 빨갛게)
+func _fill_bulk() -> void:
+	var names := ["일반·희귀", "영웅까지"]
+	for i in _bulk_btns.size():
+		var pv: Array = Save.bulk_sell_preview(BULK_TIER[i])
+		var b := _bulk_btns[i]
+		var armed := _bulk_armed == i and Time.get_ticks_msec() - _bulk_ms <= SELL_CONFIRM_MS
+		if armed:
+			b.text = "한 번 더: %d개 팔기 +%d" % [pv[0], pv[1]]
+			b.modulate = Color(1.0, 0.6, 0.6)
+		else:
+			b.text = "%s 모두 팔기 (%d개 +%d)" % [names[i], pv[0], pv[1]]
+			b.modulate = Color.WHITE if int(pv[0]) > 0 else Color(0.55, 0.55, 0.62)
+
+
+## 입지 않은 장비를 등급별로 한꺼번에 판다. 3초 안에 같은 버튼을 한 번 더 눌러야 판다
+func _on_bulk(i: int) -> void:
+	if not _open or _run:
+		return
+	var pv: Array = Save.bulk_sell_preview(BULK_TIER[i])
+	if int(pv[0]) == 0:
+		_msg.text = "팔 장비가 없습니다 (입은 장비·전설·신화는 한꺼번에 팔지 않습니다)"
+		_redraw_keep_msg()
+		return
+	var now := Time.get_ticks_msec()
+	if not (_bulk_armed == i and now - _bulk_ms <= SELL_CONFIRM_MS):
+		_bulk_armed = i
+		_bulk_ms = now
+		_sfx()
+		_msg.text = "입지 않은 %s 장비 %d개를 팝니다. 3초 안에 한 번 더 누르세요" % [["일반·희귀", "영웅 이하"][i], pv[0]]
+		_redraw_keep_msg()
+		get_tree().create_timer(SELL_CONFIRM_MS / 1000.0 + 0.05).timeout.connect(func() -> void:
+			if _open and _bulk_armed == i and Time.get_ticks_msec() - _bulk_ms >= SELL_CONFIRM_MS:
+				_bulk_armed = -1
+				_redraw_keep_msg())
+		return
+	_bulk_armed = -1
+	_msg.text = Save.bulk_sell(BULK_TIER[i])
+	_sfx("coin")
 	_ctl.clear()
 	_redraw_keep_msg()
 

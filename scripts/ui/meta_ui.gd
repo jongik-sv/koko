@@ -214,7 +214,7 @@ func _set_tab(i: int) -> void:
 ## 처음 고를 노드: 배울 수 있는 첫 노드, 없으면 맨 위 왼쪽
 func _first_node(c: String) -> Vector2i:
 	for i in 5:
-		for b in 3:
+		for b in Meta.TREES[c].size():
 			if ST.K.node_state(c, b, i).st == "can":
 				return Vector2i(b, i)
 	return Vector2i(0, 0)
@@ -309,7 +309,7 @@ func _show_node() -> void:
 			d.state_col = BAD
 			d.btn = "잠김"
 			d.btn_col = MUTE
-	if i == 4 and st.st != "swap": # 바꾸기 상태는 이유 줄에 이미 나온다
+	if Meta.is_cap(Meta.TREES[c][b], i) and st.st != "swap": # 바꾸기 상태는 이유 줄에 이미 나온다
 		d.extra = [["궁극 노드는 직업마다 하나만 켤 수 있습니다", MUTE]]
 	_info.show_data(d)
 
@@ -529,7 +529,7 @@ func _on_reset() -> void:
 ## 화살표: 나무는 갈래(좌우)·단계(위아래), 성소는 4열 카드
 func _move(dx: int, dy: int) -> void:
 	if _cls() != "":
-		var p := Vector2i(clampi(_cur.x + dx, 0, 2), clampi(_cur.y + dy, 0, 4))
+		var p := Vector2i(clampi(_cur.x + dx, 0, Meta.TREES[_cls()].size() - 1), clampi(_cur.y + dy, 0, 4))
 		if p != _cur:
 			Sfx.play("select", -8.0)
 			_select(p)

@@ -123,10 +123,10 @@ func learn(id: String, nid: String) -> String:
 	if i > 0 and not c.nodes.has(Meta.node_id(f[0].id, i - 1)):
 		return "앞 노드를 먼저 배우세요"
 	var old_cap := ""
-	if i == 4:
+	if Meta.is_cap(f[0], i):
 		for n: String in c.nodes:
 			var g := Meta.find_node(id, n)
-			if not g.is_empty() and g[1] == 4:
+			if not g.is_empty() and Meta.is_cap(g[0], g[1]):
 				old_cap = n
 	var refund: int = Meta.COST[4] if old_cap != "" else 0
 	if points_left(id) + refund < Meta.COST[i]:
@@ -192,8 +192,9 @@ func loadout(id: String) -> Dictionary:
 ## 판이 끝났을 때 한 번. 돌려주는 값: 결과 화면에 붙일 한 줄
 ## 판은 10 스테이지라 보상을 스테이지마다 나눠 준다: run_end=false 는 스테이지 클리어 몫 (판 수에 안 셈).
 ## time/kills/gold 는 이번 몫, total_time·stage 는 기록용.
-func grant(id: String, time: float, kills: int, gold: int, win: bool, run_end := true, total_time := -1.0, stage := 0) -> String:
+func grant(id: String, time: float, kills: int, gold: int, win: bool, run_end := true, total_time := -1.0, stage := 0, xp_mult := 1.0) -> String:
 	var r := Meta.rewards(time, kills, gold, win, sanct_rank("s_gold"))
+	r[1] = int(round(r[1] * xp_mult)) # 난이도별 숙련 배율
 	if disabled:
 		print("[meta] reward (test, not saved) class=%s coins=%d xp=%d stage=%d end=%s" % [id, r[0], r[1], stage, run_end])
 		return ""
@@ -312,6 +313,36 @@ func unequip(slot: String) -> String:
 	return "%s 벗음" % it.get("name", "")
 
 
+## 한꺼번에 팔기 (2026-12-08, 사용자: "상점에서 가방에서 안쓰는 아이템 팔기 편하게"):
+## 입지 않은 장비 중 등급이 max_tier 이하인 것. bulk_sell_preview -> [개수, 해골 금화]
+func bulk_sell_preview(max_tier: int) -> Array:
+	var n := 0
+	var v := 0
+	for it: Dictionary in bag_items():
+		if not is_equipped(str(it.id)) and int(it.get("tier", 0)) <= max_tier:
+			n += 1
+			v += Equipment.coin_sell(it)
+	return [n, v]
+
+
+func bulk_sell(max_tier: int) -> String:
+	var n := 0
+	var v := 0
+	var i: int = data.bag.size() - 1
+	while i >= 0:
+		var it: Dictionary = data.bag[i]
+		if not is_equipped(str(it.id)) and int(it.get("tier", 0)) <= max_tier:
+			v += Equipment.coin_sell(it)
+			n += 1
+			data.bag.remove_at(i)
+		i -= 1
+	if n == 0:
+		return ""
+	data.coins += v
+	save()
+	return "%d개 판매 +%d 해골 금화" % [n, v]
+
+
 ## 가방에서 팔기 (해골 금화)
 func sell_bag(id: String) -> String:
 	var it := bag_item(id)
@@ -372,6 +403,28 @@ func max_start_stage() -> int:
 ## 마지막으로 고른 시작 스테이지 (고를 수 있는 범위로 맞춘다)
 func start_stage() -> int:
 	return clampi(int(data.get("start_stage", 1)), 1, max_start_stage())
+
+
+## 시작 스킬 지정 (직업별 무기 id 순서). 중간 스테이지 시작 때 쌓인 레벨업을 이 순서로 채운다 (Game._auto_preset)
+func preset(cls_id: String) -> Array:
+	var all: Variant = data.get("presets", {})
+	if not all is Dictionary:
+		return []
+	var v: Variant = all.get(cls_id, [])
+	if not v is Array:
+		return []
+	var out: Array = []
+	for id: Variant in v:
+		if id is String and Upgrades.WEAPONS.has(id) and not out.has(id):
+			out.append(id)
+	return out
+
+
+func set_preset(cls_id: String, ids: Array) -> void:
+	if not data.get("presets") is Dictionary:
+		data["presets"] = {}
+	data["presets"][cls_id] = ids.duplicate()
+	save()
 
 
 func set_start_stage(n: int) -> void:

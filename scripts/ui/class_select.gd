@@ -25,6 +25,11 @@ var _picker: StagePicker
 var _stage_cls := ""
 var _stage_cls_label: Label
 var _stage_diff_label: Label
+## 시작 스킬 지정 (2026-12-08): 중간 스테이지 시작 때 쌓인 레벨업 카드를 고르지 않고 이 순서로 채운다
+var _preset_btn: Button
+var _preset_root: Control
+var _preset_grid: Control
+var _preset_ids: Array = []
 
 
 func _ready() -> void:
@@ -122,7 +127,13 @@ func _ready() -> void:
 		db.text = Game.DIFFS[i].name
 		db.focus_mode = Control.FOCUS_NONE
 		db.add_theme_font_size_override("font_size", 9)
-		_place(db, Control.PRESET_TOP_RIGHT, Vector2(-160 + i * 51, 24), Vector2(48, 18))
+		# 버튼 수에 맞춰 오른쪽 끝에서부터 (매우 어려움이 생겨 4개, 2026-12-08)
+		var bw := 60.0 if Game.DIFFS[i].name.length() > 3 else 46.0
+		var x0 := -10.0
+		for j in range(Game.DIFFS.size() - 1, i - 1, -1):
+			x0 -= (60.0 if Game.DIFFS[j].name.length() > 3 else 46.0) + 3.0
+		_place(db, Control.PRESET_TOP_RIGHT, Vector2(x0, 24), Vector2(bw, 18))
+		db.tooltip_text = "보석 경험치 ×%s · 직업 숙련 ×%s" % [str(Game.DIFFS[i].gem), str(Game.DIFFS[i].xp)]
 		db.pressed.connect(_set_diff.bind(i))
 		_root.add_child(db)
 		_diff_btns.append(db)
@@ -189,7 +200,7 @@ func _build_stage_page() -> void:
 	_place(_stage_cls_label, Control.PRESET_TOP_RIGHT, Vector2(-170, 10), Vector2(160, 14))
 	_stage_diff_label = _label(_stage_root, 9, Color(0.7, 0.68, 0.8))
 	_stage_diff_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_place(_stage_diff_label, Control.PRESET_TOP_RIGHT, Vector2(-170, 25), Vector2(160, 12))
+	_place(_stage_diff_label, Control.PRESET_TOP_RIGHT, Vector2(-290, 25), Vector2(280, 12))
 	_picker = StagePicker.new()
 	_place(_picker, Control.PRESET_CENTER_TOP, Vector2(-300, 62), Vector2(600, 222))
 	_stage_root.add_child(_picker)
@@ -218,7 +229,146 @@ func _build_stage_page() -> void:
 	_place(back, Control.PRESET_BOTTOM_LEFT, Vector2(10, -30), Vector2(150, 22))
 	back.pressed.connect(_stage_back)
 	_stage_root.add_child(back)
+	_preset_btn = _wide_button("시작 스킬 지정", Color(0.55, 0.9, 1.0), 10)
+	_place(_preset_btn, Control.PRESET_BOTTOM_RIGHT, Vector2(-170, -30), Vector2(160, 22))
+	_preset_btn.pressed.connect(_open_preset)
+	_stage_root.add_child(_preset_btn)
+	_build_preset_page()
 	_stage_root.hide()
+
+
+# ---------------------------------------------------------------- 시작 스킬 지정
+
+func _build_preset_page() -> void:
+	_preset_root = Control.new()
+	_preset_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_stage_root.add_child(_preset_root)
+	var bg := ColorRect.new()
+	bg.color = Color(0.03, 0.02, 0.06, 0.94)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_preset_root.add_child(bg)
+	var title := _label(_preset_root, 18, Color(0.55, 0.9, 1.0), 4, Color(0.05, 0.15, 0.35))
+	title.text = "시작 스킬 지정"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_place(title, Control.PRESET_CENTER_TOP, Vector2(-150, 16), Vector2(300, 24))
+	var sub := _label(_preset_root, 9, Color(0.8, 0.77, 0.9))
+	sub.text = "중간 스테이지부터 시작하면 쌓인 레벨업 카드를 고르지 않고, 누른 순서대로 이 스킬들을 얻고 고르게 올립니다.\n시작 무기는 늘 들고 갑니다. 다 차면 패시브를 올립니다. 비워 두면 예전처럼 카드를 고릅니다."
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_place(sub, Control.PRESET_CENTER_TOP, Vector2(-300, 44), Vector2(600, 28))
+	_preset_grid = Control.new()
+	_place(_preset_grid, Control.PRESET_CENTER_TOP, Vector2(-290, 84), Vector2(580, 200))
+	_preset_root.add_child(_preset_grid)
+	var clear := _wide_button("모두 비우기", Color(1.0, 0.55, 0.5), 10)
+	_place(clear, Control.PRESET_CENTER_BOTTOM, Vector2(-170, -40), Vector2(150, 24))
+	clear.pressed.connect(func() -> void:
+		_preset_ids.clear()
+		_save_preset())
+	_preset_root.add_child(clear)
+	var done := _wide_button("완료 [Esc]", Color(1.0, 0.79, 0.29), 11)
+	_place(done, Control.PRESET_CENTER_BOTTOM, Vector2(20, -40), Vector2(150, 24))
+	done.pressed.connect(_close_preset)
+	_preset_root.add_child(done)
+	_preset_root.hide()
+
+
+func _open_preset() -> void:
+	_preset_ids = Save.preset(_stage_cls)
+	_preset_root.show()
+	_fill_preset()
+
+
+func _close_preset() -> void:
+	_preset_root.hide()
+	_update_preset_btn()
+
+
+func _preset_choices() -> Array:
+	var start: String = ClassDefs.DEFS[_stage_cls].skills[0]
+	var out: Array = []
+	for id: String in Upgrades.WEAPONS:
+		var cls: Array = Upgrades.WEAPONS[id].classes
+		if id != start and (cls.is_empty() or cls.has(_stage_cls)):
+			out.append(id)
+	return out
+
+
+func _fill_preset() -> void:
+	for c in _preset_grid.get_children():
+		c.queue_free()
+	var start: String = ClassDefs.DEFS[_stage_cls].skills[0]
+	var ids := [start] + _preset_choices()
+	var cols := 6
+	for i in ids.size():
+		var id: String = ids[i]
+		var def: Dictionary = Upgrades.WEAPONS[id]
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.position = Vector2((i % cols) * 96 + 2, (i / cols) * 92)
+		b.size = Vector2(90, 86)
+		var on := id == start or _preset_ids.has(id)
+		for st in ["normal", "hover", "pressed", "disabled"]:
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = Color(0.1, 0.16, 0.24, 0.97) if on else Color(0.09, 0.07, 0.14, 0.95)
+			sb.border_color = Color(0.55, 0.9, 1.0) if on else (Color(0.5, 0.46, 0.62) if st == "hover" else Color(0.28, 0.25, 0.38))
+			sb.set_border_width_all(2 if on else 1)
+			sb.set_corner_radius_all(6)
+			b.add_theme_stylebox_override(st, sb)
+		if id == start:
+			b.disabled = true
+		else:
+			b.pressed.connect(_toggle_preset.bind(id))
+		_preset_grid.add_child(b)
+		var ic := TextureRect.new()
+		if ResourceLoader.exists(def.icon):
+			ic.texture = load(def.icon)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		ic.position = Vector2(21, 8)
+		ic.size = Vector2(48, 48)
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ic.modulate = Color.WHITE if on else Color(0.6, 0.58, 0.7)
+		b.add_child(ic)
+		var nm := _label(b, 9, Color.WHITE if on else Color(0.7, 0.68, 0.8))
+		nm.text = def.name
+		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		nm.position = Vector2(0, 62)
+		nm.size = Vector2(90, 14)
+		var badge := _label(b, 11, Color(1.0, 0.85, 0.35), 3)
+		badge.position = Vector2(6, 3)
+		badge.size = Vector2(30, 14)
+		if id == start:
+			badge.text = "시작"
+			badge.label_settings.font_size = 9
+		elif _preset_ids.has(id):
+			badge.text = str(_preset_ids.find(id) + 1)
+	var cnt := _label(_preset_grid, 10, Color(0.8, 0.77, 0.9))
+	cnt.text = "지정 %d / %d" % [_preset_ids.size(), Upgrades.MAX_WEAPONS - 1]
+	cnt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cnt.position = Vector2(0, ((ids.size() + cols - 1) / cols) * 92 + 2)
+	cnt.size = Vector2(580, 14)
+
+
+func _toggle_preset(id: String) -> void:
+	if _preset_ids.has(id):
+		_preset_ids.erase(id)
+	elif _preset_ids.size() < Upgrades.MAX_WEAPONS - 1:
+		_preset_ids.append(id)
+	else:
+		return
+	_save_preset()
+
+
+func _save_preset() -> void:
+	Save.set_preset(_stage_cls, _preset_ids)
+	_fill_preset()
+
+
+func _update_preset_btn() -> void:
+	if _preset_btn == null:
+		return
+	var n := Save.preset(_stage_cls).size()
+	_preset_btn.text = "시작 스킬 지정 (%d개)" % n if n > 0 else "시작 스킬 지정 (없음: 카드 고르기)"
 
 
 func _wide_button(text: String, c: Color, fs: int) -> Button:
@@ -243,9 +393,11 @@ func _open_stage_page(cls: String) -> void:
 	var d: Dictionary = ClassDefs.DEFS[cls]
 	_stage_cls_label.text = "직업  %s" % d.name
 	_stage_cls_label.label_settings.font_color = d.color
-	_stage_diff_label.text = "난이도  %s" % Game.DIFFS[Game.difficulty].name
+	_stage_diff_label.text = "난이도  %s · 경험치 ×%s · 숙련 ×%s" % [Game.DIFFS[Game.difficulty].name, str(Game.DIFFS[Game.difficulty].gem), str(Game.DIFFS[Game.difficulty].xp)]
 	_root.hide()
 	_stage_root.show()
+	_preset_root.hide()
+	_update_preset_btn()
 	_picker.setup(Save.best_stage(), Save.max_start_stage(), Game.start_stage)
 
 
@@ -255,7 +407,7 @@ func _stage_back() -> void:
 
 
 func _start_from_stage() -> void:
-	if not _open or not _stage_root.visible:
+	if not _open or not _stage_root.visible or (_preset_root != null and _preset_root.visible):
 		return
 	_open = false
 	Game.start_stage = _picker.selected
@@ -374,6 +526,11 @@ func _pick(i: int) -> void:
 
 func _unhandled_input(ev: InputEvent) -> void:
 	if not _open:
+		return
+	if _preset_root != null and _preset_root.visible:
+		if ev is InputEventKey and ev.pressed and not ev.echo and ev.physical_keycode in [KEY_ESCAPE, KEY_ENTER]:
+			get_viewport().set_input_as_handled()
+			_close_preset()
 		return
 	if _stage_root != null and _stage_root.visible:
 		# 스테이지 지도: ←→ 는 지도가 받는다

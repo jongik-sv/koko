@@ -266,24 +266,25 @@ func _draw() -> void:
 		var e := 1.0 - (1.0 - k) * (1.0 - k) * (1.0 - k) # 빠르게 퍼지고 천천히 멈춤
 		match kind:
 			"ring":
-				var rr := r * (0.3 + 0.7 * e)
+				# 룬 마법진: 커지며 퍼지지 않고 제자리에서 살짝 펼쳐진 뒤 돌며 사라진다
+				# (2026-12-08, 사용자: "그냥 동심원이 커지는것은 별로 보기 좋지 않다")
+				var rr := r * (0.88 + 0.12 * e)
 				var w: float = sh[7]
-				draw_arc(pos, rr, 0.0, TAU, _seg(rr), Color(c.r * 2.0, c.g * 2.0, c.b * 2.0, 1.0 - k), w * (1.0 - k * 0.5))
+				var fa := minf(k / 0.12, 1.0) * (1.0 - k * k)
+				Rune.circle(self, pos, rr, Color(c.r, c.g, c.b, fa * 0.7), minf(w, 1.2) * (1.0 - k * 0.4), k * 1.2 + pos.x * 0.013)
 			"arc":
 				var d: float = sh[6]
 				draw_arc(pos, r, d - 1.4, d + 1.4, 24, Color(c.r * 2.2, c.g * 2.2, c.b * 2.2, 1.0 - k), 4.0 * (1.0 - k) + 1.0)
 				draw_arc(pos, r * 0.7, d - 1.1, d + 1.1, 18, Color(c.r * 1.5, c.g * 1.5, c.b * 1.5, (1.0 - k) * 0.6), 2.0)
 			"tele":
-				draw_arc(pos, r, 0.0, TAU, 48, Color(2.2, 0.4, 0.5, 0.9), 1.5)
+				Rune.circle(self, pos, r, Color(2.2, 0.4, 0.5, 0.9), 1.5, k * 0.8, 1.0, 0.0, 1.0)
 				draw_circle(pos, r * k, Color(1.0, 0.15, 0.25, 0.22))
 			"shock":
-				var rr := r * (0.12 + 0.88 * e)
-				var w: float = sh[7] * (1.0 - k) + 1.0
-				var a := 1.0 - k
-				draw_circle(pos, rr, Color(c.r, c.g, c.b, 0.045 * a))
-				draw_arc(pos, maxf(rr - w * 1.6, 1.0), 0.0, TAU, _seg(rr), Color(c.r, c.g, c.b, 0.22 * a), w * 2.2)
-				draw_arc(pos, rr, 0.0, TAU, _seg(rr), Color(c.r * 1.7, c.g * 1.7, c.b * 1.7, a), w)
-				draw_arc(pos, rr, 0.0, TAU, _seg(rr), Color(1.4, 1.4, 1.4, a * 0.6), maxf(w * 0.3, 1.0))
+				# 충격: 마법진이 한 번 번쩍 새겨지고 돌며 흐려진다 (퍼지는 동심원 대신)
+				var a := minf(k / 0.1, 1.0) * (1.0 - k) * (1.0 - k)
+				var w: float = sh[7] * 0.25 + 1.0
+				draw_circle(pos, r, Color(c.r, c.g, c.b, 0.03 * (1.0 - k)))
+				Rune.circle(self, pos, r * (0.94 + 0.06 * e), Color(c.r, c.g, c.b, a * 0.55), minf(w, 1.3), k * 0.9 + r * 0.01)
 			"pop":
 				var a := (1.0 - k)
 				draw_circle(pos, r * (0.5 + 0.7 * e), Color(c.r * 1.5, c.g * 1.5, c.b * 1.5, a * a * 0.85))
@@ -497,11 +498,9 @@ func ring(pos: Vector2, r: float, color: Color, t := 0.4) -> void:
 
 
 ## 버프·치유 범위 고리: 동료·AI 것이어도 내 화면에 그대로 보인다 (공격 고리는 other 일 때 숨는다)
+## 2026-12-08 (사용자: "아군의 스킬원은 안보이게"): 이제 동료·AI 것은 다른 고리처럼 숨는다
 func ring_buff(pos: Vector2, r: float, color: Color, t := 0.4) -> void:
-	var keep := other
-	other = false
 	ring(pos, r, color, t)
-	other = keep
 
 
 ## 반원 베기 (사슬 닻)
@@ -510,7 +509,19 @@ func arc_slash(pos: Vector2, dir: Vector2, r: float, color: Color) -> void:
 	_shape("arc", pos, r, color, 0.22, dir.angle())
 	var f := fx2_frames("slash_cyan", 22.0)
 	if f != null:
-		_anim(f, pos + dir.normalized() * r * 0.35, r * 1.6 / 48.0, Color(color.r * 1.4, color.g * 1.4, color.b * 1.4), dir.angle())
+		# 작은 그림(48px)을 크게 늘리면 픽셀이 뭉개진다 (2026-12-08, 사용자: "기사의 평타가 해상도 문제").
+		# 배율은 2 까지만, 범위가 넓으면 호를 따라 여러 장을 나눠 붙인다
+		var want := r * 1.6 / 48.0
+		var tint := Color(color.r * 1.4, color.g * 1.4, color.b * 1.4)
+		var d := dir.normalized()
+		if want <= 2.0:
+			_anim(f, pos + d * r * 0.35, want, tint, dir.angle())
+		else:
+			var n := clampi(ceili(want / 1.6), 2, 4)
+			for k in n:
+				var a := (k - (n - 1) * 0.5) * (2.2 / n)
+				var u := d.rotated(a)
+				_anim(f, pos + u * r * 0.62, 1.9, tint, u.angle())
 
 
 ## 공격 예고 원. t 초 동안 안이 차오른다. 판정은 호출한 쪽에서 t 뒤에 한다.

@@ -284,6 +284,7 @@ class Cell extends Control:
 	signal alt(cell: Control) ## 오른쪽 누르기
 	signal hovered(cell: Control, on: bool)
 	signal dropped(data: Dictionary, cell: Control)
+	signal quick(cell: Control) ## Shift + 왼쪽 누르기 (바로 팔기)
 
 	var src := ""
 	var key := ""
@@ -391,7 +392,10 @@ class Cell extends Control:
 				elif _press:
 					_press = false
 					if Rect2(Vector2.ZERO, size).has_point(mb.position):
-						clicked.emit(self)
+						if mb.shift_pressed and not item.is_empty():
+							quick.emit(self)
+						else:
+							clicked.emit(self)
 				accept_event()
 			elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
 				alt.emit(self)
@@ -449,6 +453,7 @@ class Inv extends Control:
 	signal cell_alt(src: String, key: String)
 	signal cell_hover(src: String, key: String, on: bool)
 	signal cell_drop(from_src: String, from_key: String, to_src: String, to_key: String)
+	signal cell_quick(src: String, key: String)
 
 	const W := 252.0
 	const H := 268.0
@@ -514,6 +519,7 @@ class Inv extends Control:
 		c.key = key
 		c.clicked.connect(func(cc: Control) -> void: cell_clicked.emit(cc.src, cc.key))
 		c.alt.connect(func(cc: Control) -> void: cell_alt.emit(cc.src, cc.key))
+		c.quick.connect(func(cc: Control) -> void: cell_quick.emit(cc.src, cc.key))
 		c.hovered.connect(func(cc: Control, on: bool) -> void: cell_hover.emit(cc.src, cc.key, on))
 		c.dropped.connect(func(d: Dictionary, cc: Control) -> void: cell_drop.emit(str(d.ig_src), str(d.ig_key), cc.src, cc.key))
 		c.can_drop = func(d: Dictionary, cc: Control) -> bool:
@@ -875,6 +881,7 @@ class Ctl extends RefCounted:
 	var drop_ok: Callable # (from_src, from_key, to_src, to_key) -> bool
 	var drop_do: Callable # (from_src, from_key, to_src, to_key) -> void
 	var sfx: Callable # () -> void
+	var quick: Callable # (src, key) -> void  Shift+누르기 (바로 팔기)
 	var enabled: Callable # () -> bool  (화면이 열려 있고 입력을 받는가)
 
 	func bind(i: Inv, v: Vendor, f: Info) -> void:
@@ -884,6 +891,10 @@ class Ctl extends RefCounted:
 		inv.cell_clicked.connect(click)
 		inv.cell_alt.connect(alt)
 		inv.cell_hover.connect(hover)
+		inv.cell_quick.connect(func(s: String, k: String) -> void:
+			_no_hover()
+			if _on() and quick.is_valid():
+				quick.call(s, k))
 		inv.cell_drop.connect(func(fs: String, fk: String, ts: String, tk: String) -> void:
 			_no_hover()
 			if _on() and drop_ok.call(fs, fk, ts, tk):

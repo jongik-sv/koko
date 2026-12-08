@@ -100,7 +100,9 @@ var _affix_mode := 0 # 0 보통, 1 시험(--affix-test: 일반 적 35%, 12마리
 var _affix_normals := 0 # 살아 있는 강화 일반 적 수 (update 에서 센다)
 var _no_roll := 0 # 보스 행동 중 소환하는 적에는 강화를 붙이지 않는다
 var _elite_q: Array[String] = [] # 이번 프레임 나온 강화 엘리트 이름 (게임 쪽 알림 뒤에 덮어 알린다)
-var _blasts: Array = [] # 폭발 강화: [위치, 반지름, 남은 시간, 피해, 이름]
+var _blasts: Array = [] # 폭발 강화·바닥 공격: [위치, 반지름, 남은 시간, 피해, 이름, 바닥 공격?]
+const MAX_BLASTS := 24
+var _ground_logged := false # 시험 로그: 바닥 공격 원거리 적이 처음 쏜 때
 var _aura_pool: Array[Sprite2D] = []
 var _aura_add := CanvasItemMaterial.new()
 
@@ -434,6 +436,58 @@ func _affix_death(e: Enemy) -> void:
 			game.pickups.drop("potion", e.pos + Vector2(-6, 4))
 
 
+## 제자리 응징 (2026-12-08, 사용자: "가만히 있으면 적의 바닥 공격을 밟아서 체력이 많이 닳게 하자").
+## STILL_R 안에서 STILL_T 초 넘게 머물면 발밑에 예고 원이 뜨고 STILL_WARN 초 뒤 땅이 터진다.
+## 계속 서 있으면 STILL_CD 초마다 다시 터지고, 연속으로 맞을 때마다 피해가 커진다 (최대 STILL_MAX 배).
+## 피해는 최대 체력 비율이라 어느 스테이지든 아프다. 움직이면 원 밖으로 나가서 피할 수 있다.
+const STILL_R := 22.0 # 이만큼 안에서만 움직이면 '가만히 있다'로 본다
+## 2026-12-08 (사용자: "캐릭터 있는 바닥에 폭발이 일어나는 것은 너무 빨리 따라온다"): 1.6/0.85/1.3 → 2.4/1.2/1.8
+const STILL_T := 2.4
+const STILL_WARN := 1.2
+const STILL_CD := 1.8
+const STILL_HIT_R := 26.0
+const STILL_DMG := 0.15 # 최대 체력 대비 (2026-12-08 AI 사제 치유를 넘게 0.12 → 0.15, 연속 1.25 → 1.35배, 최대 2 → 3배)
+const STILL_MAX := 3.0
+var _still: Dictionary = {} # 플레이어 instance id -> [기준 위치, 머문 시간, 다음까지, 연속 횟수]
+
+
+func _update_still(delta: float) -> void:
+	if active.is_empty():
+		_still.clear()
+		return
+	for p in game.players:
+		if not is_instance_valid(p):
+			continue
+		var pid: int = p.get_instance_id()
+		var st: Array = _still.get(pid, [p.position, 0.0, 0.0, 0])
+		_still[pid] = st
+		# 가만히 있어야 하는 때는 봐준다: 카드 고르기(협동), 무적, 쓰러진 동료 살리기
+		if not p.alive or p.position.distance_to(st[0]) > STILL_R or p.choose_t > 0.0 or p.invuln_t > 0.0 or _reviving(p):
+			st[0] = p.position
+			st[1] = 0.0
+			st[3] = 0
+			continue
+		st[1] += delta
+		st[2] -= delta
+		if st[1] < STILL_T or st[2] > 0.0:
+			continue
+		st[2] = STILL_CD
+		var mult: float = minf(pow(1.35, float(st[3])), STILL_MAX)
+		st[3] += 1
+		# hit_players 가 스테이지 배율을 곱하므로 여기서 나눠 둔다 (최대 체력 비율 그대로)
+		var dmg: float = p.max_hp * STILL_DMG * mult / maxf(_stage_dmg(), 0.01)
+		game.fx.telegraph(p.position, STILL_HIT_R, STILL_WARN)
+		add_danger(p.position, STILL_HIT_R, STILL_WARN + 0.15)
+		_blasts.append([p.position, STILL_HIT_R, STILL_WARN, dmg, "still", true])
+
+
+func _reviving(p: Player) -> bool:
+	for q in game.players:
+		if is_instance_valid(q) and q != p and q.downed and q.position.distance_to(p.position) <= Player.REVIVE_RANGE + 6.0:
+			return true
+	return false
+
+
 func _update_blasts(delta: float) -> void:
 	var i := 0
 	while i < _blasts.size():
@@ -445,8 +499,9 @@ func _update_blasts(delta: float) -> void:
 		_blasts.remove_at(i)
 		game.fx.ring(b[0], b[1], Color(1.8, 0.9, 0.35), 0.35)
 		game.fx.play("rx_overload", b[0], b[1] / 22.0, Color(1.5, 1.0, 0.7), 14.0, true, 0.0, 6.0)
-		game.fx.shake(2.0)
-		hit_players(b[0], b[1], b[3], b[4] + " affix blast")
+		var ground: bool = b.size() > 5 and b[5]
+		game.fx.shake(0.8 if ground else 2.0)
+		hit_players(b[0], b[1], b[3], b[4] + (" ground" if ground else " affix blast"))
 
 
 ## 보스 행동 고르기 (EnemyDefs 의 "ai")
@@ -465,6 +520,7 @@ func _make_boss_ai(ai: String, e: Enemy) -> RefCounted:
 
 func update(delta: float) -> void:
 	_update_shots(delta)
+	_update_still(delta)
 	_update_blasts(delta)
 	# 강화 엘리트 알림: 게임 쪽 "엘리트 등장" 알림 뒤에 강화 이름을 넣은 알림으로 덮는다
 	if not _elite_q.is_empty():
@@ -668,6 +724,23 @@ func _ranged_ai(e: Enemy, target: Node2D, dir: Vector2, dist: float, delta: floa
 		e.charge_t -= delta
 		if e.charge_t <= 0.0:
 			e.charge_state = 0
+			if rd.get("mode", "") == "ground":
+				# 바닥 공격: 대상 발밑에 예고 원 -> 잠시 뒤 터진다. 움직이면 피한다
+				if _blasts.size() < MAX_BLASTS:
+					var gr: float = rd.get("ground_r", 30.0)
+					var gt: float = rd.get("ground_t", 1.0)
+					var at: Vector2 = target.position
+					# 같은 사람 발밑에 이미 바닥 공격 예고가 있으면 이번엔 쉰다 (여럿이 겹쳐 쫓아오지 않게)
+					for b: Array in _blasts:
+						if b.size() > 5 and b[5] and (b[0] as Vector2).distance_to(at) < gr * 2.0:
+							return Vector2.ZERO
+					game.fx.telegraph(at, gr, gt)
+					add_danger(at, gr, gt + 0.15)
+					_blasts.append([at, gr, gt, float(rd.shot_dmg) * _shot_scale(e), e.kind, true])
+					if not _ground_logged:
+						_ground_logged = true
+						print("[enemy] first ground attack by %s t=%.0f" % [e.kind, game.time])
+				return Vector2.ZERO
 			var n := int(rd.get("count", 1))
 			var spread: float = rd.get("spread", 0.0)
 			var aim := (target.position - e.pos).angle()
@@ -800,6 +873,10 @@ func damage(e: Enemy, amount: float, from_pos := Vector2.INF, knock := 0.0, crit
 		# 혼자 하기의 AI 파티원은 공격력이 약하다 (사람보다 잘 피하고 셋이 함께 싸우면 너무 쉬워서)
 		if (src as Player).follow != null:
 			amount *= Game.AI_POWER
+		# 장비 추가 옵션 '보스·엘리트 피해'
+		var bm: float = (src as Player).m("boss")
+		if bm > 0.0 and (e.champ or e.def.get("boss", false)):
+			amount *= 1.0 + bm
 	_damage(e, amount, from_pos, knock, crit, dot, src, elem, proc)
 	game.fx.other = keep
 
@@ -870,6 +947,14 @@ func _kill(e: Enemy) -> void:
 			var off := Vector2.RIGHT.rotated(GameRng.rng.randf() * TAU) * 6.0
 			var c := spawn(e.def.split, e.pos + off, e.max_hp / e.def.hp, false)
 			c.knock = off * 20.0
+	# 죽으면 터지는 종류 (부푼 시체): 예고 원 뒤 폭발이 플레이어를 다치게 한다 (2026-12-08)
+	if e.def.has("death_blast") and _blasts.size() < MAX_BLASTS:
+		var db: Dictionary = e.def.death_blast
+		var br: float = db.r
+		var bt: float = db.delay
+		game.fx.telegraph(e.pos, br, bt)
+		add_danger(e.pos, br, bt + 0.15)
+		_blasts.append([e.pos, br, bt, e.dmg * float(db.mult) * _shot_scale(e), e.kind])
 	var xp: int = e.def.xp
 	if not e.affixes.is_empty():
 		xp *= 1 << e.affixes.size() # 강화 하나당 ×2
@@ -1375,7 +1460,7 @@ func _shoot(pos: Vector2, vel: Vector2, dmg: float, status: String, look := "fro
 		"dark":
 			s.scale = Vector2.ONE * 1.6
 			s.self_modulate = Color(1.6, 0.5, 2.0)
-			life = 3.2
+			life = 4.6 # 느린 구슬 (55px/s) 이 사거리 끝까지 가게
 	if SHOT_LOOKS.has(look):
 		var lk: Array = SHOT_LOOKS[look]
 		var arr: Array[Texture2D] = _look_tex.get(look, [] as Array[Texture2D])

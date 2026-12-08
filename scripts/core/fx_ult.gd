@@ -381,7 +381,7 @@ func _linger(s: Show, delta: float) -> void:
 				s.tick = 0.22
 				var k := randi() % 3
 				var orb := _orb(s, k, 3, 22.0, 4.0)
-				fx._anim(fx._spark, orb, 0.35, Color(1.2, 2.4, 2.8))
+				fx._anim(fx._spark, orb, 0.3, Color(0.6, 1.2, 1.4, 0.5)) # 여운 불꽃도 옅게 (캐릭터가 보이게)
 		"doom_toll":
 			if s.tick2 <= 0.0:
 				s.tick2 = 0.25
@@ -474,7 +474,15 @@ func _draw() -> void:
 			"rune_surge":
 				# 발밑 룬 마법진: 터질 때 크게 펼쳐졌다가 발밑으로 줄어든다
 				var big := 1.0 + 1.6 * (1.0 - clampf((s.t - LEAD) / 0.5, 0.0, 1.0)) if s.t >= LEAD else 0.4 + 2.2 * s.t / LEAD
-				_rune_circle(s.at, 26.0 * big, s.t * 1.3, Color(h.r, h.g, h.b, 0.8 * a))
+				# 2026-12-08 (사용자: "룬 폭주할때 캐릭터가 잘 안보인다"): 터진 뒤 8초 여운은 아주 옅게, 원은 발밑에 작게
+				var dim := lerpf(0.8, 0.22, clampf((s.t - LEAD - 0.4) / 0.4, 0.0, 1.0))
+				a *= dim / 0.8
+				# 바닥에 눕힌 원 (세로 0.45배): 몸을 덮지 않게 발밑에만
+				var flat := lerpf(1.0, 0.45, clampf((s.t - LEAD - 0.4) / 0.4, 0.0, 1.0))
+				draw_set_transform(s.at, 0.0, Vector2(1.0, flat))
+				if s.m >= 1.0: # 아군 궁극의 마법진은 숨긴다
+					_rune_circle(Vector2.ZERO, 26.0 * big, s.t * 1.3, Color(h.r, h.g, h.b, 0.4 * a))
+				draw_set_transform(Vector2.ZERO)
 				for k in 3:
 					var o := _orb(s, k, 3, 22.0, 4.0)
 					var o2 := _orb(s, k, 3, 22.0, 4.0, -0.35)
@@ -488,10 +496,8 @@ func _draw() -> void:
 				# 종이 닿는 범위(점선 고리) + 머리 위에서 흔들리는 종 + 둘레를 도는 음표
 				var g := Color(2.4, 1.8, 0.7)
 				var r := Player.DOOM_R * (0.3 + 0.7 * grow)
-				draw_arc(s.at, r, 0.0, TAU, 96, Color(g.r, g.g, g.b, 0.3 * a), 1.5)
-				for k in 20:
-					var a0 := s.t * 0.6 + TAU * k / 20.0
-					draw_arc(s.at, r - 6.0, a0, a0 + 0.15, 4, Color(g.r, g.g, g.b, 0.45 * a), 2.0)
+				if s.m >= 1.0: # 아군 궁극의 마법진은 숨긴다
+					Rune.circle(self, s.at, r, Color(g.r, g.g, g.b, 0.3 * a), 1.0, s.t * 0.6)
 				var since := fmod(maxf(s.t - Player.DOOM_LEAD, 0.0), Player.DOOM_GAP) / Player.DOOM_GAP
 				_bell(s.at + Vector2(0, -44), 7.0 * grow, sin(since * TAU) * 0.5 * (1.0 - since), Color(h.r * 1.3, h.g * 1.2, h.b, a))
 				for k in 4:
@@ -502,11 +508,10 @@ func _draw() -> void:
 				# 심판 범위: 시전자를 따라가는 금빛 점선 고리(빛기둥이 떨어지는 범위) + 머리 위 빛 십자
 				var g := Color(2.4, 2.0, 1.0)
 				var r := 280.0 * (0.3 + 0.7 * grow)
-				draw_arc(s.at, r, 0.0, TAU, 96, Color(g.r, g.g, g.b, 0.35 * a), 1.5)
-				for k in 24:
-					var a0 := -s.t * 0.5 + TAU * k / 24.0
-					draw_arc(s.at, r - 6.0, a0, a0 + 0.12, 4, Color(g.r, g.g, g.b, 0.5 * a), 2.0)
-				draw_arc(s.at, 26.0 * grow, 0.0, TAU, 32, Color(g.r, g.g, g.b, 0.7 * a), 2.0)
+				if s.m >= 1.0: # 아군 궁극의 마법진은 숨긴다
+					Rune.circle(self, s.at, r, Color(g.r, g.g, g.b, 0.32 * a), 1.0, -s.t * 0.5)
+				if s.m >= 1.0: # 아군 궁극의 마법진은 숨긴다
+					Rune.circle(self, s.at, 26.0 * grow, Color(g.r, g.g, g.b, 0.5 * a), 1.2, s.t * 1.2)
 				var top := s.at + Vector2(0, -40)
 				var cr := 7.0 * grow
 				draw_line(top + Vector2(0, -cr * 1.5), top + Vector2(0, cr), Color(2.8, 2.5, 1.4, 0.8 * a), 2.0)
@@ -527,10 +532,8 @@ func _draw() -> void:
 				var pit := clampf((2.2 - s.t) / 0.6, 0.0, 1.0) * grow
 				if pit > 0.0:
 					draw_circle(s.pos, 52.0 * grow, Color(0.01, 0.04, 0.01, 0.6 * pit))
-					draw_arc(s.pos, 52.0 * grow, 0.0, TAU, 48, Color(0.8, 2.4, 0.7, 0.8 * pit), 2.0)
-					for k in 10:
-						var a0 := -s.t * 0.8 + TAU * k / 10.0
-						draw_arc(s.pos, 44.0 * grow, a0, a0 + 0.3, 4, Color(0.8, 2.4, 0.7, 0.6 * pit), 1.5)
+					if s.m >= 1.0: # 아군 궁극의 마법진은 숨긴다
+						Rune.circle(self, s.pos, 52.0 * grow, Color(0.8, 2.4, 0.7, 0.55 * pit), 1.2, -s.t * 0.8)
 				for k in 3:
 					var o := _orb(s, k, 3, 20.0, -2.6)
 					var o2 := _orb(s, k, 3, 20.0, -2.6, 0.3)

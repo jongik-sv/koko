@@ -29,6 +29,15 @@ func fire() -> void:
 	game.fx.lightning(pts)
 
 
+func stats() -> Array:
+	return [
+		["피해", dmg(12.0 + level * 4.0), ""],
+		["튕김", bounces(), "회"],
+		["사거리", 170.0 * area(), "px"],
+		["재사용", base_cooldown() * cd_mult(), "초"],
+	]
+
+
 func next_desc() -> String:
 	if level == 0:
 		return "가까운 적에게 떨어져 주변 적으로 튀는 번개."

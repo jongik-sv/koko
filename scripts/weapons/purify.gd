@@ -22,6 +22,14 @@ func fire() -> void:
 			p.cleanse()
 
 
+func stats() -> Array:
+	return [
+		["피해", dmg(6.0 + level * 3.0), ""],
+		["반경", (50.0 + level * 3.0) * area(), "px"],
+		["재사용", base_cooldown() * cd_mult(), "초"],
+	]
+
+
 func next_desc() -> String:
 	if level == 0:
 		return "주변 적을 빛으로 밀어내고 피해를 줍니다."

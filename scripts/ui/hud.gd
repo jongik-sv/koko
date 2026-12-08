@@ -15,6 +15,7 @@ signal potion_pressed
 var game: Node
 var _xp_fill: ColorRect
 var _time: Label
+var _diff: Label # 난이도 (스테이지·시간 아래, 2026-12-08 사용자 요청)
 var _level: Label
 var _kills: Label
 var _ult_fill: ColorRect
@@ -87,6 +88,9 @@ func _ready() -> void:
 	_time = _label(root, 16, Color.WHITE)
 	_time.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_place(_time, Control.PRESET_CENTER_TOP, Vector2(-100, 12), Vector2(200, 20))
+	_diff = _label(root, 9, Color.WHITE)
+	_diff.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_place(_diff, Control.PRESET_CENTER_TOP, Vector2(-60, 33), Vector2(120, 12))
 
 	_level = _label(root, 11, CY)
 	_level.position = Vector2(8, 12)
@@ -397,6 +401,14 @@ func refresh(delta: float) -> void:
 		_time.text = "스테이지 %d  %02d:%02d" % [game.stage_no, int(t) / 60, int(t) % 60]
 	if game.fast != 1.0:
 		_time.text += "  ×%s" % str(snappedf(game.fast, 0.1)).trim_suffix(".0")
+	var dd: Dictionary = Game.DIFFS[clampi(Game.difficulty, 0, Game.DIFFS.size() - 1)]
+	# 보스 체력 막대가 같은 자리(시간 아래)에 뜨면 그 아래로 비킨다
+	var dy := 58.0 if _boss_box.visible else 33.0
+	if _diff.offset_top != dy:
+		_place(_diff, Control.PRESET_CENTER_TOP, Vector2(-60, dy), Vector2(120, 12))
+	if _diff.text != "난이도 " + dd.name:
+		_diff.text = "난이도 " + dd.name
+		_diff.label_settings.font_color = dd.color
 	_kills.text = "처치 %d   금화 %d" % [game.kills, p.gold if p != null else 0]
 	# 보스·엘리트 체력: 참가자는 방장이 보낸 값 (game.boss_hud = [이름, 비율])
 	var bh: Array = game.boss_hud

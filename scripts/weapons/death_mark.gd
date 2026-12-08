@@ -24,6 +24,15 @@ func fire() -> void:
 		game.fx.ring(best.pos + Vector2(0, -best.radius), 18.0, player.cdef.color, 0.4)
 
 
+func stats() -> Array:
+	return [
+		["약화", 0.15 + level * 0.03, "%"],
+		["지속", 6.0 * player.duration(), "초"],
+		["대상", 1 + level / 3, "명"],
+		["재사용", base_cooldown() * cd_mult(), "초"],
+	]
+
+
 func next_desc() -> String:
 	if level == 0:
 		return "가장 강한 적에게 표식. 표식 대상은 피해를 15% 더 받습니다."

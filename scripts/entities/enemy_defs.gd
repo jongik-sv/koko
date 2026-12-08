@@ -17,8 +17,11 @@ extends RefCounted
 ##   death_pool  죽을 때 독 웅덩이 (초당 피해)  charge_status  돌진에 닿으면 거는 상태이상
 ##   weak / resist / immune  속성(Elem) 약점 +25% 피해, 저항 -25%, 면역은 상태이상만 안 걸림
 ##   mod     스프라이트 기본 색 (임시 그림 구분, 광폭화 등)
-##   ranged  {range, cd, shot_speed, shot_dmg, count, spread, look, status}
+##   ranged  {range, cd, shot_speed, shot_dmg, count, spread, look, status, mode, ground_r, ground_t}
 ##           거리를 두고 맴돌다가, 0.45초 조준(붉게 번쩍) 뒤 투사체를 쏜다. 너무 가까우면 물러선다
+##           원거리 세 갈래 (2026-12-08, 사용자: "빠른 공격도 있고 느린 공격도 있고 바닥 공격도 있고"):
+##             해골 궁수 = 빠른 화살 한 발, 그림자 술사 = 느린 구슬 세 발, 잿불 주술사 = 바닥 공격
+##           mode "ground": 투사체 대신 대상 발밑에 예고 원(ground_r) -> ground_t 초 뒤 터진다
 
 const DIR := "res://assets/sprites/enemies/"
 
@@ -63,6 +66,15 @@ const DEFS := {
 		"tint": Color(0.8, 0.4, 1.0), "weave": true,
 	},
 	# 5~10분: 슬라임 + 해골
+	# 부푼 시체 (2026-12-08, 사용자: "적 중에 하나는 죽으면 폭발해서 아군에게 데미지를 주도록"):
+	# 느리게 다가오고 약하다. 죽으면 0.8초 예고 원 뒤 터져 둘레 44 안의 플레이어에게 접촉 피해 ×2.5.
+	# 멀리서 잡거나, 죽이고 바로 물러나야 한다
+	"bloater": {
+		"name": "부푼 시체", "tex": DIR + "slime.png", "scale": 0.6,
+		"hp": 26.0, "speed": 30.0, "dmg": 7.0, "radius": 10.0, "xp": 4,
+		"tint": Color(0.75, 0.9, 0.35), "mod": Color(0.95, 1.1, 0.55),
+		"death_blast": {"r": 44.0, "delay": 0.8, "mult": 2.5},
+	},
 	"slime": {
 		"name": "슬라임", "tex": DIR + "slime.png", "scale": 0.42,
 		"hp": 16.0, "speed": 36.0, "dmg": 10.0, "radius": 8.0, "xp": 2,
@@ -86,13 +98,20 @@ const DEFS := {
 		"hp": 16.0, "speed": 40.0, "dmg": 8.0, "radius": 8.0, "xp": 3,
 		"tint": Color(0.9, 1.0, 0.7), "mod": Color(0.85, 1.05, 0.8), "undead": true,
 		"weak": ["holy"], "immune": ["poison"],
-		"ranged": {"range": 165.0, "cd": 3.0, "shot_speed": 125.0, "shot_dmg": 6.0, "count": 1, "spread": 0.0, "look": "arrow"},
+		"ranged": {"range": 175.0, "cd": 3.2, "shot_speed": 230.0, "shot_dmg": 7.0, "count": 1, "spread": 0.0, "look": "arrow"},
 	},
 	"shade_caster": {
 		"name": "그림자 술사", "tex": DIR + "shadow_purple.png", "scale": 0.55,
 		"hp": 26.0, "speed": 36.0, "dmg": 8.0, "radius": 9.0, "xp": 4,
 		"tint": Color(0.8, 0.4, 1.0), "mod": Color(1.2, 0.9, 1.3),
-		"ranged": {"range": 190.0, "cd": 3.6, "shot_speed": 85.0, "shot_dmg": 5.0, "count": 3, "spread": 0.35, "look": "dark", "status": "vuln"},
+		"ranged": {"range": 190.0, "cd": 3.6, "shot_speed": 55.0, "shot_dmg": 6.0, "count": 3, "spread": 0.35, "look": "dark", "status": "vuln"},
+	},
+	"ember_shaman": {
+		"name": "잿불 주술사", "tex": DIR + "shadow_red.png", "scale": 0.55,
+		"hp": 22.0, "speed": 34.0, "dmg": 8.0, "radius": 9.0, "xp": 4,
+		"tint": Color(1.0, 0.45, 0.2), "mod": Color(1.35, 0.85, 0.6),
+		"weak": ["cold"],
+		"ranged": {"range": 200.0, "cd": 6.5, "shot_dmg": 8.0, "mode": "ground", "ground_r": 30.0, "ground_t": 1.5},
 	},
 	# 10~15분: 유령 + 가고일
 	"ghost": {

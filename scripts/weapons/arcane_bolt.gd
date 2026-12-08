@@ -26,6 +26,15 @@ func fire() -> void:
 		}))
 
 
+func stats() -> Array:
+	return [
+		["피해", dmg(8.0 + level * 3.0), ""],
+		["화살", count(), "개"],
+		["관통", aw(1 if level >= 8 else 0, 3), ""],
+		["재사용", base_cooldown() * cd_mult(), "초"],
+	]
+
+
 func next_desc() -> String:
 	match level:
 		0: return "가장 가까운 적을 쫓아가는 비전 화살을 쏩니다."

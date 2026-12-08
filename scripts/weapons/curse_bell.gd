@@ -22,6 +22,13 @@ func update(delta: float) -> void:
 			e.vuln_amt = maxf(e.vuln_amt, 0.15 + level * 0.03)
 
 
+func stats() -> Array:
+	return [
+		["약화", 0.15 + level * 0.03, "%"],
+		["반경", (80.0 + level * 5.0) * area(), "px"],
+	]
+
+
 func next_desc() -> String:
 	if level == 0:
 		return "범위 안 적이 느려지고 받는 피해가 15% 늘어납니다."

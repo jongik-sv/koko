@@ -337,7 +337,7 @@ func _draw_ground(g: Node2D, kind: String) -> void:
 		var pulse := 0.5 + 0.5 * sin(_clock * 3.0 + s.pos.x)
 		g.draw_circle(Vector2.ZERO, r + 6.0, Color(col.r, col.g, col.b, 0.10 + 0.06 * pulse))
 		g.draw_circle(Vector2.ZERO, r, Color(col.r, col.g, col.b, 0.16))
-		g.draw_arc(Vector2.ZERO, r, 0.0, TAU, 40, Color(col.r * 1.3, col.g * 1.3, col.b * 1.3, 0.55 + 0.3 * pulse), 1.5)
+		Rune.circle(g, Vector2.ZERO, r, Color(col.r * 1.3, col.g * 1.3, col.b * 1.3, 0.55 + 0.3 * pulse), 1.5, Time.get_ticks_msec() * 0.0003)
 		if s.prog > 0.0:
 			# 채움: 위에서부터 시계 방향, 밝게 (빛 번짐 문턱을 넘게)
 			g.draw_arc(Vector2.ZERO, r + 3.0, -PI * 0.5, -PI * 0.5 + TAU * s.prog, 48,

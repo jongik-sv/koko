@@ -13,6 +13,14 @@ func fire() -> void:
 			game.fx.ring(p.position, 22.0, Color(0.8, 0.9, 1.0), 0.4)
 
 
+func stats() -> Array:
+	return [
+		["보호막", 12.0 + level * 5.0, ""],
+		["지속", 6.0 * player.duration(), "초"],
+		["재사용", base_cooldown() * cd_mult(), "초"],
+	]
+
+
 func next_desc() -> String:
 	if level == 0:
 		return "파티 전원에게 6초 동안 피해를 막는 보호막."

@@ -46,6 +46,15 @@ func update(delta: float) -> void:
 		_cool.clear()
 
 
+func stats() -> Array:
+	return [
+		["피해", dmg(9.0 + level * 3.5), ""],
+		["치명타", 0.01 * level, "%"],
+		["반경", (30.0 + level * 2.0) * area(), "px"],
+		["낫", count(), "개"],
+	]
+
+
 func next_desc() -> String:
 	if level == 0:
 		return "몸 주위를 크게 도는 낫. 레벨마다 치명타 +1%."

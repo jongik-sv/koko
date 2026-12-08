@@ -43,7 +43,9 @@ const AI_BASE := 100 # AI 파티원의 peer id 시작 (사람 peer id 와 겹치
 ## 2차 (같은 날, 사용자: "보루 기사로 가만히 있어도 체력이 안 떨어져"). 10스테이지 제자리 측정:
 ## 혼자는 49초에 쓰러지는데 AI 3명이면 AI 사제 치유·부활로 3분을 버텼다. 공격력 0.6 → 0.45, AI 가 주는 치유 ×0.5.
 const AI_POWER := 0.45
-const AI_HEAL := 0.5
+## 3차 (2026-12-08, 사용자: "강령술사(나)·사제·기사·종지기, 5스테이지 보통, 가만히 있어도 안 죽네"). 60초 제자리 측정에서
+## 내 회복의 대부분(143 / 173)이 AI 사제의 치유의 고동 → ×0.5 → ×0.3.
+const AI_HEAL := 0.3
 ## AI 파티원 직업 고르는 순서 (내 직업은 빼고 앞에서부터): 회복·방어가 있으면 같이 하기 편하다
 const AI_ORDER := ["priest", "knight", "bell", "necro", "mage", "hunter"]
 ## 판은 10스테이지까지. 10스테이지 보스를 쓰러뜨리면 완주
@@ -67,10 +69,13 @@ const ELITES := [[60.0, "skeleton_brute"], [120.0, "gargoyle_alpha"], [180.0, "s
 const BOSS_ORDER := ["boss_treant", "boss_frost_witch", "boss_web_queen", "boss_cinder_colossus", "boss_bone_monarch"]
 ## 보스전 동안 일반 적 상한 비율 (보스에 집중하게)
 const BOSS_FIGHT_CAP := 0.35
+## xp: 판이 끝날 때(스테이지 클리어 몫 포함) 받는 직업 숙련 배율 (2026-12-08, 사용자: "각 난이도 마다 경험치 배분이 달라야")
+## gem: 판 안 레벨업 경험치(보석) 배율. "차이를 더 줘야 도전의식" → 숙련 0.5/1/2/3, 보석 0.75/1/1.35/1.7
 const DIFFS := [
-	{"name": "쉬움", "dmg": 0.7, "hp": 0.85, "rate": 0.85, "color": Color(0.49, 1.0, 0.77)},
-	{"name": "보통", "dmg": 1.0, "hp": 1.0, "rate": 1.0, "color": Color(1.0, 0.79, 0.29)},
-	{"name": "어려움", "dmg": 1.45, "hp": 1.3, "rate": 1.25, "color": Color(1.0, 0.35, 0.5)},
+	{"name": "쉬움", "dmg": 0.7, "hp": 0.85, "rate": 0.85, "xp": 0.5, "gem": 0.75, "color": Color(0.49, 1.0, 0.77)},
+	{"name": "보통", "dmg": 1.2, "hp": 1.1, "rate": 1.0, "xp": 1.0, "gem": 1.0, "color": Color(1.0, 0.79, 0.29)}, # 2026-12-08 사용자 확정: 공격력 1.2, 피통 1.1
+	{"name": "어려움", "dmg": 1.6, "hp": 1.8, "rate": 1.25, "xp": 2.0, "gem": 1.35, "color": Color(1.0, 0.35, 0.5)}, # 2026-12-08 사용자 확정: 공격력 1.6, 피통 1.8
+	{"name": "매우 어려움", "dmg": 2.0, "hp": 2.0, "rate": 1.3, "xp": 3.0, "gem": 1.7, "color": Color(0.85, 0.3, 1.0)}, # 2026-12-08 사용자 확정: 공격력 2, 피통 2
 ]
 
 const SPAWN_RX := 360.0
@@ -150,6 +155,7 @@ var _class_arg := ""
 var _smoke := false
 ## 시험용: --give=무기,무기 로 시작할 때 무기를 준다 (빠른 시작 레벨업 전에)
 var _give: PackedStringArray = []
+var _preset_arg: PackedStringArray = [] # 시험: --preset=무기,무기 (시작 스킬 지정을 저장 없이)
 var _seed_arg := -1
 ## 테스트용 시간 압축: 판 시계(출현, 이벤트, 보스)가 이 배율로 빨리 가고 경험치도 같은 배율로 준다.
 ## 사람이 할 때 판 속도. 5분 스테이지로 바꾸며 1.0 (2026-12-06)
@@ -227,6 +233,8 @@ func _ready() -> void:
 			_seed_arg = int(a.get_slice("=", 1))
 		elif a == "--smoke":
 			_smoke = true
+		elif a.begins_with("--preset="):
+			_preset_arg = a.get_slice("=", 1).split(",", false)
 		elif a.begins_with("--give="):
 			_give = a.get_slice("=", 1).split(",", false)
 		elif a.begins_with("--ai="):
@@ -540,6 +548,8 @@ func _coop_levelups(delta: float) -> void:
 			continue
 		if p.pending_levels <= 0 or not p.alive:
 			continue
+		if _auto_preset(p):
+			continue
 		var opts := Upgrades.roll(p, 3, GameRng.rng)
 		p.choosing_opts = opts
 		p.choose_t = 6.0
@@ -850,7 +860,9 @@ func _catch_up_chests(p: Player) -> void:
 			w.awakened = true
 			aw += 1
 			continue
-		var o: Dictionary = Upgrades.roll(p, 1, GameRng.rng)[0]
+		var order := _preset_order(p)
+		# 시작 스킬을 지정했으면 상자도 지정 밖 새 무기를 들이지 않는다
+		var o: Dictionary = Upgrades.pick_preset(p, order, GameRng.rng) if not order.is_empty() else Upgrades.roll(p, 1, GameRng.rng)[0]
 		if o.kind == "gold":
 			p.gold += 25
 		elif o.kind != "heal":
@@ -1115,9 +1127,11 @@ func boss_kind() -> String:
 	return BOSS_ORDER[(stage_no - 1) % BOSS_ORDER.size()]
 
 
-## 보스 공격 피해 배율: 1스테이지 0.5, 2스테이지 0.75, 그 뒤 1
+## 보스 공격 피해 배율: 1스테이지 0.5, 2스테이지 0.75, 그 뒤 1 에 BOSS_HIT 를 곱한다
+## (2026-12-08, 사용자: "보스의 공격력이 너무 약하다. 맞아도 체력이 많이 안닳아" → ×1.6)
+const BOSS_HIT := 1.6
 func boss_dmg_scale() -> float:
-	return minf(0.25 + 0.25 * stage_no, 1.0)
+	return minf(0.25 + 0.25 * stage_no, 1.0) * BOSS_HIT
 
 
 ## 판 시각 t 가 속한 스테이지로 맞춘다 (판 시작, --start 시험)
@@ -1831,7 +1845,7 @@ func _grant_stage_rewards(st_no := -1) -> String:
 		_run_lv0 = int(Save.cls(local_player.class_id).level)
 	var lv_from := int(Save.cls(local_player.class_id).level)
 	_stage_best_new = not Save.disabled and st_no > int(Save.data.stats.get("best_stage", 0))
-	var line := _add_run_reward(Save.grant(local_player.class_id, dt, dk, dg, false, false, time - _run_t0, st_no))
+	var line := _add_run_reward(Save.grant(local_player.class_id, dt, dk, dg, false, false, time - _run_t0, st_no, DIFFS[difficulty].xp))
 	_stage_grant = [int(Save.last_grant[0]), int(Save.last_grant[1]), lv_from] if line != "" else [0, 0, lv_from]
 	return line
 
@@ -1918,6 +1932,48 @@ func open_chest(p: Player) -> void:
 
 # ---------------------------------------------------------------- 레벨업
 
+## 시작 스킬 지정 (2026-12-08, 사용자: "처음에 들어갈때 자신이 지정한 스킬로 게임하도록 하자. 스킬 고르는게 너무 시간이 많이 걸린다").
+## 중간 스테이지부터 시작할 때 쌓인 레벨업 카드를 고르지 않고, 출발 화면에서 지정해 둔 무기 순서대로 바로 채운다.
+## 지정이 비어 있으면 예전처럼 카드를 고른다. 방장·혼자의 내 캐릭터만 (협동 참가자는 아직 카드를 고른다).
+func _preset_for(p: Player) -> Array:
+	if p != local_player:
+		return []
+	if not _preset_arg.is_empty():
+		return Array(_preset_arg)
+	return Save.preset(p.class_id)
+
+
+## [시작 무기, 지정한 무기...]. 지정이 없으면 빈 배열
+func _preset_order(p: Player) -> Array:
+	var pre := _preset_for(p)
+	if pre.is_empty():
+		return []
+	var order: Array = [ClassDefs.DEFS[p.class_id].skills[0]]
+	for id: Variant in pre:
+		if not order.has(id):
+			order.append(id)
+	return order
+
+
+## 지정한 스킬로 쌓인 레벨업을 한꺼번에 쓴다. 썼으면 true
+func _auto_preset(p: Player) -> bool:
+	if not _pre_start or p == null or p.pending_levels <= 0 or not p.alive:
+		return false
+	var order := _preset_order(p)
+	if order.is_empty():
+		return false
+	var n := p.pending_levels
+	while p.pending_levels > 0:
+		_apply_choice(p, Upgrades.pick_preset(p, order, GameRng.rng))
+	var names: Array = []
+	for w: Weapon in p.weapons:
+		names.append("%s %d" % [Upgrades.WEAPONS[w.id].name, w.level])
+	print("[preset] peer=%d cards=%d weapons=%s passives=%s" % [p.peer_id, n, str(p.weapons.map(func(w: Weapon) -> String: return "%s%d" % [w.id, w.level])), str(p.passives)])
+	hud.toast("지정한 스킬로 시작: " + ", ".join(names))
+	fx.level_up_burst(p.position)
+	return true
+
+
 func _check_levelups() -> void:
 	# AI 파티원은 멈추지 않고 바로 고른다 (내 카드 고르기 창이 열려 있어도)
 	for q in players:
@@ -1928,6 +1984,8 @@ func _check_levelups() -> void:
 		return
 	var p := local_player
 	if p == null or p.pending_levels <= 0 or not p.alive:
+		return
+	if _auto_preset(p):
 		return
 	_choosing = p
 	var opts := Upgrades.roll(p, 3, GameRng.rng)
@@ -2092,7 +2150,7 @@ func _grant_rewards(win: bool) -> String:
 	if _run_lv0 < 0:
 		_run_lv0 = int(Save.cls(local_player.class_id).level)
 	return _add_run_reward(Save.grant(local_player.class_id, time - _granted_t, kills - _granted_kills,
-		local_player.gold_earned - _granted_gold, win, true, time - _run_t0, stage_no))
+		local_player.gold_earned - _granted_gold, win, true, time - _run_t0, stage_no, DIFFS[difficulty].xp))
 
 
 ## 마우스 움직임은 UI 위에서도 잡아야 해서 _input 에서 본다. 터치를 흉내 낸 마우스는 빼고.

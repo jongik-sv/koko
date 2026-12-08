@@ -23,6 +23,14 @@ func fire() -> void:
 		}))
 
 
+func stats() -> Array:
+	return [
+		["피해", dmg(14.0 + level * 4.0), ""],
+		["창", count(), "개"],
+		["재사용", base_cooldown() * cd_mult(), "초"],
+	]
+
+
 func next_desc() -> String:
 	if level == 0:
 		return "적 무리를 꿰뚫는 뼈 창을 던집니다. 끝없이 관통합니다."

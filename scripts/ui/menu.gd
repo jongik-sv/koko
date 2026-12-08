@@ -296,6 +296,7 @@ func _build() -> void:
 		var d: Dictionary = Game.DIFFS[i]
 		var b := _button(drow, d.name, d.color, func() -> void: Net.set_difficulty(i))
 		b.custom_minimum_size = Vector2(64, 22)
+		b.tooltip_text = "보석 경험치 ×%s · 직업 숙련 ×%s" % [str(d.gem), str(d.xp)]
 		b.add_theme_font_size_override("font_size", 10)
 		_diff_btns.append(b)
 	var gap := Control.new()

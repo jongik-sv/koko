@@ -99,6 +99,43 @@ static func make_weapon(id: String) -> Weapon:
 	return w
 
 
+## 카드 수치 줄: "피해 21 → 26" (지금 레벨이 없으면 다음 값만). w.level = 지금 레벨 (새 무기면 0)
+static func stat_text(w: Weapon) -> String:
+	var nxt: Array = w.stats_at(w.level + 1)
+	var cur: Array = w.stats_at(w.level) if w.level >= 1 else []
+	var old := {}
+	for s: Array in cur:
+		old[s[0]] = s
+	var lines: PackedStringArray = []
+	for s: Array in nxt:
+		var t := "%s %s" % [s[0], _fmt_stat(float(s[1]), str(s[2]))]
+		if old.has(s[0]):
+			var a := _fmt_stat(float(old[s[0]][1]), str(s[2]))
+			var b := _fmt_stat(float(s[1]), str(s[2]))
+			if a != b:
+				t = "%s %s → %s" % [s[0], a, b]
+		lines.append(t)
+	return "\n".join(lines)
+
+
+static func _fmt_stat(v: float, unit: String) -> String:
+	match unit:
+		"%":
+			return "%d%%" % int(round(v * 100.0))
+		"초":
+			return ("%.2f초" if v < 2.0 else "%.1f초") % v
+		"/초":
+			return ("%.1f/초" if v < 10.0 else "%d/초") % (v if v < 10.0 else int(round(v)))
+		"px":
+			return "%d" % int(round(v))
+		"배":
+			return "%.2f배" % v
+		_:
+			if absf(v - round(v)) < 0.05 or absf(v) >= 10.0:
+				return "%d%s" % [int(round(v)), unit]
+			return "%.1f%s" % [v, unit]
+
+
 ## 플레이어가 지금 고를 수 있는 선택지 전체. 각 항목: {kind, id, name, desc, color, icon, level}
 static func pool_for(player: Node2D, exclude := {}) -> Array:
 	var out: Array = []
@@ -116,12 +153,13 @@ static func pool_for(player: Node2D, exclude := {}) -> Array:
 		if owned.has(id):
 			var w: Weapon = owned[id]
 			if w.level < Weapon.MAX_LEVEL:
-				out.append({"kind": "weapon", "id": id, "name": def.name, "desc": w.next_desc(),
+				out.append({"kind": "weapon", "id": id, "name": def.name, "desc": w.next_desc(), "stats": stat_text(w),
 					"color": "gold", "icon": def.icon, "level": w.level + 1, "weight": 3.0})
 		elif player.weapons.size() < MAX_WEAPONS:
 			var tmp := make_weapon(id)
+			tmp.setup(player, player.game)
 			tmp.level = 0
-			out.append({"kind": "weapon", "id": id, "name": def.name, "desc": tmp.next_desc(),
+			out.append({"kind": "weapon", "id": id, "name": def.name, "desc": tmp.next_desc(), "stats": stat_text(tmp),
 				"color": "gold", "icon": def.icon, "level": 1, "weight": 4.0 if player.weapons.size() < 3 else 2.0})
 	for id: String in PASSIVES:
 		if banned.has(id) or exclude.has(id):
@@ -136,6 +174,37 @@ static func pool_for(player: Node2D, exclude := {}) -> Array:
 		out.append({"kind": "passive", "id": id, "name": def.name, "desc": def.desc,
 			"color": def.color, "icon": def.icon, "level": lv + 1, "weight": 1.6})
 	return out
+
+
+## 시작 스킬 지정 (Game._auto_preset): order = [시작 무기, 지정한 무기...] 순서.
+## 1) 아직 없는 지정 무기를 순서대로 얻고 2) 지정 무기 레벨을 고르게 (낮은 것부터, 같으면 앞 순서) 올리고
+## 3) 다 찼으면 지정 밖 새 무기는 빼고(가진 무기 강화·패시브) 가중치로 하나
+static func pick_preset(player: Node2D, order: Array, rng: RandomNumberGenerator) -> Dictionary:
+	var pool := pool_for(player)
+	var by := {}
+	for o: Dictionary in pool:
+		by[o.id] = o
+	for id: Variant in order:
+		if by.has(id) and by[id].kind == "weapon" and int(by[id].level) == 1:
+			return by[id]
+	var best: Dictionary = {}
+	for id: Variant in order:
+		if by.has(id) and by[id].kind == "weapon" and (best.is_empty() or int(by[id].level) < int(best.level)):
+			best = by[id]
+	if not best.is_empty():
+		return best
+	var rest: Array = pool.filter(func(o: Dictionary) -> bool: return not (o.kind == "weapon" and int(o.level) == 1))
+	if rest.is_empty():
+		return roll(player, 1, rng)[0]
+	var total := 0.0
+	for o: Dictionary in rest:
+		total += o.weight
+	var r := rng.randf() * total
+	for o: Dictionary in rest:
+		r -= o.weight
+		if r <= 0.0:
+			return o
+	return rest[rest.size() - 1]
 
 
 ## 가중치에 따라 서로 다른 n 개를 뽑는다. 다 떨어지면 회복/금화 카드로 채운다.

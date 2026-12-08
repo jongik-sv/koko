@@ -41,6 +41,14 @@ func update(delta: float) -> void:
 		_cool.clear()
 
 
+func stats() -> Array:
+	return [
+		["피해", dmg(16.0 + level * 5.0), ""],
+		["반경", (52.0 + level * 2.0) * area(), "px"],
+		["철퇴", count(), "개"],
+	]
+
+
 func next_desc() -> String:
 	if level == 0:
 		return "무거운 철퇴가 몸 주위를 돌며 적을 튕겨 냅니다."

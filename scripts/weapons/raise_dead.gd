@@ -17,6 +17,15 @@ func fire() -> void:
 	game.minions.summon(player, pos, (9.0 + level) * player.duration(), dmg(8.0 + level * 3.0), awakened)
 
 
+func stats() -> Array:
+	return [
+		["피해", dmg(8.0 + level * 3.0), ""],
+		["수명", (9.0 + level) * player.duration(), "초"],
+		["최대", max_count(), "마리"],
+		["재사용", base_cooldown() * cd_mult(), "초"],
+	]
+
+
 func next_desc() -> String:
 	if level == 0:
 		return "해골 하수인을 불러냅니다. 하수인은 가까운 적을 쫓아 벱니다."

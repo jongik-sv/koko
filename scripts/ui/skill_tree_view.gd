@@ -79,7 +79,7 @@ class K:
 		if i > 0 and not c.nodes.has(Meta.node_id(bd.id, i - 1)):
 			return {"st": "order", "why": "앞 노드 「%s」부터 배우세요" % bd.nodes[i - 1][0]}
 		var old := ""
-		if i == 4:
+		if Meta.is_cap(bd, i):
 			old = held_cap(cls)
 		var left := Save.points_left(cls) + (int(Meta.COST[4]) if old != "" else 0)
 		var cost: int = Meta.COST[i]
@@ -94,7 +94,7 @@ class K:
 	static func held_cap(cls: String) -> String:
 		for n: String in Save.cls(cls).nodes:
 			var f := Meta.find_node(cls, n)
-			if not f.is_empty() and f[1] == 4:
+			if not f.is_empty() and Meta.is_cap(f[0], f[1]):
 				return n
 		return ""
 
@@ -106,7 +106,7 @@ class K:
 
 	## 배울 수 있는 노드가 하나라도 있나 (탭의 알림 점)
 	static func any_learnable(cls: String) -> bool:
-		for b in 3:
+		for b in Meta.TREES[cls].size():
 			for i in 5:
 				if node_state(cls, b, i).st == "can":
 					return true
@@ -515,6 +515,13 @@ class Header extends Control:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
+	## 갈래 수(직업 갈래 3 + 단련 1)에 맞춰 칸 너비를 나눈다
+	func _nb() -> int:
+		return Meta.TREES[cls].size() if Meta.TREES.has(cls) else 3
+
+	func _colw() -> float:
+		return (size.x - 8.0) / float(maxi(_nb(), 1))
+
 	func set_cls(c: String) -> void:
 		cls = c
 		if _por != null:
@@ -586,9 +593,11 @@ class Header extends Control:
 		var gx0 := 396.0
 		K.text(self, Vector2(gx0, 6), "포인트", 9, MUTE, -1, 0, 2)
 		K.text(self, Vector2(gx0, 6), "%d / %d" % [left, tot], 9, GD if left > 0 else MUTE, 128, 2, 2)
-		var two := tot > 12 # 많으면 두 줄 (10개씩)
+		var two := tot > 12 # 많으면 두 줄 (최대 레벨 30 = 30개 -> 15개씩, 간격을 좁힌다)
+		var per := maxi(10, ceili(tot / 2.0))
+		var gap := minf(9.0, 128.0 / float(per))
 		for k in tot:
-			var p := Vector2(gx0 + 4 + (k % 10) * 9.0, (22.0 + (k / 10) * 9.0) if two else 27.0)
+			var p := Vector2(gx0 + 4 + (k % per) * gap, (22.0 + (k / per) * 9.0) if two else 27.0)
 			if k < left:
 				var pulse := 0.5 + 0.5 * sin(_t * 3.0 + k * 0.6)
 				draw_circle(p, 4.5, Color(GD.r, GD.g, GD.b, 0.15 + 0.15 * pulse))
@@ -615,7 +624,6 @@ class SkillTree extends Control:
 	signal tapped(b: int, i: int, touch: bool) ## 왼쪽 누르기 (touch = 손가락)
 	signal alt(b: int, i: int) ## 오른쪽 누르기
 
-	const COLW := 142.0
 	const R := 13.0
 	const RU := 17.0
 	var cls := ""
@@ -629,6 +637,13 @@ class SkillTree extends Control:
 		mouse_filter = Control.MOUSE_FILTER_STOP
 		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
+	## 갈래 수(직업 갈래 3 + 단련 1)에 맞춰 칸 너비를 나눈다
+	func _nb() -> int:
+		return Meta.TREES[cls].size() if Meta.TREES.has(cls) else 3
+
+	func _colw() -> float:
+		return (size.x - 8.0) / float(maxi(_nb(), 1))
+
 	func set_cls(c: String) -> void:
 		cls = c
 		_bursts.clear()
@@ -637,7 +652,7 @@ class SkillTree extends Control:
 
 	func node_pos(b: int, i: int) -> Vector2:
 		var y := 50.0 + i * 43.0 + (4.0 if i == 4 else 0.0)
-		return Vector2(4.0 + b * COLW + 26.0, y)
+		return Vector2(4.0 + b * _colw() + 26.0, y)
 
 	func radius(i: int) -> float:
 		return RU if i == 4 else R
@@ -656,11 +671,11 @@ class SkillTree extends Control:
 	func _hit(p: Vector2) -> Vector2i:
 		if cls == "":
 			return Vector2i(-1, -1)
-		for b in 3:
+		for b in _nb():
 			for i in 5:
 				var np := node_pos(b, i)
 				# 노드 동그라미 + 오른쪽 이름 칸까지 누를 수 있다
-				var r := Rect2(np - Vector2(radius(i) + 3, radius(i) + 3), Vector2(COLW - 10, radius(i) * 2 + 6))
+				var r := Rect2(np - Vector2(radius(i) + 3, radius(i) + 3), Vector2(_colw() - 10, radius(i) * 2 + 6))
 				if r.has_point(p):
 					return Vector2i(b, i)
 		return Vector2i(-1, -1)
@@ -695,26 +710,26 @@ class SkillTree extends Control:
 			return
 		var br: Array = Meta.TREES[cls]
 		var states := []
-		for b in 3:
+		for b in _nb():
 			var row := []
 			for i in 5:
 				row.append(K.node_state(cls, b, i))
 			states.append(row)
-		for b in 3:
+		for b in _nb():
 			_draw_branch(b, br[b], states[b])
 		K.burst_draw(self, _bursts)
 
 	func _draw_branch(b: int, bd: Dictionary, st: Array) -> void:
 		var bc: Color = bd.color
-		var x0 := 4.0 + b * COLW
-		var col_r := Rect2(x0 + 2, 4, COLW - 4, size.y - 8)
+		var x0 := 4.0 + b * _colw()
+		var col_r := Rect2(x0 + 2, 4, _colw() - 4, size.y - 8)
 		# 갈래 바탕 (아주 옅은 갈래 색) + 머리
 		draw_rect(col_r, Color(bc.r, bc.g, bc.b, 0.035))
 		var have_n := 0
 		for i in 5:
 			if st[i].st == "have":
 				have_n += 1
-		var hr := Rect2(x0 + 2, 4, COLW - 4, 22)
+		var hr := Rect2(x0 + 2, 4, _colw() - 4, 22)
 		draw_rect(hr, Color(bc.r * 0.18, bc.g * 0.16, bc.b * 0.2, 0.9))
 		draw_rect(Rect2(hr.position.x, hr.end.y - 1, hr.size.x, 1), Color(bc.r, bc.g, bc.b, 0.55))
 		# 문장 (속성 아이콘 동그라미)
@@ -723,7 +738,7 @@ class SkillTree extends Control:
 		draw_arc(ec, 8.5, 0.0, TAU, 20, bc, 1.0)
 		K.draw_icon(self, {"tex": K.branch_emblem(bd)}, Rect2(ec - Vector2(6.5, 6.5), Vector2(13, 13)))
 		K.text(self, Vector2(x0 + 28, 7), "%s 갈래" % bd.name, 11, bc)
-		K.text(self, Vector2(x0 + 2, 8), "%d/5" % have_n, 9, bc if have_n > 0 else DIM, COLW - 10, 2, 2)
+		K.text(self, Vector2(x0 + 2, 8), "%d/5" % have_n, 9, bc if have_n > 0 else DIM, _colw() - 10, 2, 2)
 		# 선 (머리 -> 노드 0 -> ... -> 노드 4)
 		var top := Vector2(node_pos(b, 0).x, hr.end.y)
 		_seg(top, node_pos(b, 0) - Vector2(0, R + 2), "have" if st[0].st == "have" else ("can" if st[0].st in ["can", "swap"] else "off"), bc, Meta.node_id(bd.id, 0))
@@ -772,7 +787,7 @@ class SkillTree extends Control:
 		var r := radius(i)
 		var nd: Array = bd.nodes[i]
 		var s: String = st.st
-		var ult := i == 4
+		var ult := Meta.is_cap(bd, i)
 		var ico := K.node_icon(nd)
 		var shaped := ico.has("badge") and not ult # 무기에 붙는 노드 = 육각형, 능력치 = 동그라미
 		var pulse := 0.5 + 0.5 * sin(_t * 4.0 + b * 1.3 + i * 0.7)
@@ -852,7 +867,7 @@ class SkillTree extends Control:
 			draw_arc(p, r + 5.0, 0.0, TAU, 32, Color(1, 1, 1, 0.3), 1.0)
 		# 이름 + 비용 점
 		var tx := p.x + r + 7.0
-		var tw := 4.0 + b * COLW + COLW - tx - 2.0
+		var tw := 4.0 + b * _colw() + _colw() - tx - 2.0
 		var nm: String = nd[0]
 		if ult:
 			nm = nm.trim_prefix("궁극 · ")
@@ -864,7 +879,11 @@ class SkillTree extends Control:
 				tc = Color(0.97, 0.95, 1.0)
 			"poor":
 				tc = MUTE.darkened(0.1)
-		K.text(self, Vector2(tx, p.y - 12), nm, 10, tc, tw)
+		# 칸이 좁으면(갈래 4개) 이름 글자를 줄여 옆 칸을 넘지 않게
+		var fs := 10
+		while fs > 7 and IG.U.font().get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > tw:
+			fs -= 1
+		K.text(self, Vector2(tx, p.y - 12), nm, fs, tc, tw)
 		var px := tx + 3.0
 		if ult:
 			K.text(self, Vector2(tx, p.y + 2), "궁극", 8, GD if s != "order" else DIM, -1, 0, 2)

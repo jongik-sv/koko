@@ -11,7 +11,7 @@ var _tmp: Array = []
 
 
 func radius() -> float:
-	return (110.0 + level * 5.0) * area()
+	return (55.0 + level * 2.5) * area() # 2026-12-08 범위 반으로 (사용자 요청)
 
 
 func update(delta: float) -> void:
@@ -38,7 +38,17 @@ func update(delta: float) -> void:
 			hit(e, (9.0 + level * 3.5) * (1.5 if alone else 1.0), player.position, 40.0)
 
 
+func stats() -> Array:
+	var alone := solo()
+	return [
+		["피해", dmg((9.0 + level * 3.5) * (1.5 if alone else 1.0)), ""],
+		["공속", (0.2 + level * 0.03) * (1.5 if alone else 1.0), "%"],
+		["반경", radius(), "px"],
+		["간격", 2.2 * cd_mult() * aw(1.0, 0.5), "초"],
+	]
+
+
 func next_desc() -> String:
 	if level == 0:
 		return "저절로 울리는 오라. 안의 아군 공격 속도 +20%, 종이 울리면 충격파."
-	return "공격 속도 +3%, 충격파 피해 +3.5, 범위 +5"
+	return "공격 속도 +3%, 충격파 피해 +3.5, 범위 +2.5"

@@ -53,11 +53,11 @@ func _ready() -> void:
 	_root.add_child(_title)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
-	_place(row, Control.PRESET_CENTER, Vector2(-237, -95), Vector2(474, 210))
+	_place(row, Control.PRESET_CENTER, Vector2(-237, -120), Vector2(474, 254))
 	_root.add_child(row)
 	for i in 3:
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(148, 200)
+		b.custom_minimum_size = Vector2(148, 244)
 		b.focus_mode = Control.FOCUS_NONE
 		b.pressed.connect(_pick.bind(i))
 		b.mouse_entered.connect(func() -> void: _select(i))
@@ -87,14 +87,14 @@ func _ready() -> void:
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		icon.name = "Icon"
 		v.add_child(icon)
-		for nm in ["Name", "Lv", "Desc"]:
+		for nm in ["Name", "Lv", "Desc", "Stats"]:
 			var l := Label.new()
 			l.name = nm
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			var s := LabelSettings.new()
-			s.font_size = {"Name": 14, "Lv": 10, "Desc": 10}[nm]
+			s.font_size = {"Name": 14, "Lv": 10, "Desc": 10, "Stats": 9}[nm]
 			s.outline_size = 2
 			s.outline_color = Color(0.03, 0.02, 0.06)
 			l.label_settings = s
@@ -104,7 +104,7 @@ func _ready() -> void:
 	var brow := HBoxContainer.new()
 	brow.alignment = BoxContainer.ALIGNMENT_CENTER
 	brow.add_theme_constant_override("separation", 12)
-	_place(brow, Control.PRESET_CENTER, Vector2(-200, 122), Vector2(400, 26))
+	_place(brow, Control.PRESET_CENTER, Vector2(-200, 140), Vector2(400, 26))
 	_root.add_child(brow)
 	_reroll_btn = _small_btn(brow, Color(0.25, 0.89, 1.0))
 	_reroll_btn.pressed.connect(func() -> void:
@@ -178,6 +178,10 @@ func open(opts: Array, player_name: String, rerolls := 0, banishes := 0) -> void
 		var ds: Label = v.get_node("Desc")
 		ds.text = o.desc
 		ds.label_settings.font_color = Color(0.9, 0.88, 0.96)
+		# 자세한 수치 (지금 → 다음)
+		var stl: Label = v.get_node("Stats")
+		stl.text = str(o.get("stats", ""))
+		stl.label_settings.font_color = Color(1.0, 0.86, 0.55)
 	_select(1)
 	_root.show()
 

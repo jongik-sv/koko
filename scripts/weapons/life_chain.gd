@@ -34,6 +34,13 @@ func update(delta: float) -> void:
 			hit(e, 5.0 + level * 2.5)
 
 
+func stats() -> Array:
+	var rate := (1.5 + level * 0.5) * (Game.AI_HEAL if player.follow != null else 1.0)
+	if solo():
+		return [["피해", dmg(5.0 + level * 2.5), ""], ["치유", rate * 0.6, "/초"], ["사거리", 130.0 * area(), "px"]]
+	return [["치유", rate, "/초"], ["사거리", 160.0, "px"]]
+
+
 func next_desc() -> String:
 	if level == 0:
 		return "가장 다친 동료를 계속 치유. 혼자면 가까운 적을 빛으로 태웁니다."
