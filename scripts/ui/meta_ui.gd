@@ -11,6 +11,8 @@ extends CanvasLayer
 ## 그리기 조각은 skill_tree_view.gd (ST). 배우기·사기는 Save 가 판정한다.
 
 signal closed
+## 성장 화면에서 장비 가방을 열어 달라 (메뉴에서만, 2026-12-09 사용자: "직관적인 육성 시스템" → 성장 화면 하나로)
+signal want_bag
 
 const ST := preload("res://scripts/ui/skill_tree_view.gd")
 const IG := preload("res://scripts/ui/item_grid.gd")
@@ -45,6 +47,10 @@ var _info: ST.Info
 var _reset_btn: Button
 var _msg: Label
 var _hint: Label
+var _goal: Label # 다음 목표 한 줄 (알림이 없을 때 그 자리에)
+var _bag_btn: Button
+## 메뉴에서 열 때만 장비 가방 버튼을 보인다 (판 안 정비에서는 정비 화면이 가방)
+var allow_bag := false
 var _cur := Vector2i(0, 0) # 나무에서 고른 노드 (갈래, 번호)
 var _alt_cur := 0 # 성소에서 고른 제단
 var _alt_armed := -1 # 누르기로 한 번 고른 제단 (금화는 되돌릴 수 없으니 두 번 눌러야 산다)
@@ -59,13 +65,22 @@ func _ready() -> void:
 
 # ---------------------------------------------------------------- 공개 함수 (menu.gd, game.gd 가 쓴다)
 
-## tab: 0 = 성소, 1.. = 직업. -1 이면 마지막으로 고른 직업
+## tab: 0 = 성소, 1.. = 직업. -1 이면 마지막으로 고른 직업, -2 면 지금 탭 그대로 (가방에서 돌아올 때)
 func open_ui(tab := -1) -> void:
 	_build()
 	_root.show()
-	if tab < 0:
+	_bag_btn.visible = allow_bag
+	if tab == -2:
+		tab = _tab
+	elif tab < 0:
 		tab = 1 + maxi(ClassDefs.ORDER.find(String(Save.data.last_class)), 0)
 	_set_tab(clampi(tab, 0, ClassDefs.ORDER.size()))
+
+
+## 닫지 않고 잠깐 숨긴다 (가방을 열 때, closed 신호 없음)
+func hide_ui() -> void:
+	if _root != null:
+		_root.hide()
 
 
 func close_ui() -> void:
@@ -163,7 +178,15 @@ func _build() -> void:
 	_msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_msg.clip_text = true
 	_msg.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	IG.U.place(_msg, Vector2(0, BODY_Y + BODY_H + 3), Vector2(FW, 13))
+	IG.U.place(_msg, Vector2(100, BODY_Y + BODY_H + 3), Vector2(FW - 200, 13))
+	_goal = IG.U.label(_frame, 10, CY)
+	_goal.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_goal.clip_text = true
+	_goal.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	IG.U.place(_goal, Vector2(100, BODY_Y + BODY_H + 3), Vector2(FW - 200, 13))
+	_bag_btn = IG.U.button(_frame, "장비 가방 [B]", GD, func() -> void: want_bag.emit(), 9)
+	IG.U.place(_bag_btn, Vector2(0, BODY_Y + BODY_H + 1), Vector2(92, 17))
+	_bag_btn.visible = false
 	_hint = IG.U.label(_frame, 8, MUTE.darkened(0.15))
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.clip_text = true
@@ -229,6 +252,7 @@ func _refresh() -> void:
 		t.notify = _tab_notify(k)
 		t.queue_redraw()
 	_header.queue_redraw()
+	_goal.text = _goal_text()
 	_reset_btn.text = "정말 초기화? [R]" if _reset_armed() else "초기화 (무료) [R]"
 	IG.U.set_btn_color(_reset_btn, BAD if _reset_armed() else MUTE)
 	if _cls() != "":
@@ -254,7 +278,42 @@ func _tab_notify(k: int) -> bool:
 	return Save.data.classes.has(id) and ST.K.any_learnable(id)
 
 
+## 다음 목표: 지금 할 수 있는 일, 없으면 무엇을 더 모으면 무엇이 되는지
+func _goal_text() -> String:
+	var c := _cls()
+	if c == "":
+		var best := {}
+		var best_need := 1 << 30
+		for d: Dictionary in Meta.SANCT:
+			var r := Save.sanct_rank(d.id)
+			if r >= int(d.max):
+				continue
+			var cost := Meta.sanct_cost(d.id, r)
+			if int(Save.data.coins) >= cost:
+				return "지금 올릴 수 있는 제단이 있습니다 · 빛나는 제단을 누르세요"
+			if cost < best_need:
+				best_need = cost
+				best = d
+		if best.is_empty():
+			return "모든 제단을 끝까지 올렸습니다"
+		return "다음 목표: 해골 금화 %d 더 → %s %d단계" % [best_need - int(Save.data.coins), best.name, Save.sanct_rank(best.id) + 1]
+	var cd := Save.cls(c)
+	var lv: int = cd.level
+	var left := Save.points_left(c)
+	if left > 0 and ST.K.any_learnable(c):
+		return "포인트 %d개 남음 · 빛나는 노드를 눌러 배우세요" % left
+	if lv >= Meta.MAX_CLASS_LEVEL:
+		return "최대 레벨입니다 · 노드를 바꿔 끼우며 조합을 시험해 보세요"
+	var need := Meta.class_xp_need(lv) - int(cd.xp)
+	var t := "다음 목표: 숙련 %d 더 → Lv %d (포인트 +%d)" % [maxi(need, 1), lv + 1, Meta.class_points(lv + 1) - Meta.class_points(lv)]
+	if left > 0:
+		t += " · 남은 포인트 %d개는 다음 노드에 모자랍니다" % left
+	return t + " · 어려운 난이도일수록 숙련을 더 받습니다"
+
+
 func _process(_dt: float) -> void:
+	if _goal != null:
+		_goal.visible = _msg.text == ""
 	if _reset_ms != 0 and not _reset_armed() and is_open():
 		_reset_ms = 0
 		_refresh()
@@ -309,9 +368,31 @@ func _show_node() -> void:
 			d.state_col = BAD
 			d.btn = "잠김"
 			d.btn_col = MUTE
+	# 스킬 설명 (2026-12-09, 사용자: "스킬 설명이 없으니까 어렵네"): 노드가 건드리는 스킬·궁극기가 무엇인지 적는다
+	d.extra = _skill_notes(c, nd[2])
 	if Meta.is_cap(Meta.TREES[c][b], i) and st.st != "swap": # 바꾸기 상태는 이유 줄에 이미 나온다
-		d.extra = [["궁극 노드는 직업마다 하나만 켤 수 있습니다", MUTE]]
+		d.extra.append(["궁극 노드는 직업마다 하나만 켤 수 있습니다", MUTE])
 	_info.show_data(d)
+
+
+## 노드 효과가 가리키는 스킬(무기)과 궁극기의 기본 설명 줄
+func _skill_notes(c: String, mods: Dictionary) -> Array:
+	var out: Array = []
+	var seen := {}
+	for k: String in mods:
+		if not ":" in k:
+			continue
+		var wid := k.get_slice(":", 1)
+		if seen.has(wid) or not Upgrades.WEAPONS.has(wid):
+			continue
+		seen[wid] = true
+		var w := Upgrades.make_weapon(wid)
+		w.level = 0
+		out.append(["「%s」 %s" % [Upgrades.WEAPONS[wid].name, w.next_desc()], IG.DESC_COL.lightened(0.15)])
+	if mods.has("cap") or mods.has("ult_time") or mods.has("ult_charge"):
+		var d: Dictionary = ClassDefs.DEFS[c]
+		out.append(["궁극기 「%s」 %s" % [d.ult_name, ClassTip.ULT_LINE.get(str(d.ult), "")], MG.lightened(0.2)])
+	return out
 
 
 func _show_altar() -> void:
@@ -582,6 +663,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 			KEY_R:
 				if not k.echo:
 					_on_reset()
+			KEY_B:
+				if not k.echo and allow_bag:
+					want_bag.emit()
 			_:
 				done = false
 	elif ev is InputEventJoypadButton:

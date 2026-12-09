@@ -194,6 +194,19 @@ class U:
 			tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			return tex
+		# 빈 장착 칸: 종류별 자리 표시 그림 (2026-12-09, 사용자: "아이템 칸 모양도 이미지로"). 없으면 도형
+		if bool(item.get("empty", false)):
+			var sp := Equipment.ICON_DIR + "slot_%s.png" % Equipment.kind_of(str(item.get("slot", "weapon")))
+			if ResourceLoader.exists(sp):
+				var st := TextureRect.new()
+				st.texture = load(sp)
+				st.custom_minimum_size = Vector2(sz, sz)
+				st.size = Vector2(sz, sz)
+				st.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				st.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				st.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				st.modulate = Color(1, 1, 1, 0.55)
+				return st
 		var g := Glyph.new()
 		g.kind = Equipment.kind_of(str(item.get("slot", "weapon")))
 		g.tier = Equipment.tier_of(item)
@@ -245,6 +258,35 @@ class Glyph extends Control:
 				outline.append(pts[0])
 				draw_polyline(outline, acc, 1.2)
 				draw_line(c + Vector2(0, -0.2) * s, c + Vector2(0, 0.3) * s, acc, 1.0)
+			"legs":
+				# 바지: 허리띠 + 두 다리 (그림이 없거나 빈 칸일 때)
+				var lp := PackedVector2Array()
+				for p: Vector2 in [Vector2(-0.24, -0.3), Vector2(0.24, -0.3), Vector2(0.26, 0.34), Vector2(0.06, 0.34),
+						Vector2(0, -0.02), Vector2(-0.06, 0.34), Vector2(-0.26, 0.34)]:
+					lp.append(c + p * s)
+				draw_colored_polygon(lp, acc.darkened(0.55) if not empty else Color(0.12, 0.11, 0.14))
+				var lo := lp.duplicate()
+				lo.append(lp[0])
+				draw_polyline(lo, acc, 1.2)
+				draw_line(c + Vector2(-0.24, -0.2) * s, c + Vector2(0.24, -0.2) * s, acc, 1.0)
+			"hands":
+				# 장갑: 손바닥 + 손가락 넷 + 엄지
+				var hc := acc.darkened(0.55) if not empty else Color(0.12, 0.11, 0.14)
+				draw_rect(Rect2(c + Vector2(-0.2, -0.06) * s, Vector2(0.38, 0.34) * s), hc)
+				for k in 4:
+					draw_rect(Rect2(c + Vector2(-0.2 + k * 0.095, -0.3) * s, Vector2(0.08, 0.26) * s), hc)
+				draw_rect(Rect2(c + Vector2(0.18, -0.02) * s, Vector2(0.12, 0.08) * s), hc)
+				draw_rect(Rect2(c + Vector2(-0.22, 0.22) * s, Vector2(0.42, 0.08) * s), acc)
+			"feet":
+				# 신발: 장화 한 짝
+				var bp := PackedVector2Array()
+				for p: Vector2 in [Vector2(-0.18, -0.32), Vector2(0.06, -0.32), Vector2(0.06, 0.1), Vector2(0.3, 0.16),
+						Vector2(0.3, 0.3), Vector2(-0.2, 0.3)]:
+					bp.append(c + p * s)
+				draw_colored_polygon(bp, acc.darkened(0.55) if not empty else Color(0.12, 0.11, 0.14))
+				var bo := bp.duplicate()
+				bo.append(bp[0])
+				draw_polyline(bo, acc, 1.2)
 			"ring":
 				var r := s * 0.22
 				draw_arc(c + Vector2(0, 0.08) * s, r, 0.0, TAU, 20, metal, maxf(1.5, s * 0.07))
@@ -466,8 +508,11 @@ class Inv extends Control:
 		"amulet": Rect2(111, 4, 30, 30),
 		"weapon": Rect2(46, 36, 40, 40),
 		"armor": Rect2(106, 36, 40, 40),
-		"ring1": Rect2(66, 82, 28, 28),
-		"ring2": Rect2(158, 82, 28, 28),
+		"hands": Rect2(168, 40, 34, 34),
+		"legs": Rect2(94, 80, 30, 30),
+		"feet": Rect2(128, 80, 30, 30),
+		"ring1": Rect2(46, 82, 28, 28),
+		"ring2": Rect2(178, 82, 28, 28),
 	}
 
 	## (from_src, from_key, to_src, to_key) -> bool. 쓰는 쪽이 정한다 (없으면 끌어 놓기 없음)

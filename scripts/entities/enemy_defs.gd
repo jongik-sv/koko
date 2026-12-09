@@ -69,11 +69,24 @@ const DEFS := {
 	# 부푼 시체 (2026-12-08, 사용자: "적 중에 하나는 죽으면 폭발해서 아군에게 데미지를 주도록"):
 	# 느리게 다가오고 약하다. 죽으면 0.8초 예고 원 뒤 터져 둘레 44 안의 플레이어에게 접촉 피해 ×2.5.
 	# 멀리서 잡거나, 죽이고 바로 물러나야 한다
+	# 굶주린 늑대 (2026-12-09, 사용자: "빠른 늑대형 몬스터도 있으면 좋겠어. 지금 몬스터가 거의 같은 속도"):
+	# 대부분의 직업보다 빠르게 달려와(95) 가까워지면 0.45초 웅크렸다가 앞으로 덮친다(속도 ×2.6, 0.32초).
+	# 덮치는 방향은 웅크릴 때 정해지므로 웅크리는 걸 보고 옆으로 비키면 피한다.
+	# "늑대는 더 큰 몬스터로" (2026-12-09): 몸집 크게(84px 그림, 반지름 14), 단단하고 아프게, 대신 드물게
+	"wolf": {
+		"name": "굶주린 늑대", "tex": DIR + "shadow_red.png", "art": DIR + "wolf.png", "scale": 0.62,
+		"walk": DIR + "wolf_walk_%d.png", "run": DIR + "wolf_run_%d.png", "frames": 4, "fps": 8.0, "tilt": true,
+		"charge_status": "bleed", # 덮치기에 물리면 출혈: 4초 동안 초당 (접촉 피해의 35%), 이동 -15%
+		"hp": 55.0, "speed": 95.0, "dmg": 15.0, "radius": 14.0, "xp": 10,
+		"tint": Color(0.75, 0.7, 0.65),
+		"pounce": {"range": 120.0, "wind": 0.45, "leap": 0.32, "mult": 2.6, "cd": 2.4},
+	},
 	"bloater": {
-		"name": "부푼 시체", "tex": DIR + "slime.png", "scale": 0.6,
-		"hp": 26.0, "speed": 30.0, "dmg": 7.0, "radius": 10.0, "xp": 4,
-		"tint": Color(0.75, 0.9, 0.35), "mod": Color(0.95, 1.1, 0.55),
-		"death_blast": {"r": 44.0, "delay": 0.8, "mult": 2.5},
+		"name": "부푼 시체", "tex": DIR + "slime.png", "art": DIR + "bloater.png", "scale": 0.62,
+		"walk": DIR + "bloater_walk_%d.png", "frames": 4, "fps": 5.0,
+		"hp": 40.0, "speed": 30.0, "dmg": 8.0, "radius": 15.0, "xp": 6,
+		"tint": Color(0.75, 0.9, 0.35),
+		"death_blast": {"r": 56.0, "delay": 0.8, "mult": 2.5},
 	},
 	"slime": {
 		"name": "슬라임", "tex": DIR + "slime.png", "scale": 0.42,
@@ -107,11 +120,14 @@ const DEFS := {
 		"ranged": {"range": 190.0, "cd": 3.6, "shot_speed": 55.0, "shot_dmg": 6.0, "count": 3, "spread": 0.35, "look": "dark", "status": "vuln"},
 	},
 	"ember_shaman": {
-		"name": "잿불 주술사", "tex": DIR + "shadow_red.png", "scale": 0.55,
-		"hp": 22.0, "speed": 34.0, "dmg": 8.0, "radius": 9.0, "xp": 4,
-		"tint": Color(1.0, 0.45, 0.2), "mod": Color(1.35, 0.85, 0.6),
+		"name": "잿불 주술사", "tex": DIR + "shadow_red.png", "art": DIR + "ember_shaman.png", "scale": 0.7,
+		"walk": DIR + "ember_shaman_walk_%d.png", "frames": 4, "fps": 6.0,
+		"hp": 30.0, "speed": 34.0, "dmg": 8.0, "radius": 12.0, "xp": 5,
+		"resist": ["fire"], # 잿불: 불에 강하다 (불붙어 빨갛게 덮여 보이지 않게)
+		"tint": Color(1.0, 0.45, 0.2),
 		"weak": ["cold"],
-		"ranged": {"range": 200.0, "cd": 6.5, "shot_dmg": 8.0, "mode": "ground", "ground_r": 30.0, "ground_t": 1.5},
+		"ranged": {"range": 200.0, "cd": 6.5, "shot_dmg": 8.0, "mode": "ground", "ground_r": 30.0, "ground_t": 1.5,
+			"status": "burn"}, # 맞으면 화상: 3초 동안 초당 (피해의 30%)
 	},
 	# 10~15분: 유령 + 가고일
 	"ghost": {

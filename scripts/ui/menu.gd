@@ -32,6 +32,8 @@ var _auto_discover := false
 var _meta_ui: MetaUi
 var _open_meta := -1 # 시험·스크린샷용: --open-meta=탭번호
 var _armory: ArmoryUi
+var _bag_from_growth := false # 성장 화면에서 가방을 열었다 (닫으면 성장으로)
+const STV := preload("res://scripts/ui/skill_tree_view.gd")
 var _growth_btn: TitleButton
 var _armory_btn: TitleButton
 var _title: Control # 제목 (로비에서는 숨긴다)
@@ -326,7 +328,13 @@ func _build() -> void:
 	_lobby.hide()
 
 	_meta_ui = MetaUi.new()
+	_meta_ui.allow_bag = true
 	add_child(_meta_ui)
+	# 성장 화면의 '장비 가방' → 가방을 열고, 닫으면 성장 화면으로 돌아온다
+	_meta_ui.want_bag.connect(func() -> void:
+		_bag_from_growth = true
+		_meta_ui.hide_ui()
+		_armory.open_menu(0))
 	_meta_ui.closed.connect(func() -> void:
 		# 금화 표시를 새로 고친다
 		get_tree().reload_current_scene())
@@ -334,6 +342,10 @@ func _build() -> void:
 	_armory = ArmoryUi.new()
 	add_child(_armory)
 	_armory.closed.connect(func() -> void:
+		if _bag_from_growth:
+			_bag_from_growth = false
+			_meta_ui.open_ui(-2)
+			return
 		_root.show()
 		_refresh_coins()
 		_focus_first())
@@ -424,6 +436,23 @@ func _class_card(parent: Node, cls: String) -> Button:
 func _refresh_coins() -> void:
 	var c: int = int(Save.data.coins)
 	_growth_btn.badge = "%d" % c
+	# 성장에서 지금 할 수 있는 일이 있으면 알림 점 + 한 줄
+	var todo: Array[String] = []
+	for cls: String in ClassDefs.ORDER:
+		if Save.data.classes.has(cls) and STV.K.any_learnable(cls):
+			todo.append("%s %d" % [ClassDefs.DEFS[cls].name, Save.points_left(cls)])
+	var altar := false
+	for d: Dictionary in Meta.SANCT:
+		var r := Save.sanct_rank(d.id)
+		if r < int(d.max) and c >= Meta.sanct_cost(d.id, r):
+			altar = true
+	_growth_btn.dot = not todo.is_empty() or altar
+	if not todo.is_empty():
+		_growth_btn.sub = "배울 포인트: " + ", ".join(todo)
+	elif altar:
+		_growth_btn.sub = "올릴 수 있는 제단이 있습니다"
+	else:
+		_growth_btn.sub = "스킬트리 · 성소 · 장비"
 	var n := Save.bag_items().size()
 	_armory_btn.badge = "%d / %d" % [n, Equipment.BAG_MAX]
 	var over := n > Equipment.BAG_MAX

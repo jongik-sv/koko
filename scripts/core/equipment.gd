@@ -13,10 +13,11 @@ extends RefCounted
 ##   icon  : res://assets/sprites/equip/<기반>.png (아직 없으면 화면에서 도형으로 대신 그린다)
 ## JSON 을 거치면 int 가 float 로 바뀌므로 읽을 때는 늘 int()/float() 로 감싼다.
 
-const SLOTS := ["weapon", "armor", "amulet", "ring1", "ring2"]
+## 바지·장갑·신발 칸 (2026-12-09, 사용자: "바지 아이템도 만들어줘", "장갑, 신발도 추가하자")
+const SLOTS := ["weapon", "armor", "hands", "legs", "feet", "amulet", "ring1", "ring2"]
 ## 아이템 종류 (상점 상품을 종류마다 하나씩 보장할 때 쓴다)
-const KINDS := ["weapon", "armor", "amulet", "ring"]
-const SLOT_NAME := {"weapon": "무기", "armor": "갑옷", "amulet": "목걸이", "ring": "반지", "ring1": "반지 1", "ring2": "반지 2", "trinket": "장신구"}
+const KINDS := ["weapon", "armor", "hands", "legs", "feet", "amulet", "ring"]
+const SLOT_NAME := {"weapon": "무기", "armor": "갑옷", "amulet": "목걸이", "ring": "반지", "ring1": "반지 1", "ring2": "반지 2", "legs": "바지", "hands": "장갑", "feet": "신발", "trinket": "장신구"}
 ## 예전 저장의 장신구 기반 -> 새 종류 (rebuild 가 BASES 의 slot 을 따르므로 기반 id 는 그대로 둔다)
 
 ## 등급: 이름, 색, 기본 값, 효과 배수
@@ -83,6 +84,27 @@ const BASES := [
 	{"id": "t_gambler_dice", "slot": "ring", "name": "도박꾼의 반지", "desc": "주사위 눈이 박혀 있다. 크게 걸고 크게 맞는다", "mods": {"crit": 0.035, "armor": -0.03}, "pm": 1.0},
 	{"id": "t_prism_lens", "slot": "ring", "name": "프리즘 반지", "desc": "빛을 넓게 흩뿌리는 수정", "mods": {"area": 0.08}, "pm": 1.0},
 	{"id": "r_vampire_ring", "slot": "ring", "name": "흡혈귀의 반지", "desc": "차갑고, 피 냄새가 난다", "mods": {"leech": 0.015, "hp": -0.03}, "pm": 1.05},
+	# ---------------- 바지: 버티기 (체력·재생·회피 위주, 방어는 갑옷 칸에만)
+	{"id": "l_iron_greaves", "slot": "legs", "name": "강철 정강이받이", "desc": "무겁지만 쓰러지지 않는다", "mods": {"hp": 0.07, "speed": -0.02}, "pm": 1.0},
+	{"id": "l_shadow_leggings", "slot": "legs", "name": "그림자 각반", "desc": "발소리가 나지 않는다", "mods": {"dodge": 0.02, "speed": 0.02}, "pm": 1.05},
+	{"id": "l_ember_trousers", "slot": "legs", "name": "잿불 바지", "desc": "밑단에서 불씨가 떨어진다", "mods": {"might": 0.05}, "pm": 1.0},
+	{"id": "l_moss_wraps", "slot": "legs", "name": "이끼 감발", "desc": "젖은 이끼가 상처를 덮는다", "mods": {"regen": 0.002, "hp": 0.03}, "pm": 1.0},
+	{"id": "l_bone_tassets", "slot": "legs", "name": "뼈 허리갑", "desc": "거대 해골의 갈비뼈를 엮었다", "mods": {"hp": 0.04, "boss": 0.06}, "pm": 1.0},
+	{"id": "l_storm_kilt", "slot": "legs", "name": "폭풍 치마바지", "desc": "자락이 펄럭일 때마다 번개가 튄다", "mods": {"area": 0.05, "haste": 0.03}, "pm": 1.05},
+	# ---------------- 장갑: 손놀림 (재사용·치명타·상태이상·흡혈)
+	{"id": "g_leather_gloves", "slot": "hands", "name": "손때 묻은 가죽 장갑", "desc": "손에 꼭 맞아 시위가 빨리 당겨진다", "mods": {"haste": 0.05}, "pm": 0.9},
+	{"id": "g_iron_gauntlet", "slot": "hands", "name": "무쇠 건틀릿", "desc": "주먹 하나가 망치 하나", "mods": {"might": 0.06, "speed": -0.02}, "pm": 1.0},
+	{"id": "g_thief_gloves", "slot": "hands", "name": "소매치기 장갑", "desc": "손끝이 빠르고 주머니가 깊다", "mods": {"crit": 0.02, "gold": 0.1}, "pm": 1.0},
+	{"id": "g_venom_grips", "slot": "hands", "name": "독샘 손아귀", "desc": "손바닥에서 독이 배어난다", "mods": {"status": 0.08}, "pm": 1.0},
+	{"id": "g_blood_claws", "slot": "hands", "name": "피 발톱 장갑", "desc": "할퀸 만큼 피가 돈다", "mods": {"leech": 0.012, "might": 0.02}, "pm": 1.05},
+	{"id": "g_sage_mitts", "slot": "hands", "name": "현자의 손싸개", "desc": "손등에 별자리가 수놓였다", "mods": {"duration": 0.05, "ult_charge": 0.06}, "pm": 1.0},
+	# ---------------- 신발: 발걸음 (이동 속도·회피·자석·경험치)
+	{"id": "b_traveler_boots", "slot": "feet", "name": "나그네 장화", "desc": "먼 길을 걸어 밑창이 닳았다", "mods": {"speed": 0.06}, "pm": 0.9},
+	{"id": "b_winged_sandals", "slot": "feet", "name": "날개 달린 샌들", "desc": "발뒤꿈치의 깃털이 바람을 탄다", "mods": {"speed": 0.04, "dodge": 0.015}, "pm": 1.05},
+	{"id": "b_iron_sabatons", "slot": "feet", "name": "강철 쇠신", "desc": "땅을 디딜 때마다 쿵 울린다", "mods": {"hp": 0.04, "regen": 0.001}, "pm": 1.0},
+	{"id": "b_magnet_soles", "slot": "feet", "name": "자석 밑창 장화", "desc": "걸을 때마다 쇠붙이가 달라붙는다", "mods": {"magnet": 0.3}, "pm": 0.85},
+	{"id": "b_scholar_shoes", "slot": "feet", "name": "학자의 신", "desc": "책방 사이를 오가던 낡은 신", "mods": {"xp": 0.08}, "pm": 0.95},
+	{"id": "b_shadow_steps", "slot": "feet", "name": "그림자 발걸음", "desc": "발자국이 남지 않는다", "mods": {"dodge": 0.025}, "pm": 1.05},
 ]
 
 const ICON_DIR := "res://assets/sprites/equip/"
@@ -153,6 +175,18 @@ static func tier_weights(stage: int) -> Array:
 		clampf(2.5 * (s - 2.0), 0.0, 15.0),
 		clampf(1.5 * (s - 5.0), 0.0, 6.0),
 	]
+
+
+## 보스 전리품 (2026-12-09, 사용자: "보스를 잡으면 영웅이상 아이템도 얻도록"): 영웅 이상.
+## 전설 15% + 스테이지마다 3%, 신화는 5스테이지부터 스테이지마다 2%
+static func boss_loot(stage: int, rng: RandomNumberGenerator) -> Dictionary:
+	var r := rng.randf()
+	var mythic := 0.02 * maxi(stage - 4, 0)
+	var legend := 0.15 + 0.03 * stage
+	var tier := 4 if r < mythic else (3 if r < mythic + legend else 2)
+	var pool := BASES.filter(func(b: Dictionary) -> bool: return int(b.get("min_tier", 0)) <= tier)
+	var b: Dictionary = pool[rng.randi() % pool.size()]
+	return make_item(str(b.id), tier, rng)
 
 
 static func roll_tier(stage: int, rng: RandomNumberGenerator) -> int:
@@ -253,13 +287,20 @@ static func make_item(base_id: String, tier: int, rng: RandomNumberGenerator, ex
 	}
 
 
-## 정비 화면 상품 n개. 앞의 4개는 종류(무기·갑옷·목걸이·반지)마다 하나씩 보장하고 나머지는 아무 칸. 같은 기반은 한 번만.
+## 정비 화면 상품 n개. 종류 순서를 rng 로 섞고 앞의 n개는 종류마다 하나씩 보장하고 나머지는 아무 칸. 같은 기반은 한 번만.
 ## 순서는 rng 로 섞는다 (전역 난수를 쓰지 않으므로 같은 시드면 같은 결과)
 static func roll_offers(stage: int, rng: RandomNumberGenerator, n := 5) -> Array:
 	var out: Array = []
 	var used := {}
+	# 종류가 상품 수보다 많으므로(7종) 순서를 섞어 매번 다른 종류가 보장되게 한다
+	var kinds: Array = KINDS.duplicate()
+	for i in range(kinds.size() - 1, 0, -1):
+		var j := rng.randi() % (i + 1)
+		var t: Variant = kinds[i]
+		kinds[i] = kinds[j]
+		kinds[j] = t
 	for i in n:
-		var slot: String = KINDS[i] if i < KINDS.size() else KINDS[rng.randi() % KINDS.size()]
+		var slot: String = kinds[i] if i < kinds.size() else kinds[rng.randi() % kinds.size()]
 		var tier := roll_tier(stage, rng)
 		# 등급을 먼저 정하고, 그 등급에 나올 수 있는 기반만 고른다 (min_tier)
 		var ok := func(b: Dictionary) -> bool: return not used.has(b.id) and int(b.get("min_tier", 0)) <= tier

@@ -176,6 +176,11 @@ var _end_at := -1.0 # 테스트: 이 시각에 판을 끝내고 (온라인 방�
 static var _test_restarts := 0
 static var _quick_restart := false # 혼자 다시 하기: 직업·스테이지 고르기를 건너뛴다
 var _down_at := -1.0 # 테스트: 이 시각에 방장 캐릭터를 쓰러뜨린다
+var _loot_at := -1.0 # 테스트: 이 시각에 보스 전리품 하나 (--loot-at=초)
+var _pause_at := -1.0 # 테스트: 이 시각에 일시정지 (--pause-at=초), 다음 --shot-at 을 찍는다
+var _skills_at := -1.0 # 테스트: 이 시각에 내 스킬 화면을 연다 (--skills-at=초)
+var _buff_at := -1.0 # 테스트: 이 시각에 사당 버프 셋을 건다 (--buff-at=초)
+var _spawn_test: Array = [] # 테스트: --spawn=초:종류:수 (예 3:wolf:4) 그 시각 둘레에 그 적을 부른다
 var _potion_test := -1.0 # 테스트(--potion-test=초): 체력 물약 마시기 (_potion_test_step)
 var _potion_test_set := false
 ## 화면(UI 밖)에서 마우스 왼쪽 버튼을 누르고 있는 중
@@ -242,6 +247,17 @@ func _ready() -> void:
 		elif a.begins_with("--shot-at="):
 			for v in a.get_slice("=", 1).split(",", false):
 				_shot_at.append(float(v))
+		elif a.begins_with("--spawn="):
+			var sp := a.get_slice("=", 1).split(":")
+			_spawn_test = [float(sp[0]), sp[1], int(sp[2]) if sp.size() > 2 else 3, float(sp[3]) if sp.size() > 3 else 1.0]
+		elif a.begins_with("--loot-at="):
+			_loot_at = float(a.get_slice("=", 1))
+		elif a.begins_with("--pause-at="):
+			_pause_at = float(a.get_slice("=", 1))
+		elif a.begins_with("--skills-at="):
+			_skills_at = float(a.get_slice("=", 1))
+		elif a.begins_with("--buff-at="):
+			_buff_at = float(a.get_slice("=", 1))
 		elif a.begins_with("--shot-dir="):
 			shot_dir = a.get_slice("=", 1)
 	Net.game = self
@@ -926,6 +942,8 @@ func _physics_process(delta: float) -> void:
 		if local_player != null:
 			local_player.client_tick(delta)
 		_follow_camera(delta)
+		if not _shot_at.is_empty() and time >= _shot_at[0]:
+			test_shot(_shot_name(_shot_at.pop_front()))
 		if _quit_at > 0.0:
 			_report_t -= delta
 			if _report_t <= 0.0:
@@ -949,6 +967,34 @@ func _physics_process(delta: float) -> void:
 				print("[game] test: host restarting")
 				Net.start_game())
 		return
+	if _loot_at > 0.0 and time >= _loot_at:
+		_loot_at = -1.0
+		var lr := RandomNumberGenerator.new()
+		lr.seed = 7
+		on_boss_loot(Equipment.boss_loot(8, lr))
+	if _pause_at > 0.0 and time >= _pause_at:
+		_pause_at = -1.0
+		toggle_pause()
+		if not _shot_at.is_empty():
+			var t := float(_shot_at.pop_front())
+			get_tree().create_timer(0.3, true).timeout.connect(func() -> void: test_shot(_shot_name(t)))
+	if _skills_at > 0.0 and time >= _skills_at:
+		_skills_at = -1.0
+		show_skills()
+		if not _shot_at.is_empty():
+			var t := float(_shot_at.pop_front())
+			get_tree().create_timer(0.3, true).timeout.connect(func() -> void: test_shot("t%d" % int(t)))
+	if not _spawn_test.is_empty() and time >= _spawn_test[0]:
+		for i in int(_spawn_test[2]):
+			var ang := TAU * i / float(_spawn_test[2])
+			enemies.spawn(_spawn_test[1], local_player.position + Vector2.from_angle(ang) * 170.0, _spawn_test[3])
+		_spawn_test = []
+	if _buff_at > 0.0 and time >= _buff_at:
+		_buff_at = -1.0
+		if not is_client():
+			for q: Player in players:
+				for k: String in ["gale", "might", "swift"]:
+					q.apply_buff("shrine_" + k, Shrines.BUFF_T, Shrines.KINDS[k].buff)
 	if _down_at > 0.0 and time >= _down_at:
 		_down_at = -1.0
 		# --down-all: 참가자 캐릭터도 함께 (협동에서 두 번째 숨 시험)
@@ -985,7 +1031,7 @@ func _physics_process(delta: float) -> void:
 		_check_levelups()
 	_stage_flow()
 	if not _shot_at.is_empty() and time >= _shot_at[0]:
-		test_shot("t%d" % int(_shot_at.pop_front()))
+		test_shot(_shot_name(_shot_at.pop_front()))
 	if _quit_at > 0.0:
 		_report_t -= delta
 		if _report_t <= 0.0:
@@ -1376,6 +1422,9 @@ func _open_shop(pre := false) -> void:
 			_shop[p.peer_id].pre = true
 	if line != "" and _shop.has(local_player.peer_id):
 		_shop[local_player.peer_id].msg += "   " + line
+	if not _last_loot.is_empty() and _shop.has(local_player.peer_id):
+		_shop[local_player.peer_id].msg += "   보스 전리품 [%s] %s 가방에 있음" % [Equipment.tier_name(Equipment.tier_of(_last_loot)), str(_last_loot.get("name", "?"))]
+		_last_loot = {}
 	for p in players:
 		if (p.autoplay and not (_manual_shop and p == local_player)) or p.has_meta("leave_t"):
 			_bot_shop(p)
@@ -1647,6 +1696,22 @@ func on_shop_state(st: Dictionary) -> void:
 	_maybe_show_result(st)
 
 
+## 보스 전리품을 내 가방에 넣고 알린다
+var _last_loot := {} # 이번 스테이지 보스 전리품 (정비 화면 안내 줄에도 적는다)
+
+
+func on_boss_loot(item: Dictionary) -> void:
+	var it := Save.add_loot(item)
+	if it.is_empty():
+		return
+	var t := Equipment.tier_of(it)
+	# 토스트는 방장 것이 참가자에게도 가고 클리어 띠에 묻혀 안 보여서, 내 화면에만 큰 전리품 카드를 띄운다
+	# (2026-12-09, 사용자: "보스몹을 잡았는데 아이템은 안 나왔어?")
+	hud.loot_show(it)
+	_last_loot = it
+	print("[loot] boss item tier=%d base=%s" % [t, str(it.get("base", ""))])
+
+
 func on_shop_close() -> void:
 	print("[game] client shop close")
 	_close_bag()
@@ -1864,6 +1929,20 @@ func _on_enemy_killed(pos: Vector2, kind: String, xp: int, elite: bool) -> void:
 		hud.toast("%s 처치!" % def.name)
 		for p in players:
 			p.add_gold(50 + 10 * stage_no)
+			# 보스 전리품: 사람마다 영웅 이상 장비 하나 (AI 동료는 받지 않음)
+			# 판 난수(GameRng)를 건드리지 않게 따로 굴린다 (협동 동기화·시드 재현 유지)
+			var remote := _online and not p.has_meta("leave_t") and p.peer_id in multiplayer.get_peers()
+			if p != local_player and not remote:
+				continue
+			var lr := RandomNumberGenerator.new()
+			lr.seed = hash([GameRng.run_seed, stage_no, p.peer_id, kills])
+			var loot := Equipment.boss_loot(stage_no, lr)
+			if loot.is_empty():
+				continue
+			if p == local_player:
+				on_boss_loot(loot)
+			else:
+				Net.boss_loot.rpc_id(p.peer_id, loot)
 		pickups.drop("chest", pos)
 		for k in 12:
 			pickups.drop("xp", pos + Vector2.RIGHT.rotated(TAU * k / 12.0) * 24.0, 40)
@@ -2180,6 +2259,15 @@ func _unhandled_input(ev: InputEvent) -> void:
 	if not _online and get_tree().paused and not level_ui.is_open() and ev is InputEventKey and ev.pressed and ev.physical_keycode == KEY_R:
 		restart()
 		return
+	if hud.skills_visible():
+		# 내 스킬 화면: Esc·K 로 돌아가고, 다른 입력(클릭으로 계속하기 등)은 막는다
+		if ev.is_action_pressed("pause") or (ev is InputEventKey and ev.pressed and ev.keycode == KEY_K):
+			hud.skills_back()
+			get_viewport().set_input_as_handled()
+		return
+	if ev is InputEventKey and ev.pressed and not ev.echo and ev.keycode == KEY_K and state == State.RUNNING:
+		show_skills()
+		return
 	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
 		if _online and hud.overlay_visible() and left_click:
 			_close_help()
@@ -2269,6 +2357,26 @@ func _toggle_sound() -> void:
 	toggle_pause()
 
 
+## 내 스킬 화면 (2026-12-09, 사용자: "스킬설명과 효과를 보여줄 수 있어야"): 이름·레벨·설명·지금 수치.
+## 혼자는 멈추고, 협동은 게임이 계속된다(참가자는 방장에게 물어 받는다). 돌아가면 일시정지·도움말로
+func show_skills() -> void:
+	if local_player == null or state != State.RUNNING:
+		return
+	if not _online and not get_tree().paused:
+		toggle_pause() # 멈추고 (일시정지 화면은 아래에서 내 스킬로 바뀐다)
+	level_ui.visible = false
+	var back := func() -> void:
+		if _online:
+			toggle_pause() # 도움말 다시
+		elif get_tree().paused:
+			hud.show_overlay_again()
+	if is_client():
+		hud.show_skills([], back)
+		Net.req_skills.rpc_id(1)
+	else:
+		hud.show_skills(Upgrades.skill_sheet(local_player), back)
+
+
 ## 협동 도움말 닫기 (숨겨 둔 레벨업 카드를 다시 보인다)
 func _close_help() -> void:
 	hud.hide_overlay()
@@ -2283,7 +2391,7 @@ func toggle_pause() -> void:
 			level_ui.visible = true
 		else:
 			level_ui.visible = false
-			var btns: Array = [["닫기", CY_COLOR, _close_help]]
+			var btns: Array = [["닫기", CY_COLOR, _close_help], ["내 스킬", GD_COLOR, show_skills]]
 			if Net.is_authority():
 				btns.append(["처음부터 다시 (모두)", GD_COLOR, restart])
 			btns.append(["소리 끄기" if Sfx.enabled else "소리 켜기", MENU_COLOR, _toggle_sound])
@@ -2300,7 +2408,7 @@ func toggle_pause() -> void:
 	mouse_move = false
 	if on:
 		hud.show_overlay("일시정지", "Esc: 계속하기   R: 처음부터 다시   M: 메뉴로\n\n키보드  이동 WASD / 방향키   궁극기 Q   순간이동 Space   카드 1·2·3\n마우스  왼쪽 버튼을 누른 채로 이동   궁극기 오른쪽 클릭   카드 클릭", GD_COLOR, [
-			["계속하기", CY_COLOR, toggle_pause], ["처음부터 다시", GD_COLOR, restart],
+			["계속하기", CY_COLOR, toggle_pause], ["내 스킬", GD_COLOR, show_skills], ["처음부터 다시", GD_COLOR, restart],
 			["소리 끄기" if Sfx.enabled else "소리 켜기", MENU_COLOR, _toggle_sound], ["메뉴로", MENU_COLOR, _to_menu]])
 	else:
 		hud.hide_overlay()
@@ -2341,6 +2449,11 @@ func _print_report() -> void:
 
 
 ## 시험용: 지금 화면을 shot_dir/<이름>.png 로 저장 (창 모드에서만 의미 있음)
+## t25.png, 소수면 t2_5.png
+func _shot_name(t: float) -> String:
+	return "t%d" % int(t) if is_equal_approx(t, roundf(t)) else "t" + str(snappedf(t, 0.01)).replace(".", "_")
+
+
 func test_shot(name: String) -> void:
 	if shot_dir == "" or DisplayServer.get_name() == "headless":
 		return

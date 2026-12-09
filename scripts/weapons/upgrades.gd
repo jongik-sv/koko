@@ -231,3 +231,48 @@ static func roll(player: Node2D, n: int, rng: RandomNumberGenerator, exclude := 
 		picks.append(fillers[f % fillers.size()])
 		f += 1
 	return picks
+
+
+## 게임 중 "내 스킬" 화면 (2026-12-09, 사용자: "스킬설명과 효과를 보여줄 수 있어야"). 방장·혼자가 계산한다.
+## [{icon, name, level, max, desc, stats}, ...] : 궁극기 → 무기(지금 효과 수치) → 패시브(레벨만큼 합한 효과)
+static func skill_sheet(player: Node2D) -> Array:
+	var out: Array = []
+	var cd: Dictionary = player.cdef
+	if cd.has("ult_name"):
+		out.append({"icon": "", "name": "궁극기 · " + str(cd.ult_name), "level": 0, "max": 0,
+			"desc": ClassTip.ULT_LINE.get(cd.get("ult", ""), ""), "stats": "궁극기 게이지가 차면 Q / 오른쪽 클릭"})
+	for w: Weapon in player.weapons:
+		var def: Dictionary = WEAPONS.get(w.id, {})
+		var tmp := make_weapon(w.id)
+		tmp.setup(player, player.game)
+		tmp.level = 0
+		var desc: String = tmp.next_desc()
+		var name: String = def.get("name", w.id)
+		var icon: String = def.get("icon", "")
+		if w.awakened and AWAKEN.has(w.id):
+			name = "%s (각성: %s)" % [name, AWAKEN[w.id].name]
+			desc += "  각성: " + str(AWAKEN[w.id].desc)
+			icon = awaken_icon(w.id)
+		var parts: PackedStringArray = []
+		for st: Array in w.stats():
+			parts.append("%s %s" % [st[0], _fmt_stat(float(st[1]), str(st[2]))])
+		out.append({"icon": icon, "name": name, "level": w.level, "max": Weapon.MAX_LEVEL,
+			"desc": desc, "stats": " · ".join(parts)})
+	for id: String in player.passives:
+		var def: Dictionary = PASSIVES.get(id, {})
+		var lv: int = player.passives[id]
+		out.append({"icon": def.get("icon", ""), "name": def.get("name", id), "level": lv,
+			"max": def.get("max", PASSIVE_MAX), "desc": "레벨마다 " + str(def.get("desc", "")), "stats": _passive_total(str(def.get("desc", "")), lv)})
+	return out
+
+
+## "피해량 +8%" 와 레벨 3 → "지금 피해량 +24%" (숫자 하나짜리 설명만, 아니면 빈 글)
+static func _passive_total(desc: String, lv: int) -> String:
+	var re := RegEx.create_from_string("([+-]?)(\\d+(?:\\.\\d+)?)")
+	var ms := re.search_all(desc)
+	if ms.size() != 1:
+		return ""
+	var m := ms[0]
+	var v := float(m.get_string(2)) * lv
+	var num := ("%d" % int(round(v))) if absf(v - round(v)) < 0.01 else ("%.1f" % v)
+	return "지금 " + desc.substr(0, m.get_start()) + m.get_string(1) + num + desc.substr(m.get_end())

@@ -29,6 +29,10 @@ var badge := "":
 		badge = v
 		queue_redraw()
 var badge_coin := false # 표 앞에 금화 그림
+var dot := false: # 빨간 알림 점 (성장: 배울 포인트·올릴 제단이 있다)
+	set(v):
+		dot = v
+		queue_redraw()
 var warn := false: # 빨간 경고 (가방 넘침)
 	set(v):
 		warn = v
@@ -78,7 +82,7 @@ func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
 	var want := 1.0 if (has_focus() or is_hovered()) and not disabled else 0.0
-	var busy := absf(_lit - want) > 0.001 or _flash > 0.0 or want > 0.0 or appear < 1.0
+	var busy := absf(_lit - want) > 0.001 or _flash > 0.0 or want > 0.0 or appear < 1.0 or dot
 	_lit = move_toward(_lit, want, delta * 7.0)
 	_flash = maxf(_flash - delta * 4.0, 0.0)
 	_t += delta
@@ -158,6 +162,13 @@ func _draw() -> void:
 			draw_circle(c, r, Color(col.r * 0.16, col.g * 0.16, col.b * 0.2, mod))
 			draw_arc(c, r, 0.0, TAU, 28, Color(col.r, col.g, col.b, (0.55 + 0.45 * e) * mod), 1.5, true)
 			draw_icon(self, icon_kind, c, r * 0.62, ic)
+		if dot:
+			# 알림 점: 휘장 오른쪽 위, 천천히 숨쉬듯
+			var dp := c + Vector2(r * 0.75, -r * 0.75)
+			var pl := 0.5 + 0.5 * sin(_t * 4.0)
+			draw_circle(dp, 5.5 + pl, Color(1.0, 0.25, 0.3, 0.25 * mod))
+			draw_circle(dp, 4.0, Color(0.05, 0.02, 0.03, mod))
+			draw_circle(dp, 3.0, Color(1.0, 0.3, 0.35, mod))
 		tx = c.x + r + 8.0
 	# 글자
 	var tcol := col.lerp(Color.WHITE, 0.35 + 0.4 * e)

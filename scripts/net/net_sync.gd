@@ -55,7 +55,7 @@ func push_event(name: String, args: Array, peer := 0) -> void:
 	if _events.size() >= 400:
 		return
 	var pos: Variant = args[0] if not args.is_empty() and args[0] is Vector2 else null
-	_events.append([name, args, peer, pos])
+	_events.append([name, args, peer, pos, game.fx.src_peer])
 
 
 func set_view(peer: int, size: Vector2) -> void:
@@ -128,6 +128,7 @@ func _player_state(p: Player) -> Array:
 		p.auras, p.taunt_t > 0.0, p.level, p.xp, p.xp_next, p.ult_charge, p.ult_t,
 		p.ult_total, p.blink_cd, p.choose_t, p.status_bits, p.gold, p.gold_earned,
 		p.potions, snappedf(p.potion_cd, 0.1), p.second_wind,
+		p.buff_list(), # 초 단위로 올림해서 1초에 한 번만 바뀐다
 	]
 
 
@@ -146,7 +147,8 @@ func _events_for(peer: int, center: Vector2) -> Array:
 			numbers += 1
 			if numbers > MAX_NUMBERS:
 				continue
-		out.append([ev[0], ev[1]])
+		# 셋째: 받는 사람이 아닌 다른 사람이 낸 이펙트면 true (참가자 화면에서 어둡고 옅게)
+		out.append([ev[0], ev[1], ev[4] >= 0 and ev[4] != peer])
 		if out.size() >= MAX_EVENTS:
 			break
 	return out
@@ -192,48 +194,65 @@ func _pack_sprites(center: Vector2, peer: int) -> PackedByteArray:
 	var now := {}
 	var b := StreamPeerBuffer.new()
 	var st := StreamPeerBuffer.new()
+	# 사람마다의 장식 층(meta "op")은 한 겹 펼친다. op: 그 그림의 주인 peer (-1 = 주인 없음)
+	var items: Array = []
 	for src in sources:
 		for c in src.get_children():
-			var s := c as Sprite2D
-			if s == null or not s.visible or s.texture == null:
-				continue
-			var d := s.position - center
-			if absf(d.x) > view.x or absf(d.y) > view.y:
-				continue
-			var tid := _tex_id(s.texture, peer)
-			if tid < 0:
-				continue
-			var id := s.get_instance_id() & 0x3fffffff
-			var r := s.position - anchor
-			var px := clampi(int(r.x * 2.0), -32768, 32767)
-			var py := clampi(int(r.y * 2.0), -32768, 32767)
-			var pk := (px + 32768) << 16 | (py + 32768)
-			var col := s.self_modulate * s.modulate
-			st.clear()
-			st.put_u16(tid)
-			st.put_u8(int(fposmod(s.rotation, TAU) / TAU * 255.0))
-			st.put_16(int(clampf(s.scale.x, -60.0, 60.0) * 512.0))
-			st.put_16(int(clampf(s.scale.y, -60.0, 60.0) * 512.0))
-			st.put_u8((1 if s.flip_h else 0) | (2 if s.material != null else 0) | (4 if s.flip_v else 0))
-			for v in [col.r, col.g, col.b, col.a]:
-				st.put_u8(int(clampf(v, 0.0, 3.98) * 64.0))
-			st.put_16(int(s.offset.x * 2.0))
-			st.put_16(int(s.offset.y * 2.0))
-			st.put_8(clampi(s.z_index + src.z_index, -128, 127))
-			var shape := st.data_array
-			var prev: Array = last.get(id, [])
-			now[id] = [pk, shape]
-			if (id + seq) % FULL_EVERY == 0 or prev.is_empty() or prev[1] != shape:
-				b.put_u32(id)
-				b.put_16(px)
-				b.put_16(py)
-				b.put_data(shape)
-			elif prev[0] != pk:
-				b.put_u32(id | 0x40000000)
-				b.put_16(px)
-				b.put_16(py)
-			else:
-				b.put_u32(id | 0x80000000)
+			if c is Sprite2D:
+				items.append([c, src, int(c.get_meta("op", -1)), true])
+			elif c.has_meta("op") and (c as CanvasItem).visible:
+				for cc in c.get_children():
+					if cc is Sprite2D:
+						items.append([cc, src, int(c.get_meta("op")), false])
+	for it: Array in items:
+		var s: Sprite2D = it[0]
+		var src: Node = it[1]
+		var op: int = it[2]
+		if not s.visible or s.texture == null:
+			continue
+		var d := s.position - center
+		if absf(d.x) > view.x or absf(d.y) > view.y:
+			continue
+		var tid := _tex_id(s.get_meta("walk0") if s.has_meta("walk0") else s.texture, peer)
+		if tid < 0:
+			continue
+		var id := s.get_instance_id() & 0x3fffffff
+		var r := s.position - anchor
+		var px := clampi(int(r.x * 2.0), -32768, 32767)
+		var py := clampi(int(r.y * 2.0), -32768, 32767)
+		var pk := (px + 32768) << 16 | (py + 32768)
+		var col := s.self_modulate * s.modulate
+		if op >= 0:
+			# 방장 화면용으로 옅게 한 것은 빼고(투사체 modulate), 받는 사람의 것이 아니면 옅게
+			if it[3]:
+				col = s.self_modulate
+			if op != peer:
+				col *= Player.OTHER_TINT
+		st.clear()
+		st.put_u16(tid)
+		st.put_u8(int(fposmod(s.rotation, TAU) / TAU * 255.0))
+		st.put_16(int(clampf(s.scale.x, -60.0, 60.0) * 512.0))
+		st.put_16(int(clampf(s.scale.y, -60.0, 60.0) * 512.0))
+		st.put_u8((1 if s.flip_h else 0) | (2 if s.material != null else 0) | (4 if s.flip_v else 0))
+		for v in [col.r, col.g, col.b, col.a]:
+			st.put_u8(int(clampf(v, 0.0, 3.98) * 64.0))
+		st.put_16(int(s.offset.x * 2.0))
+		st.put_16(int(s.offset.y * 2.0))
+		st.put_8(clampi(s.z_index + src.z_index, -128, 127))
+		var shape := st.data_array
+		var prev: Array = last.get(id, [])
+		now[id] = [pk, shape]
+		if (id + seq) % FULL_EVERY == 0 or prev.is_empty() or prev[1] != shape:
+			b.put_u32(id)
+			b.put_16(px)
+			b.put_16(py)
+			b.put_data(shape)
+		elif prev[0] != pk:
+			b.put_u32(id | 0x40000000)
+			b.put_16(px)
+			b.put_16(py)
+		else:
+			b.put_u32(id | 0x80000000)
 	_last[peer] = now
 	return b.data_array
 
@@ -321,6 +340,12 @@ func apply(s: Dictionary) -> void:
 		var spr: Sprite2D = e[0]
 		spr.show()
 		spr.texture = tex
+		var wf := _walk_frames(tex)
+		if wf.is_empty():
+			if spr.has_meta("wf"):
+				spr.remove_meta("wf")
+		else:
+			spr.set_meta("wf", wf)
 		spr.rotation = rot
 		spr.scale = sc
 		spr.flip_h = flags & 1 != 0
@@ -341,7 +366,9 @@ func apply(s: Dictionary) -> void:
 	# 이펙트 사건
 	for ev: Array in s.ev:
 		if game.fx.has_method(ev[0]):
+			game.fx.other = ev.size() > 2 and ev[2]
 			game.fx.callv(ev[0], ev[1])
+			game.fx.other = false
 		elif ev[0] == "toast":
 			game.hud.toast(ev[1][0])
 		elif ev[0] == "banner":
@@ -352,11 +379,39 @@ func apply(s: Dictionary) -> void:
 			game.hud.callv("ult_banner", ev[1])
 
 
+var _wf_cache := {} # 첫 프레임 경로 -> 걷기 프레임들 (아니면 빈 배열)
+
+
+## "..._walk_0.png" 이면 같은 줄의 프레임을 모두 읽는다
+func _walk_frames(tex: Texture2D) -> Array:
+	var path := tex.resource_path
+	if not path.ends_with("_walk_0.png"):
+		return []
+	if not _wf_cache.has(path):
+		var base := path.trim_suffix("0.png")
+		var arr: Array = []
+		for i in 8:
+			if not ResourceLoader.exists(base + "%d.png" % i):
+				break
+			arr.append(load(base + "%d.png" % i))
+		_wf_cache[path] = arr
+	return _wf_cache[path]
+
+
 ## 다음 묶음이 올 때까지 위치를 보간한다.
 func client_step() -> void:
 	var k := clampf((Time.get_ticks_msec() / 1000.0 - _snap_time) * RATE, 0.0, 1.0)
+	var clock := Time.get_ticks_msec() / 1000.0
 	for e: Array in _sprites.values():
-		e[0].position = (e[1] as Vector2).lerp(e[2], k)
+		var sp: Sprite2D = e[0]
+		sp.position = (e[1] as Vector2).lerp(e[2], k)
+		# 적 걷기 프레임: 움직이는 동안만 넘긴다
+		if sp.has_meta("wf"):
+			var wf: Array = sp.get_meta("wf")
+			var moving := (e[1] as Vector2).distance_squared_to(e[2]) > 0.04
+			var f := (int(clock * 7.0) + (sp.get_instance_id() & 7)) % wf.size() if moving else 0
+			if sp.texture != wf[f]:
+				sp.texture = wf[f]
 	for id in _players_to:
 		var p: Player = game.player_by_peer(id)
 		if p != null:

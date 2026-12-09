@@ -24,10 +24,18 @@ var _boss_box: Control
 var _boss_fill: ColorRect
 var _stag_fill: ColorRect # 무력화 게이지 (체력바 아래)
 ## 내 캐릭터에 걸린 상태이상 아이콘 (궁극기 게이지 위). Player.status_bits 비트 순서와 같다.
-const STATUS_ICONS := ["status_chill", "status_poison", "status_shock", "status_vulnerable", "status_root", "status_stun"]
+const STATUS_ICONS := ["status_chill", "status_poison", "status_shock", "status_vulnerable", "status_root", "status_stun", "status_fire", "status_bleed"]
 var _status_row: HBoxContainer
 var _status_icons: Array[TextureRect] = []
 var _status_shown := -1
+var _buff_row: Control # 내게 걸린 버프·디버프: 아이콘 + 남은 초. 올리거나 누르면 툴팁
+var _buff_cells: Array = [] # [Rect2(줄 좌표), id]
+var _tip: PanelContainer
+var _tip_label: Label
+var _tip_id := ""
+var _tip_touch_t := 0.0
+var _buff_tex := {}
+var _buff_key := ""
 var _boss_name: Label
 var _toast: Label
 var _toast_t := 0.0
@@ -37,6 +45,7 @@ var _debug: Label
 var _overlay: ColorRect
 var _blink_fill: ColorRect
 var _blink_label: Label
+var _blink_icon: TextureRect
 var _potion_box: ColorRect # 체력 물약 버튼 (순간이동 오른쪽)
 var _potion_label: Label
 var _potion_icon: TextureRect
@@ -130,7 +139,16 @@ func _ready() -> void:
 	_blink_fill = _rect(blink_bg, Color(0.25, 0.89, 1.0, 0.35))
 	_blink_fill.position = Vector2(1, 1)
 	_blink_fill.size = Vector2(28, 26)
-	_blink_label = _label(blink_bg, 8, Color(0.9, 0.95, 1.0))
+	# 아이콘 (2026-12-09, 사용자: "순간이동도 아이콘으로"). 대기 중이면 어둡게 + 남은 초
+	_blink_icon = TextureRect.new()
+	_blink_icon.texture = load("res://assets/sprites/icons/blink.png")
+	_blink_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_blink_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_blink_icon.position = Vector2(3, 2)
+	_blink_icon.size = Vector2(24, 24)
+	_blink_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	blink_bg.add_child(_blink_icon)
+	_blink_label = _label(blink_bg, 10, Color(0.9, 0.95, 1.0))
 	_blink_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_blink_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_blink_label.size = Vector2(30, 28)
@@ -164,7 +182,7 @@ func _ready() -> void:
 	_status_row = HBoxContainer.new()
 	_status_row.add_theme_constant_override("separation", 2)
 	_status_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_place(_status_row, Control.PRESET_BOTTOM_LEFT, Vector2(76, -54), Vector2(120, 16))
+	_place(_status_row, Control.PRESET_BOTTOM_LEFT, Vector2(76, -54), Vector2(160, 16))
 	root.add_child(_status_row)
 	for nm: String in STATUS_ICONS:
 		var tr := TextureRect.new()
@@ -178,6 +196,12 @@ func _ready() -> void:
 		tr.hide()
 		_status_row.add_child(tr)
 		_status_icons.append(tr)
+	_buff_row = Control.new()
+	_buff_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_place(_buff_row, Control.PRESET_BOTTOM_LEFT, Vector2(76, -60), Vector2(300, 22))
+	_status_row.hide() # 상태이상도 버프 줄에 (남은 초와 함께)
+	_buff_row.draw.connect(_draw_buffs)
+	root.add_child(_buff_row)
 	touch = TouchControls.new()
 	touch.hide()
 	root.add_child(touch)
@@ -252,7 +276,7 @@ func _ready() -> void:
 	_overlay_buttons = HBoxContainer.new()
 	_overlay_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	_overlay_buttons.add_theme_constant_override("separation", 10)
-	_place(_overlay_buttons, Control.PRESET_CENTER, Vector2(-250, 96), Vector2(500, 30))
+	_place(_overlay_buttons, Control.PRESET_CENTER, Vector2(-300, 96), Vector2(600, 30))
 	_overlay.add_child(_overlay_buttons)
 
 
@@ -424,16 +448,21 @@ func refresh(delta: float) -> void:
 		var sr: float = 1.0 if broken else (bh[2] if bh.size() > 2 else 0.0)
 		_stag_fill.size.x = 158.0 * clampf(sr, 0.0, 1.0)
 		_stag_fill.color = Color(1.0, 0.95, 0.6) if broken and int(game.time * 8.0) % 2 == 0 else GD
-	if p != null and p.status_bits != _status_shown:
-		_status_shown = p.status_bits
-		for k in _status_icons.size():
-			_status_icons[k].visible = p.status_bits & (1 << k) != 0
+	if p != null:
+		var bl: Array = p.buff_list()
+		var key := str(bl) + ("b" if int(game.time * 4.0) % 2 == 0 else "")
+		if key != _buff_key:
+			_buff_key = key
+			_buff_row.set_meta("list", bl)
+			_buff_row.queue_redraw()
+	_update_tip(delta)
 	if p != null:
 		var cd: float = p.blink_cd / Player.BLINK_CD
 		_blink_fill.size.y = 26.0 * (1.0 - cd)
 		_blink_fill.position.y = 1.0 + 26.0 * cd
 		_blink_fill.color = Color(0.25, 0.89, 1.0, 0.7 if cd <= 0.0 else 0.25)
-		_blink_label.text = "순간\n이동" if cd <= 0.0 else "%.0f" % ceilf(p.blink_cd)
+		_blink_label.text = "" if cd <= 0.0 else "%.0f" % ceilf(p.blink_cd)
+		_blink_icon.modulate = Color.WHITE if cd <= 0.0 else Color(0.45, 0.5, 0.6, 0.55)
 		# 체력 물약: 남은 수 (H 키). 없으면 흐리게, 마신 직후 1초는 조금 어둡게
 		_potion_label.text = "H\n%d" % p.potions
 		var pa := 0.35 if p.potions <= 0 else (0.6 if p.potion_cd > 0.0 else 1.0)
@@ -472,6 +501,7 @@ func set_touch_mode(on: bool) -> void:
 		_place(_orb, Control.PRESET_TOP_LEFT, Vector2(4, 24), _orb.size)
 		_party.position = Vector2(_orb.size.x + 10, 28)
 		_place(_status_row, Control.PRESET_TOP_LEFT, Vector2(8, 26 + _orb.size.y), Vector2(120, 16))
+		_place(_buff_row, Control.PRESET_TOP_LEFT, Vector2(8, 26 + _orb.size.y), Vector2(300, 22))
 
 
 func overlay_visible() -> bool:
@@ -485,8 +515,12 @@ func show_overlay(title: String, body: String, color := GD, buttons: Array = [])
 	_overlay_body.text = body
 	for c in _overlay_buttons.get_children():
 		c.queue_free()
+	# 버튼이 많으면 줄여서 한 줄 가운데에 (2026-12-09: 5개면 오른쪽으로 넘쳐 가운데가 어긋남)
+	var bw := minf(108.0, (590.0 - 10.0 * (buttons.size() - 1)) / maxf(buttons.size(), 1.0))
 	for spec: Array in buttons:
-		_overlay_buttons.add_child(_menu_button(spec[0], spec[1], spec[2]))
+		var mb := _menu_button(spec[0], spec[1], spec[2])
+		mb.custom_minimum_size.x = bw
+		_overlay_buttons.add_child(mb)
 	_overlay.show()
 
 
@@ -512,6 +546,12 @@ func _menu_button(text: String, c: Color, cb: Callable) -> Button:
 
 func hide_overlay() -> void:
 	_overlay.hide()
+	hide_skills()
+
+
+## 내 스킬 화면에서 돌아올 때: 같은 일시정지 화면 다시
+func show_overlay_again() -> void:
+	_overlay.show()
 
 
 ## 앵커 기준 위치(off)와 크기(sz)로 배치한다. position 을 직접 쓰면 부모 크기에 따라 어긋난다.
@@ -913,3 +953,292 @@ class HpOrb extends Control:
 		var tc := Color(1.0, 0.85, 0.85) if low <= 0.0 else Color(1.0, 0.55 + 0.3 * (1.0 - low), 0.55)
 		_front.draw_string_outline(_font, tp, _txt, HORIZONTAL_ALIGNMENT_CENTER, w, fs, 3, Color(0.05, 0.02, 0.03, 0.95))
 		_front.draw_string(_font, tp, _txt, HORIZONTAL_ALIGNMENT_CENTER, w, fs, tc)
+
+
+## 버프·디버프 줄: 아이콘(둘레 고리 = 남은 시간, 버프 금색·디버프 빨강) + 오른쪽 아래 남은 초. 3초 남으면 깜빡인다
+func _draw_buffs() -> void:
+	var bl: Array = _buff_row.get_meta("list", [])
+	_buff_cells.clear()
+	var x := 0.0
+	var blink := int(game.time * 4.0) % 2 == 0
+	for b: Array in bl:
+		var info: Array = Player.BUFF_SHOW.get(b[0], ["", "", "", false])
+		var left: int = b[1]
+		var total: float = maxf(float(b[2]), 1.0)
+		var bad: bool = info[3]
+		_buff_cells.append([Rect2(x, 0, 20, 22), b[0]])
+		var c := Vector2(x + 9, 9)
+		var fade := 0.35 if (left <= 3 and total > 3.0 and blink and b.size() <= 3) else 1.0
+		_buff_row.draw_circle(c, 9.0, Color(0.05, 0.04, 0.08, 0.8 * fade))
+		var k := clampf(float(left) / total, 0.0, 1.0)
+		var rc := Color(1.0, 0.35, 0.35) if bad else Color(1.0, 0.85, 0.35)
+		_buff_row.draw_arc(c, 8.5, -PI / 2.0, -PI / 2.0 + TAU * k, 24, Color(rc.r, rc.g, rc.b, 0.95 * fade), 1.5)
+		var path: String = info[2]
+		if not _buff_tex.has(path):
+			_buff_tex[path] = load(path) if path != "" and ResourceLoader.exists(path) else null
+		var tex: Texture2D = _buff_tex[path]
+		if tex != null:
+			_buff_row.draw_texture_rect(tex, Rect2(c - Vector2(6, 6), Vector2(12, 12)), false, Color(1, 1, 1, fade))
+		var txt: String = b[3] if b.size() > 3 else str(left)
+		var tp := Vector2(x + (7 if b.size() > 3 else 11), 21)
+		_buff_row.draw_string_outline(_font, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, 3, Color(0.03, 0.02, 0.06, 0.95))
+		_buff_row.draw_string(_font, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(1.0, 0.75, 0.75) if bad else Color(1.0, 0.95, 0.7))
+		x += 22.0
+
+
+## 툴팁: 마우스가 아이콘 위에 있거나, 누른 뒤 2.5초 동안
+func _update_tip(delta: float) -> void:
+	var id := ""
+	_tip_touch_t = maxf(_tip_touch_t - delta, 0.0)
+	if _tip_touch_t > 0.0:
+		id = _tip_id
+	elif _buff_row.is_visible_in_tree():
+		var mp := _buff_row.get_local_mouse_position()
+		for cell: Array in _buff_cells:
+			if (cell[0] as Rect2).has_point(mp):
+				id = cell[1]
+				break
+	if id != "" and not _row_has(id):
+		id = ""
+	if id == "":
+		if _tip != null:
+			_tip.hide()
+		_tip_id = ""
+		return
+	_show_tip(id)
+
+
+func _row_has(id: String) -> bool:
+	for cell: Array in _buff_cells:
+		if cell[1] == id:
+			return true
+	return false
+
+
+func _show_tip(id: String) -> void:
+	if _tip == null:
+		_tip = PanelContainer.new()
+		_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.06, 0.05, 0.1, 0.94)
+		sb.border_color = Color(0.5, 0.45, 0.65)
+		sb.set_border_width_all(1)
+		sb.set_corner_radius_all(4)
+		sb.set_content_margin_all(5)
+		_tip.add_theme_stylebox_override("panel", sb)
+		_tip_label = _slabel(9, Color(0.92, 0.9, 0.98), "")
+		_tip.add_child(_tip_label)
+		_buff_row.get_parent().add_child(_tip)
+	var info: Array = Player.BUFF_SHOW.get(id, ["", "", "", false])
+	var left := 0
+	for b: Array in _buff_row.get_meta("list", []):
+		if b[0] == id:
+			left = b[1]
+	_tip_id = id
+	var shown := ""
+	for b: Array in _buff_row.get_meta("list", []):
+		if b[0] == id and b.size() > 3:
+			shown = str(b[3])
+	_tip_label.text = ("%s  %s\n%s" % [info[0], shown, info[1]]) if shown != "" else ("%s  (%d초 남음)\n%s" % [info[0], left, info[1]])
+	_tip_label.label_settings.font_color = Color(1.0, 0.7, 0.7) if info[3] else Color(1.0, 0.9, 0.6)
+	_tip.reset_size()
+	var cell_x := 0.0
+	for cell: Array in _buff_cells:
+		if cell[1] == id:
+			cell_x = (cell[0] as Rect2).position.x
+	var gp := _buff_row.global_position + Vector2(cell_x, 0)
+	var y := gp.y - _tip.size.y - 4.0
+	if y < 0.0:
+		y = gp.y + 26.0 # 휴대폰(위쪽 줄): 아래로
+	_tip.position = Vector2(clampf(gp.x, 2.0, _buff_row.get_viewport_rect().size.x - _tip.size.x - 2.0), y)
+	_tip.show()
+
+
+## 휴대폰: 아이콘을 누르면 툴팁 (조이스틱보다 먼저 받는다, TouchControls 가 묻는다)
+func effects_tap(screen_pos: Vector2) -> bool:
+	if not _buff_row.is_visible_in_tree():
+		return false
+	var lp := screen_pos - _buff_row.global_position
+	for cell: Array in _buff_cells:
+		if (cell[0] as Rect2).grow(3.0).has_point(lp):
+			_tip_id = cell[1]
+			_tip_touch_t = 2.5
+			return true
+	return false
+
+
+# ---------------------------------------------------------------- 내 스킬 화면 (일시정지·도움말의 "내 스킬", K)
+
+var _skills: ColorRect
+var _skills_list: VBoxContainer
+var _skills_back: Callable
+var _skill_tex := {}
+
+
+func skills_visible() -> bool:
+	return _skills != null and _skills.visible
+
+
+## rows: Upgrades.skill_sheet. 비어 있으면 "불러오는 중" (참가자는 방장 답을 기다린다)
+func show_skills(rows: Array, back: Callable) -> void:
+	if _skills == null:
+		_build_skills()
+	_skills_back = back
+	_overlay.hide()
+	_skills.show()
+	show_skills_rows(rows)
+
+
+func show_skills_rows(rows: Array) -> void:
+	if not skills_visible():
+		return
+	for c in _skills_list.get_children():
+		c.queue_free()
+	if rows.is_empty():
+		_skills_list.add_child(_slabel(11, Color(0.8, 0.78, 0.9), "불러오는 중…"))
+		return
+	for r: Dictionary in rows:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var ic := TextureRect.new()
+		ic.custom_minimum_size = Vector2(26, 26)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		var path: String = r.get("icon", "")
+		if path != "":
+			if not _skill_tex.has(path):
+				_skill_tex[path] = load(path) if ResourceLoader.exists(path) else null
+			ic.texture = _skill_tex[path]
+		row.add_child(ic)
+		var col := VBoxContainer.new()
+		col.add_theme_constant_override("separation", 0)
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var head: String = r.name
+		if int(r.get("max", 0)) > 0:
+			head += "   Lv %d / %d" % [int(r.level), int(r.max)]
+		col.add_child(_slabel(11, GD, head))
+		if str(r.get("desc", "")) != "":
+			col.add_child(_slabel(9, Color(0.9, 0.88, 0.96), str(r.desc), true))
+		if str(r.get("stats", "")) != "":
+			col.add_child(_slabel(9, Color(0.45, 0.88, 1.0), str(r.stats), true))
+		row.add_child(col)
+		_skills_list.add_child(row)
+
+
+func hide_skills() -> void:
+	if _skills != null:
+		_skills.hide()
+
+
+func skills_back() -> void:
+	hide_skills()
+	if _skills_back.is_valid():
+		_skills_back.call()
+
+
+func _build_skills() -> void:
+	_skills = _rect(_overlay.get_parent(), Color(0.03, 0.02, 0.06, 0.9))
+	_skills.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_skills.mouse_filter = Control.MOUSE_FILTER_STOP
+	var t := _label(_skills, 18, GD)
+	t.text = "내 스킬"
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_place(t, Control.PRESET_CENTER_TOP, Vector2(-150, 10), Vector2(300, 24))
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_place(sc, Control.PRESET_FULL_RECT, Vector2.ZERO, Vector2.ZERO)
+	sc.offset_left = 40
+	sc.offset_right = -40
+	sc.offset_top = 40
+	sc.offset_bottom = -44
+	_skills.add_child(sc)
+	_skills_list = VBoxContainer.new()
+	_skills_list.add_theme_constant_override("separation", 7)
+	_skills_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(_skills_list)
+	var btns := HBoxContainer.new()
+	btns.alignment = BoxContainer.ALIGNMENT_CENTER
+	_place(btns, Control.PRESET_CENTER_BOTTOM, Vector2(-150, -36), Vector2(300, 28))
+	btns.add_child(_menu_button("돌아가기", CY, skills_back))
+	_skills.add_child(btns)
+
+
+func _slabel(size: int, c: Color, text: String, wrap := false) -> Label:
+	var l := Label.new()
+	var ls := LabelSettings.new()
+	ls.font_size = size
+	ls.font_color = c
+	ls.outline_size = 3
+	ls.outline_color = Color(0.04, 0.03, 0.07)
+	l.label_settings = ls
+	l.text = text
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if wrap:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = 480
+	return l
+
+
+# ---------------------------------------------------------------- 보스 전리품 카드
+
+const IGRID := preload("res://scripts/ui/item_grid.gd")
+var _loot: PanelContainer
+var _loot_tw: Tween
+
+
+## 보스 전리품: 화면 위쪽 가운데에 아이콘·등급·이름·옵션 카드를 6초 띄운다 (누르기는 막지 않는다)
+func loot_show(item: Dictionary) -> void:
+	if _loot != null:
+		_loot.queue_free()
+	var t := Equipment.tier_of(item)
+	var tc := Equipment.tier_color(t)
+	_loot = PanelContainer.new()
+	_loot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.05, 0.04, 0.09, 0.93)
+	sb.border_color = tc
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(6)
+	sb.set_content_margin_all(8)
+	sb.shadow_color = Color(tc.r, tc.g, tc.b, 0.45)
+	sb.shadow_size = 8
+	_loot.add_theme_stylebox_override("panel", sb)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_loot.add_child(row)
+	var ic: Control = IGRID.U.make_icon(item, 44.0)
+	ic.custom_minimum_size = Vector2(44, 44)
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(ic)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 1)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(col)
+	col.add_child(_slabel(10, GD, "보스 전리품!"))
+	col.add_child(_slabel(13, tc, "[%s] %s" % [Equipment.tier_name(t), str(item.get("name", "?"))]))
+	var mods := Equipment.describe_mods(item.get("mods", {}))
+	if mods != "":
+		var ml := _slabel(9, Color(0.85, 0.9, 1.0), mods, true)
+		ml.custom_minimum_size.x = 240
+		col.add_child(ml)
+	col.add_child(_slabel(9, Color(0.7, 0.68, 0.8), "가방에 넣었습니다 · 정비 화면에서 장착"))
+	_overlay.get_parent().add_child(_loot)
+	_loot.reset_size()
+	var vw := _loot.get_viewport_rect().size.x
+	_loot.position = Vector2((vw - _loot.size.x) * 0.5, 64)
+	_loot.pivot_offset = _loot.size * 0.5
+	_loot.scale = Vector2(0.6, 0.6)
+	_loot.modulate.a = 0.0
+	if _loot_tw != null:
+		_loot_tw.kill()
+	_loot_tw = create_tween()
+	_loot_tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	_loot_tw.tween_property(_loot, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_loot_tw.parallel().tween_property(_loot, "modulate:a", 1.0, 0.2)
+	_loot_tw.tween_interval(6.0)
+	_loot_tw.tween_property(_loot, "modulate:a", 0.0, 0.5)
+	_loot_tw.tween_callback(_loot.queue_free)
+	Sfx.play("chest")

@@ -553,6 +553,28 @@ func shop_state(st: Dictionary) -> void:
 		game.on_shop_state(st)
 
 
+## 내 스킬 화면: 참가자가 묻고 방장이 계산해 답한다 (무기 수치는 방장만 정확히 안다)
+@rpc("any_peer", "call_remote", "reliable")
+func req_skills() -> void:
+	if game != null and is_authority():
+		var p: Player = game.player_by_peer(multiplayer.get_remote_sender_id())
+		if p != null:
+			skills_sheet.rpc_id(multiplayer.get_remote_sender_id(), Upgrades.skill_sheet(p))
+
+
+@rpc("authority", "call_remote", "reliable")
+func skills_sheet(rows: Array) -> void:
+	if game != null:
+		game.hud.show_skills_rows(rows)
+
+
+## 보스 전리품 (방장이 정해 각자에게)
+@rpc("authority", "call_remote", "reliable")
+func boss_loot(item: Dictionary) -> void:
+	if game != null:
+		game.on_boss_loot(item)
+
+
 @rpc("authority", "call_remote", "reliable")
 func shop_close() -> void:
 	if game != null:

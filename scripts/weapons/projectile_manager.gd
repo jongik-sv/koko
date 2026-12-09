@@ -71,9 +71,19 @@ func fire(tex: Texture2D, pos: Vector2, vel: Vector2, opts: Dictionary) -> Proj:
 	p.sprite.texture = tex
 	p.sprite.scale = Vector2.ONE * opts.get("scale", 0.4)
 	p.sprite.self_modulate = opts.get("color", Color(1.6, 1.6, 1.6))
-	# 혼자 하기의 AI 파티원 투사체는 옅게 (협동에서는 그림이 참가자에게 그대로 가므로 두고, 방장 화면만 다르게 하지 않는다)
-	if game.fx.other and not bool(game.get("_online")):
-		p.sprite.self_modulate.a *= 0.4
+	# 다른 사람 투사체는 옅게 (2026-12-09 사용자: "다른 캐릭터의 회전체, 투사체 등은 좀 연하게").
+	# 협동: 색(self_modulate)은 그대로 두고 방장 화면만 modulate 로 옅게, 참가자 화면은 NetSync 가 주인(meta "op")을 보고 옅게
+	p.sprite.modulate = Color.WHITE
+	if p.sprite.has_meta("op"):
+		p.sprite.remove_meta("op")
+	var other: bool = is_instance_valid(p.owner) and p.owner != game.local_player
+	if bool(game.get("_online")):
+		if is_instance_valid(p.owner):
+			p.sprite.set_meta("op", p.owner.peer_id)
+		if other:
+			p.sprite.modulate = Player.OTHER_TINT
+	elif other or game.fx.other:
+		p.sprite.self_modulate *= Player.OTHER_TINT
 	p.sprite.position = pos
 	p.sprite.rotation = vel.angle()
 	p.sprite.show()
@@ -140,10 +150,13 @@ func update(delta: float) -> void:
 
 func _hit(p: Proj, e: EnemyManager.Enemy) -> void:
 	var keep: bool = game.fx.other
+	var keep_peer: int = game.fx.src_peer
 	if is_instance_valid(p.owner):
 		game.fx.other = p.owner != game.local_player
+		game.fx.src_peer = p.owner.peer_id
 	_hit_impl(p, e)
 	game.fx.other = keep
+	game.fx.src_peer = keep_peer
 
 
 func _hit_impl(p: Proj, e: EnemyManager.Enemy) -> void:

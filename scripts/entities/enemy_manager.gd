@@ -41,6 +41,10 @@ class Enemy:
 	var walk := true # 땅을 걷는다: 맵 장애물에 막힌다 (유령·박쥐·가고일·보스는 넘어 다닌다)
 	var ai: Variant = null # 보스 전용 행동 (BossTreant 또는 BossBase 하위: update, winding, on_death)
 	var sprite: Sprite2D
+	var bite_t := 0.0 # 늑대: 덮친 뒤 이 시간 안에 닿으면 물어 출혈 (한 번)
+	var dot_src: Node2D = null # 마지막으로 상태이상(화상·중독·출혈)을 건 사람: 지속 피해 숫자를 그 사람 것으로
+	var anim_walk: Array = [] # 걷기 프레임 (없으면 그림 한 장)
+	var anim_run: Array = [] # 달리기·덮치기 프레임
 	# 속성 상태이상 (Elem). spawn() 에서 모두 초기화한다 (풀에서 재사용하므로).
 	var chill_n := 0 # 냉각 중첩 0~3
 	var chill_t := 0.0
@@ -102,6 +106,7 @@ var _no_roll := 0 # 보스 행동 중 소환하는 적에는 강화를 붙이지
 var _elite_q: Array[String] = [] # 이번 프레임 나온 강화 엘리트 이름 (게임 쪽 알림 뒤에 덮어 알린다)
 var _blasts: Array = [] # 폭발 강화·바닥 공격: [위치, 반지름, 남은 시간, 피해, 이름, 바닥 공격?]
 const MAX_BLASTS := 24
+var _corpse_pool: Array[Sprite2D] = [] # 부푼 시체: 터지기 전까지 남아 부풀어 오르는 몸
 var _ground_logged := false # 시험 로그: 바닥 공격 원거리 적이 처음 쏜 때
 var _aura_pool: Array[Sprite2D] = []
 var _aura_add := CanvasItemMaterial.new()
@@ -141,6 +146,8 @@ func spawn(kind: String, pos: Vector2, hp_mult := 1.0, roll := true) -> Enemy:
 	e.flash = 0.0
 	e.slow_t = 0.0
 	e.burn_t = 0.0
+	e.dot_src = null
+	e.bite_t = 0.0
 	e.vuln_t = 0.0
 	e.vuln_amt = 0.0
 	e.mark_t = 0.0
@@ -193,8 +200,22 @@ func spawn(kind: String, pos: Vector2, hp_mult := 1.0, roll := true) -> Enemy:
 		_tex[tex_path] = tex
 	e.sprite.texture = tex
 	e.sprite.scale = Vector2.ONE * def.scale
-	e.sprite.offset = Vector2(0, -tex.get_height() * 0.38)
+	# 움직임 프레임 (2026-12-09, 사용자: "새로 추가된 몬스터들은 모션을 넣고 크기도 키워줘")
+	# "walk" 가 없으면 그림 이름_walk_%d.png 를 찾는다 (같은 그림을 쓰는 변형·엘리트도 함께 움직인다)
+	e.anim_walk = _frames(str(def.get("walk", tex_path.get_basename() + "_walk_%d.png")), int(def.get("frames", 4)))
+	e.anim_run = _frames(str(def.get("run", "")), int(def.get("frames", 4)))
+	if not e.anim_walk.is_empty():
+		tex = e.anim_walk[0]
+		e.sprite.texture = tex
+		# 협동: 방장은 첫 프레임만 보내고 참가자 화면이 스스로 넘긴다 (프레임마다 모양 기록이 가지 않게)
+		e.sprite.set_meta("walk0", tex)
+	elif e.sprite.has_meta("walk0"):
+		e.sprite.remove_meta("walk0")
+	# 움직임 프레임은 발이 그림 아래에 붙어 있다
+	e.sprite.offset = Vector2(0, -tex.get_height() * (0.45 if not e.anim_walk.is_empty() else 0.38))
 	e.sprite.position = pos
+	e.sprite.rotation = 0.0 # 늑대 기울기 (그림을 다시 쓰므로 되돌린다)
+	e.sprite.set_meta("tilt", 0.0)
 	e.sprite.self_modulate = Color.WHITE
 	e.sprite.modulate = def.get("mod", Color.WHITE)
 	e.sprite.show()
@@ -493,15 +514,39 @@ func _update_blasts(delta: float) -> void:
 	while i < _blasts.size():
 		var b: Array = _blasts[i]
 		b[2] -= delta
+		var corpse: Sprite2D = b[7] if b.size() > 7 else null
 		if b[2] > 0.0:
+			if corpse != null:
+				_swell(corpse, b)
 			i += 1
 			continue
 		_blasts.remove_at(i)
-		game.fx.ring(b[0], b[1], Color(1.8, 0.9, 0.35), 0.35)
-		game.fx.play("rx_overload", b[0], b[1] / 22.0, Color(1.5, 1.0, 0.7), 14.0, true, 0.0, 6.0)
+		if corpse != null:
+			corpse.hide()
+			_corpse_pool.append(corpse)
+			game.fx.gore_burst(b[0], b[1])
+		else:
+			game.fx.ring(b[0], b[1], Color(1.8, 0.9, 0.35), 0.35)
+			game.fx.play("rx_overload", b[0], b[1] / 22.0, Color(1.5, 1.0, 0.7), 14.0, true, 0.0, 6.0)
 		var ground: bool = b.size() > 5 and b[5]
 		game.fx.shake(0.8 if ground else 2.0)
-		hit_players(b[0], b[1], b[3], b[4] + (" ground" if ground else " affix blast"))
+		var bst: String = b[6] if b.size() > 6 else ""
+		hit_players(b[0], b[1], b[3], b[4] + (" ground" if ground else " affix blast"), bst, float(b[3]) * 0.3)
+
+
+## 부푼 시체가 터지기 직전: 점점 빨리 꿀렁이며 부풀고, 독빛으로 밝아지고, 부르르 떤다
+func _swell(cs: Sprite2D, b: Array) -> void:
+	var k := clampf(1.0 - float(b[2]) / float(b[8]), 0.0, 1.0)
+	var t: float = game.time
+	var throb := sin(t * (10.0 + 26.0 * k)) * (0.03 + 0.07 * k)
+	var base: float = b[9]
+	var sx := base * (1.0 + 0.32 * k * k + throb)
+	var sy := base * (1.0 + 0.24 * k * k - throb * 0.6)
+	cs.scale = Vector2(sx, sy)
+	var glow := 1.0 + 0.45 * k * (0.6 + 0.4 * sin(t * 30.0))
+	cs.self_modulate = Color(glow * 0.95, glow * 1.15, glow * 0.6)
+	var j := 1.6 * k * k
+	cs.position = (b[0] as Vector2) + Vector2(sin(t * 71.0) * j, cos(t * 53.0) * j * 0.5)
 
 
 ## 보스 행동 고르기 (EnemyDefs 의 "ai")
@@ -611,6 +656,10 @@ func update(delta: float) -> void:
 			spd = _charge_ai(e, dir, spd, delta)
 			if e.charge_state == 2:
 				dir = e.charge_dir
+		elif e.def.has("pounce"):
+			spd = _pounce_ai(e, dir, dist, spd, delta)
+			if e.charge_state == 2:
+				dir = e.charge_dir
 		if e.def.get("dive", false) and not held:
 			spd = _dive_ai(e, target, dist, spd, delta)
 			if e.charge_state == 2:
@@ -657,12 +706,17 @@ func update(delta: float) -> void:
 		# 접촉 피해: 닿아 있는 동안 매 프레임 깎지 않고, 0.5초마다 한 대(초당 피해 × 0.5)씩 친다 (초당 피해는 예전과 같다).
 		# (같은 방향으로 함께 움직이면 계속 붙어 있어 체력이 한꺼번에 녹던 문제)
 		e.contact_cd = maxf(e.contact_cd - delta, 0.0)
+		if e.bite_t > 0.0:
+			e.bite_t -= delta
+			if target != null and not held and dist < e.radius + target.radius + 6.0 and e.def.has("charge_status"):
+				e.bite_t = 0.0
+				target.apply_status(e.def.charge_status, e.dmg * 0.35)
 		if target != null and not held and dist < e.radius + target.radius and e.contact_cd <= 0.0:
 			e.contact_cd = CONTACT_CD
 			# 튕겨 내기는 하지 않는다 (해 보니 붙어 있는 시간이 줄어 받는 피해가 절반 아래로 떨어져 너무 쉬워짐)
 			var th: float = target.apply_contact(e.dmg * CONTACT_CD)
 			if e.charge_state == 2 and e.def.has("charge_status"):
-				target.apply_status(e.def.charge_status)
+				target.apply_status(e.def.charge_status, e.dmg * 0.35) # 출혈 등 지속 피해는 접촉 피해의 35%/초
 			if not target.alive:
 				print("[enemy] player down by %s contact t=%.0f" % [e.kind, game.time])
 			if th > 0.0:
@@ -689,8 +743,12 @@ func update(delta: float) -> void:
 			e.aura.position = e.pos + (Vector2(0, 1) if e.aura.z_index > 0 else Vector2.ZERO)
 		if is_ghost:
 			sp.modulate.a = 0.35 if e.phased else 0.85
-		if absf(dir.x) > 0.1:
+		if e.def.get("tilt", false):
+			_face_tilt(e, dir, spd, held, delta)
+		elif absf(dir.x) > 0.1:
 			sp.flip_h = dir.x < 0.0
+		if not e.anim_walk.is_empty():
+			_animate(e, spd, held)
 		if e.flash > 0.0:
 			# 피격: 하얗게 번쩍 + 납작하게 찌그러짐 (번쩍이는 동안만 같은 모양이라 참가자 전송량이 늘지 않는다)
 			e.flash -= delta
@@ -736,7 +794,7 @@ func _ranged_ai(e: Enemy, target: Node2D, dir: Vector2, dist: float, delta: floa
 							return Vector2.ZERO
 					game.fx.telegraph(at, gr, gt)
 					add_danger(at, gr, gt + 0.15)
-					_blasts.append([at, gr, gt, float(rd.shot_dmg) * _shot_scale(e), e.kind, true])
+					_blasts.append([at, gr, gt, float(rd.shot_dmg) * _shot_scale(e), e.kind, true, str(rd.get("status", ""))])
 					if not _ground_logged:
 						_ground_logged = true
 						print("[enemy] first ground attack by %s t=%.0f" % [e.kind, game.time])
@@ -793,6 +851,32 @@ func _charge_ai(e: Enemy, dir: Vector2, spd: float, delta: float) -> float:
 	return spd
 
 
+## 늑대 덮치기: 0 달리기 -> (range 안) 1 웅크림(멈춤, 방향 고정) -> 2 덮치기(속도 × mult) -> 쉬었다 다시
+func _pounce_ai(e: Enemy, dir: Vector2, dist: float, spd: float, delta: float) -> float:
+	var pd: Dictionary = e.def.pounce
+	match e.charge_state:
+		0:
+			e.charge_cd -= delta
+			if e.charge_cd <= 0.0 and dist < float(pd.range) and dir != Vector2.ZERO:
+				e.charge_state = 1
+				e.charge_t = float(pd.wind)
+				e.charge_dir = dir
+		1:
+			e.charge_t -= delta
+			if e.charge_t <= 0.0:
+				e.charge_state = 2
+				e.charge_t = float(pd.leap)
+				e.bite_t = float(pd.leap) + 0.25
+			return 0.0
+		2:
+			e.charge_t -= delta
+			if e.charge_t <= 0.0:
+				e.charge_state = 0
+				e.charge_cd = float(pd.cd) * (0.8 + 0.4 * GameRng.rng.randf())
+			return spd * float(pd.mult)
+	return spd
+
+
 ## 가고일: 걷다가 가까워지면 대상 위치에 예고 원 -> 잠시 뒤 그 자리로 내리꽂혀 범위 피해.
 ## charge_state 0 걷기, 1 떠올라 예고, 2 내리꽂기. 돌려주는 값은 이번 프레임 걷는 속도.
 func _dive_ai(e: Enemy, target: Node2D, dist: float, spd: float, delta: float) -> float:
@@ -845,7 +929,7 @@ func _stage_dmg() -> float:
 	return game.stage_dmg() if game != null and game.has_method("stage_dmg") else 1.0
 
 
-func hit_players(pos: Vector2, r: float, amount: float, tag := "", status := "") -> int:
+func hit_players(pos: Vector2, r: float, amount: float, tag := "", status := "", status_v := 0.0) -> int:
 	var n := 0
 	for p in game.players:
 		if is_instance_valid(p) and p.alive and p.position.distance_to(pos) <= r + p.radius:
@@ -855,7 +939,7 @@ func hit_players(pos: Vector2, r: float, amount: float, tag := "", status := "")
 			_hit_until[pid] = game.time + HIT_GRACE
 			p.take_damage(amount * _stage_dmg())
 			if status != "":
-				p.apply_status(status)
+				p.apply_status(status, status_v * _stage_dmg())
 			n += 1
 			if not p.alive and tag != "":
 				print("[enemy] player down by %s t=%.0f" % [tag, game.time])
@@ -868,8 +952,12 @@ func hit_players(pos: Vector2, r: float, amount: float, tag := "", status := "")
 ## 피해 주기. src(때린 사람)가 내가 아니면 그 사이 이펙트(반응·숫자·처치 터짐)를 내 화면에서 옅게 한다 (Fx.other)
 func damage(e: Enemy, amount: float, from_pos := Vector2.INF, knock := 0.0, crit := false, dot := false, src: Node2D = null, elem := "", proc := true) -> void:
 	var keep: bool = game.fx.other
+	var keep_peer: int = game.fx.src_peer
+	var who: Node2D = src if src != null else (e.dot_src if dot else null)
+	if who != null and is_instance_valid(who) and who is Player:
+		game.fx.other = who != game.local_player
+		game.fx.src_peer = (who as Player).peer_id
 	if src != null and is_instance_valid(src) and src is Player:
-		game.fx.other = src != game.local_player
 		# 혼자 하기의 AI 파티원은 공격력이 약하다 (사람보다 잘 피하고 셋이 함께 싸우면 너무 쉬워서)
 		if (src as Player).follow != null:
 			amount *= Game.AI_POWER
@@ -879,6 +967,7 @@ func damage(e: Enemy, amount: float, from_pos := Vector2.INF, knock := 0.0, crit
 			amount *= 1.0 + bm
 	_damage(e, amount, from_pos, knock, crit, dot, src, elem, proc)
 	game.fx.other = keep
+	game.fx.src_peer = keep_peer
 
 
 func _damage(e: Enemy, amount: float, from_pos := Vector2.INF, knock := 0.0, crit := false, dot := false, src: Node2D = null, elem := "", proc := true) -> void:
@@ -938,7 +1027,8 @@ func _kill(e: Enemy) -> void:
 	if e.ai != null:
 		e.ai.on_death(e) # 승리 처리(enemy_killed) 전에 로그를 남긴다
 		e.ai = null
-	game.fx.death_burst(e.pos, e.def.tint, e.elite)
+	if not e.def.has("death_blast"):
+		game.fx.death_burst(e.pos, e.def.tint, e.elite) # 부푼 시체는 몸이 남아 부풀다 터진다 (아래)
 	_on_status_death(e)
 	if e.def.has("death_pool") and _pools.size() < MAX_POOLS:
 		_add_pool(e.pos, e.def.death_pool)
@@ -952,9 +1042,24 @@ func _kill(e: Enemy) -> void:
 		var db: Dictionary = e.def.death_blast
 		var br: float = db.r
 		var bt: float = db.delay
-		game.fx.telegraph(e.pos, br, bt)
+		game.fx.telegraph_soft(e.pos, br, bt)
 		add_danger(e.pos, br, bt + 0.15)
-		_blasts.append([e.pos, br, bt, e.dmg * float(db.mult) * _shot_scale(e), e.kind])
+		# 몸을 남겨 부풀게 한다 (2026-12-09, 사용자: "부푼 시체는 터지는 모습을 리얼하게"). 협동은 적 그림처럼 동기화된다
+		var cs: Sprite2D = _corpse_pool.pop_back() if not _corpse_pool.is_empty() else null
+		if cs == null:
+			cs = Sprite2D.new()
+			add_child(cs)
+		cs.texture = e.sprite.texture
+		cs.offset = e.sprite.offset
+		cs.flip_h = e.sprite.flip_h
+		cs.rotation = 0.0
+		cs.position = e.pos
+		cs.scale = Vector2.ONE * e.base_scale
+		cs.modulate = Color.WHITE
+		cs.self_modulate = Color.WHITE
+		cs.z_index = e.sprite.z_index
+		cs.show()
+		_blasts.append([e.pos, br, bt, e.dmg * float(db.mult) * _shot_scale(e), e.kind, false, "", cs, bt, e.base_scale])
 	var xp: int = e.def.xp
 	if not e.affixes.is_empty():
 		xp *= 1 << e.affixes.size() # 강화 하나당 ×2
@@ -1110,10 +1215,14 @@ func _apply_status(e: Enemy, elem: String, amount: float, knock: float, src: Nod
 		return
 	# 주술 패시브: 상태이상 위력·지속 증가
 	var pw: float = src.status_power() if src != null and is_instance_valid(src) else 1.0
+	if src != null and is_instance_valid(src):
+		e.dot_src = src
 	var big := _big(e)
 	match elem:
 		Elem.FIRE:
 			# 화상: 3초 동안 맞힌 피해의 60%. 다시 맞으면 시간 갱신, 강한 쪽 유지
+			if "fire" in e.def.get("resist", []):
+				return # 불에 강한 적(잿불 주술사)은 불붙지 않는다
 			var dps := amount * 0.6 / 3.0 * pw
 			e.burn_dps = maxf(e.burn_dps if e.burn_t > 0.0 else 0.0, dps)
 			e.burn_t = maxf(e.burn_t, 3.0 * pw)
@@ -1381,6 +1490,57 @@ func _free_status(e: Enemy) -> void:
 		_st_pool.append(e.st_spr)
 		e.st_spr = null
 		_st_live -= 1
+
+
+## 경로 틀("..._%d.png")로 프레임을 읽는다. 하나라도 없으면 빈 배열 (그림 한 장으로)
+func _frames(pat: String, n: int) -> Array:
+	if pat == "":
+		return []
+	if _tex.has(pat):
+		return _tex[pat]
+	var out: Array = []
+	for i in n:
+		var p := pat % i
+		if not ResourceLoader.exists(p):
+			out = []
+			break
+		out.append(load(p))
+	_tex[pat] = out
+	return out
+
+
+## 옆모습 네발짐승(늑대): 좌우는 확실히 옆으로 갈 때만 바꾸고(위아래로 달릴 때 떨지 않게),
+## 위아래로 달리면 몸을 그쪽으로 기울인다(최대 약 30도). 기울기는 0.1 단위라 협동 전송량이 거의 늘지 않는다.
+func _face_tilt(e: Enemy, dir: Vector2, spd: float, held: bool, delta: float) -> void:
+	var sp := e.sprite
+	if absf(dir.x) > 0.35:
+		sp.flip_h = dir.x < 0.0
+	var want := 0.0
+	if not held and spd > 0.0 and dir != Vector2.ZERO:
+		var a := atan2(dir.y, absf(dir.x)) # 아래로 가면 +, 위로 가면 -
+		want = clampf(a, -0.55, 0.55) * (-1.0 if sp.flip_h else 1.0)
+	var r := move_toward(float(sp.get_meta("tilt", 0.0)), want, delta * 3.0)
+	sp.set_meta("tilt", r)
+	sp.rotation = snappedf(r, 0.1)
+
+
+## 걷기·달리기 프레임 넘기기: 빠르게 움직이거나 덮치는 중이면 달리기, 멈추면 첫 프레임
+func _animate(e: Enemy, spd: float, held: bool) -> void:
+	var fps: float = float(e.def.get("fps", 8.0))
+	var set: Array = e.anim_walk
+	if not e.anim_run.is_empty() and (e.charge_state >= 1 or spd > float(e.def.speed) * 1.3):
+		set = e.anim_run
+		fps *= 1.6
+	var f := 0
+	if e.charge_state == 2 and set == e.anim_run:
+		f = set.size() - 1 # 덮치는 중: 달리기 마지막(도약) 자세로 고정
+	elif held or spd <= 0.0:
+		f = 0 # 멈춤·웅크림: 첫 프레임
+	else:
+		f = (int(game.time * fps) + e.id) % set.size()
+	var t: Texture2D = set[f]
+	if e.sprite.texture != t:
+		e.sprite.texture = t
 
 
 func _status_tint(e: Enemy) -> Color:

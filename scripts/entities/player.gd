@@ -74,7 +74,15 @@ var st_shock_t := 0.0
 var st_vuln_t := 0.0
 var st_root_t := 0.0
 var st_stun_t := 0.0
-## 상태 표시용 비트: 1 냉각, 2 중독, 4 감전, 8 취약, 16 묶임, 32 경직
+## 화상(잿불 주술사 바닥 불): 3초 동안 초당 피해. 출혈(늑대 덮치기): 4초 동안 초당 피해 + 이동 -15%
+## (2026-12-09, 사용자: "주술사, 늑대는 캐릭터에 디버프를 넣으면 좋겠다")
+var st_burn_t := 0.0
+var st_burn_dps := 0.0
+var st_bleed_t := 0.0
+var st_bleed_dps := 0.0
+var _dot_tick := 0.5
+var _bleed_logged := false # 시험 로그
+## 상태 표시용 비트: 1 냉각, 2 중독, 4 감전, 8 취약, 16 묶임, 32 경직, 64 화상, 128 출혈
 var status_bits := 0
 var _root_hint := false
 var blink_offset := Vector2.ZERO
@@ -92,19 +100,24 @@ var ult_t := 0.0 # 궁극기 남은 시간 (HUD 표시용)
 var ult_total := 1.0
 var alive := true
 var autoplay := false
-## 무기 장식 그림(돌아가는 철퇴·낫·원반 등)을 붙일 곳. 혼자 하기의 AI 파티원 것은 옅은 층에 붙인다.
-## (협동에서는 그림이 그대로 참가자에게 가므로 바꾸지 않는다)
+## 무기 장식 그림(돌아가는 철퇴·낫·원반 등)을 붙일 곳: 사람마다 층 하나 (meta "op" = 주인 peer).
+## 다른 사람 것은 옅게 (2026-12-09, 사용자: "다른 캐릭터의 회전체, 투사체 등은 좀 연하게").
+## 협동: 방장 화면은 층 modulate 로, 참가자 화면은 NetSync 가 묶음을 만들 때 받는 사람 기준으로 옅게 한다.
 var _dim_layers := {}
-const OTHER_SPRITE_A := 0.4
+const OTHER_SPRITE_A := 0.3
+## 동료·AI 의 회전체·투사체·공격 이펙트는 어둡고 옅게 (2026-12-09, 사용자: "너무 많이 나와서 어지럽다 … 어둡게")
+const OTHER_TINT := Color(0.42, 0.42, 0.48, 0.16)
 
 
 func fx_parent(base: Node) -> Node:
-	if self == game.local_player or bool(game.get("_online")):
+	var online := bool(game.get("_online"))
+	if self == game.local_player and not online:
 		return base
 	var n: Node2D = _dim_layers.get(base)
 	if n == null or not is_instance_valid(n):
 		n = Node2D.new()
-		n.modulate = Color(1, 1, 1, OTHER_SPRITE_A)
+		n.set_meta("op", peer_id)
+		n.modulate = Color.WHITE if self == game.local_player else OTHER_TINT
 		base.add_child(n)
 		_dim_layers[base] = n
 	return n
@@ -244,7 +257,53 @@ func buff(key: String) -> float:
 func apply_buff(id: String, t: float, values: Dictionary) -> void:
 	var b: Dictionary = values.duplicate()
 	b.t = t
+	b.t0 = t # 처음 길이 (HUD 남은 시간 고리)
 	buffs[id] = b
+
+
+## HUD 에 보여 줄 버프·디버프: id -> [이름, 설명, 아이콘, 디버프인가]. 몇 분의 1초마다 다시 걸리는 오라(찬송·종·낫)는 빼고
+## 시간이 정해진 것만. 줄에는 아이콘과 남은 초만, 이름·설명은 마우스를 올리거나 누르면 (2026-12-09, 사용자 요청)
+const BUFF_SHOW := {
+	"shrine_gale": ["질풍의 사당", "공격 속도 +30%", "res://assets/sprites/icons/status_shock_s.png", false],
+	"shrine_might": ["용맹의 사당", "피해 +25%", "res://assets/sprites/icons/status_physical_s.png", false],
+	"shrine_swift": ["질주의 사당", "이동 속도 +25%", "res://assets/sprites/icons/status_stagger_s.png", false],
+	"ult": ["궁극기", "재사용 대기 절반, 투사체 +2", "res://assets/sprites/icons/stat_crit.png", false],
+	"citadel": ["철의 성채", "받는 피해 -50% (기사 궁극기)", "res://assets/sprites/icons/stat_armor.png", false],
+	"doom_toll": ["종말의 종", "공격 속도 +20% (종지기 궁극기)", "res://assets/sprites/icons/status_shock_s.png", false],
+	"taunt": ["도발 외침", "받는 피해 감소", "res://assets/sprites/icons/stat_armor.png", false],
+	"element": ["원소 공명", "다른 스킬을 3초 안에 이어 쓸 때마다 한 단씩 쌓임. 단마다 피해 +4% (최대 5단)", "res://assets/sprites/icons/stat_might.png", false],
+	"st_chill": ["냉각", "이동 속도 -10% (두 번까지 쌓임)", "res://assets/sprites/icons/status_chill_s.png", true],
+	"st_poison": ["중독", "0.5초마다 피해", "res://assets/sprites/icons/status_poison_s.png", true],
+	"st_shock": ["감전", "받는 피해 +10%", "res://assets/sprites/icons/status_shock_s.png", true],
+	"st_vuln": ["취약", "받는 피해 +15%", "res://assets/sprites/icons/status_vulnerable_s.png", true],
+	"st_root": ["묶임", "움직일 수 없음 (순간이동으로 끊음)", "res://assets/sprites/icons/status_root_s.png", true],
+	"st_stun": ["경직", "잠깐 움직일 수 없음", "res://assets/sprites/icons/status_stun_s.png", true],
+	"st_burn": ["화상", "0.5초마다 불 피해 (잿불 주술사)", "res://assets/sprites/icons/status_fire_s.png", true],
+	"st_bleed": ["출혈", "0.5초마다 피해, 이동 속도 -15% (늑대)", "res://assets/sprites/icons/status_bleed_s.png", true],
+}
+var buff_view: Array = [] # 참가자: 방장이 보내 준 [id, 남은 초(올림), 처음 초]
+
+
+## [id, 남은 초, 처음 초] 목록 (버프 다음 디버프). 방장·혼자는 직접 계산, 참가자는 받은 것
+func buff_list() -> Array:
+	if game.is_client():
+		return buff_view
+	var out: Array = []
+	for id: String in buffs:
+		if BUFF_SHOW.has(id):
+			var b: Dictionary = buffs[id]
+			if id == "element":
+				# 원소 공명은 스킬마다 3초로 다시 걸려 시간이 늘 3초다: 시간 대신 쌓인 수(2단부터)
+				if _resonance >= 2:
+					out.append([id, _resonance, 5, "×%d" % _resonance])
+				continue
+			out.append([id, ceili(b.t), ceili(b.get("t0", b.t))])
+	for d: Array in [["st_chill", st_chill_t, 2.0], ["st_poison", st_poison_t, 2.0], ["st_shock", st_shock_t, 3.0],
+			["st_vuln", st_vuln_t, 3.0], ["st_root", st_root_t, 0.8], ["st_stun", st_stun_t, 0.3],
+			["st_burn", st_burn_t, 3.0], ["st_bleed", st_bleed_t, 4.0]]:
+		if float(d[1]) > 0.0:
+			out.append([d[0], ceili(d[1]), ceili(d[2])])
+	return out
 
 
 ## 직업 공격 배율(power): 지원 직업은 혼자 싸우는 힘이 약하다
@@ -619,10 +678,11 @@ func tick(delta: float) -> void:
 		_mv = _mv.lerp(move_dir, 1.0 - exp(-ACCEL_K * delta))
 		if move_dir == Vector2.ZERO and _mv.length_squared() < 0.0025:
 			_mv = Vector2.ZERO
-		position += _mv * speed() * (1.0 - 0.1 * st_chill_n) * delta
+		position += _mv * speed() * (1.0 - 0.1 * st_chill_n) * (0.85 if st_bleed_t > 0.0 else 1.0) * delta
 	position = game.props.resolve(game.clamp_arena(position, radius), radius) # 벽과 맵 장애물
 	game.enemies.dmg_tag = "궁극기"
 	game.fx.other = self != game.local_player # 동료·AI 의 기술 이펙트는 내 화면에서 옅게
+	game.fx.src_peer = peer_id
 	if ult_t > 0.0:
 		ult_t -= delta
 		_ult_tick(delta)
@@ -645,6 +705,7 @@ func tick(delta: float) -> void:
 	_tick_cast_pops(delta)
 	game.enemies.dmg_tag = ""
 	game.fx.other = false
+	game.fx.src_peer = -1
 	_tick_status(delta)
 	_animate(delta)
 
@@ -747,6 +808,18 @@ func apply_status(kind: String, v := 0.0) -> void:
 					game.hud.toast("뿌리에 묶였습니다! 순간이동(Space)으로 끊을 수 있어요")
 		"stun":
 			st_stun_t = maxf(st_stun_t, 0.3)
+		"burn":
+			if not _bleed_logged:
+				_bleed_logged = true
+				print("[status] burn on %s v=%.1f t=%.1f" % [display_name, v, game.time])
+			st_burn_dps = maxf(st_burn_dps if st_burn_t > 0.0 else 0.0, v)
+			st_burn_t = 3.0
+		"bleed":
+			if not _bleed_logged:
+				_bleed_logged = true
+				print("[status] bleed on %s v=%.1f t=%.1f" % [display_name, v, game.time])
+			st_bleed_dps = maxf(st_bleed_dps if st_bleed_t > 0.0 else 0.0, v)
+			st_bleed_t = 4.0
 
 
 ## 정화 (사제): 상태이상을 모두 지운다
@@ -758,6 +831,8 @@ func cleanse() -> void:
 	st_vuln_t = 0.0
 	st_root_t = 0.0
 	st_stun_t = 0.0
+	st_burn_t = 0.0
+	st_bleed_t = 0.0
 
 
 func _tick_status(delta: float) -> void:
@@ -775,8 +850,18 @@ func _tick_status(delta: float) -> void:
 		if st_poison_tick <= 0.0:
 			st_poison_tick = 0.5
 			take_damage(st_poison_dps * 0.5)
+	if st_burn_t > 0.0 or st_bleed_t > 0.0:
+		st_burn_t = maxf(st_burn_t - delta, 0.0)
+		st_bleed_t = maxf(st_bleed_t - delta, 0.0)
+		_dot_tick -= delta
+		if _dot_tick <= 0.0:
+			_dot_tick = 0.5
+			var d := (st_burn_dps if st_burn_t > 0.0 else 0.0) + (st_bleed_dps if st_bleed_t > 0.0 else 0.0)
+			if d > 0.0:
+				take_damage(d * 0.5)
 	status_bits = (1 if st_chill_n > 0 else 0) | (2 if st_poison_t > 0.0 else 0) | (4 if st_shock_t > 0.0 else 0) \
-		| (8 if st_vuln_t > 0.0 else 0) | (16 if st_root_t > 0.0 else 0) | (32 if st_stun_t > 0.0 else 0)
+		| (8 if st_vuln_t > 0.0 else 0) | (16 if st_root_t > 0.0 else 0) | (32 if st_stun_t > 0.0 else 0) \
+		| (64 if st_burn_t > 0.0 else 0) | (128 if st_bleed_t > 0.0 else 0)
 
 
 ## 주술 패시브: 상태이상 위력·지속 +12%/레벨
@@ -1074,6 +1159,26 @@ func _animate(delta: float) -> void:
 
 func _draw() -> void:
 	if downed:
+		# 빛기둥 (2026-12-09, 사용자: "쓰러진 동료가 잘 보이게 기둥 같은것을"): 멀리서도 보이게 위로 솟는 빛,
+		# 위로 갈수록 옅어지고 천천히 숨쉰다. 빨강 = 일으켜야 함, 초록 = 두 번째 숨으로 곧 일어남
+		var tt := Time.get_ticks_msec() * 0.001
+		var pc := Color(0.5, 2.0, 0.9) if second_wind else Color(2.2, 0.45, 0.45)
+		var pulse := 0.75 + 0.25 * sin(tt * 4.0)
+		var ph := 170.0
+		var n := 14
+		for k in n:
+			var y0 := -ph * k / n
+			var f := 1.0 - float(k) / n
+			draw_rect(Rect2(-9.0, y0 - ph / n, 18.0, ph / n + 0.5), Color(pc.r, pc.g, pc.b, 0.10 * f * pulse))
+			draw_rect(Rect2(-2.5, y0 - ph / n, 5.0, ph / n + 0.5), Color(pc.r, pc.g, pc.b, 0.45 * f * pulse))
+		# 기둥을 타고 오르는 빛 알갱이
+		for k in 5:
+			var u := fposmod(tt * 0.5 + k * 0.2, 1.0)
+			draw_circle(Vector2(sin(tt * 3.0 + k) * 5.0, -u * ph), 1.6, Color(pc.r, pc.g, pc.b, 0.8 * (1.0 - u)))
+		# 바닥 빛 (납작한 타원)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.45))
+		draw_circle(Vector2.ZERO, 16.0, Color(pc.r, pc.g, pc.b, 0.18 * pulse))
+		draw_set_transform(Vector2.ZERO)
 		# 쓰러짐: 남은 시간 고리(빨강) + 부활 진행 고리(초록)
 		draw_arc(Vector2(0, -12), 14.0, -PI * 0.5, -PI * 0.5 + TAU * bleed_t / bleed_max(), 32, Color(0.6, 2.2, 1.0, 0.9) if second_wind else Color(2.0, 0.4, 0.4, 0.8), 1.5)
 		if revive_progress > 0.0:
@@ -1338,6 +1443,7 @@ func apply_state(st: Array) -> void:
 		potion_cd = st[26]
 	if st.size() > 27:
 		second_wind = st[27]
+	buff_view = st[28] if st.size() > 28 else []
 	if anim != _last_anim:
 		_last_anim = anim
 		_sprite.play(anim)

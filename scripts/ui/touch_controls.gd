@@ -11,6 +11,7 @@ const ULT_R := 27.0
 const BLINK_R := 20.0
 const POTION_R := 16.0
 const PAUSE_R := 13.0
+const BLINK_ICON := preload("res://assets/sprites/icons/blink.png")
 
 var game: Node
 var _stick_id := -1
@@ -57,6 +58,8 @@ func _input(ev: InputEvent) -> void:
 	if ev is InputEventScreenTouch:
 		var t := ev as InputEventScreenTouch
 		if t.pressed:
+			if game.hud.effects_tap(t.position):
+				return # 버프·디버프 아이콘을 누름: 툴팁만
 			_press(t.index, t.position)
 		elif t.index == _stick_id:
 			_stick_id = -1
@@ -150,8 +153,11 @@ func _draw() -> void:
 	var cd: float = p.blink_cd / Player.BLINK_CD
 	draw_circle(bc, BLINK_R, Color(0.06, 0.1, 0.16, 0.75))
 	draw_arc(bc, BLINK_R - 2.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - cd), 40, Color(0.25, 0.89, 1.0), 2.5)
-	var bt := "순간이동" if cd <= 0.0 else str(ceili(p.blink_cd))
-	draw_string(_font, bc + Vector2(-BLINK_R, 4), bt, HORIZONTAL_ALIGNMENT_CENTER, BLINK_R * 2.0, 9, Color.WHITE if cd <= 0.0 else Color(0.6, 0.65, 0.75))
+	# 아이콘 (2026-12-09, 사용자: "순간이동도 아이콘으로"). 대기 중이면 어둡게 + 남은 초
+	draw_texture_rect(BLINK_ICON, Rect2(bc - Vector2(13, 13), Vector2(26, 26)), false, Color.WHITE if cd <= 0.0 else Color(0.45, 0.5, 0.6, 0.6))
+	if cd > 0.0:
+		draw_string_outline(_font, bc + Vector2(-BLINK_R, 5), str(ceili(p.blink_cd)), HORIZONTAL_ALIGNMENT_CENTER, BLINK_R * 2.0, 12, 3, Color(0.02, 0.03, 0.06))
+		draw_string(_font, bc + Vector2(-BLINK_R, 5), str(ceili(p.blink_cd)), HORIZONTAL_ALIGNMENT_CENTER, BLINK_R * 2.0, 12, Color.WHITE)
 	# 체력 물약: 남은 수, 없으면 흐리게
 	var oc := _potion_center()
 	var has: bool = p.potions > 0

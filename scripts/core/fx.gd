@@ -55,7 +55,7 @@ var _fx2 := {} # 이름 -> SpriteFrames
 ## 켜져 있으면 내 화면에서만 옅고 작게 그리고, 화면 전체 연출(번쩍·흔들림·어둡게)은 하지 않는다.
 ## 참가자에게 보내는 이벤트는 그대로 (참가자 화면에서는 그 사람이 판단한다).
 var other := false
-const OTHER_A := 0.3 # 다른 사람 이펙트의 진하기
+var src_peer := -1 # 지금 이펙트를 낸 사람 (협동: 참가자 화면에서 남의 것을 옅게). -1 = 주인 없음
 var _last_play := {} # 이름 -> 마지막 재생 시각(ms), 같은 이펙트가 너무 몰리면 건너뛴다
 var _shake := 0.0
 var _kick := Vector2.ZERO # 한 방향으로 밀리는 카메라 (베기 방향 등)
@@ -285,6 +285,25 @@ func _draw() -> void:
 				var w: float = sh[7] * 0.25 + 1.0
 				draw_circle(pos, r, Color(c.r, c.g, c.b, 0.03 * (1.0 - k)))
 				Rune.circle(self, pos, r * (0.94 + 0.06 * e), Color(c.r, c.g, c.b, a * 0.55), minf(w, 1.3), k * 0.9 + r * 0.01)
+			"tele_soft":
+				draw_set_transform(pos, 0.0, Vector2(1.0, 0.6))
+				draw_circle(Vector2.ZERO, r * k, Color(c.r, c.g, c.b, 0.12 + 0.1 * k))
+				draw_arc(Vector2.ZERO, r, 0.0, TAU, 40, Color(c.r, c.g, c.b, 0.35 + 0.3 * k), 1.2)
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			"splat":
+				# 고름 웅덩이: 처음 0.06초에 퍼지고, 마지막 40% 동안 옅어진다. 모양은 seed 로 정해진다
+				var seed: float = sh[6]
+				var grow := minf(k / 0.015, 1.0)
+				var a := 1.0 - maxf((k - 0.6) / 0.4, 0.0)
+				for j in 11:
+					var h1 := fposmod(sin(j * 12.9898 + seed * 78.233) * 43758.5453, 1.0)
+					var h2 := fposmod(sin(j * 39.3468 + seed * 11.135) * 24634.6345, 1.0)
+					var off := Vector2.from_angle(TAU * h1) * r * (0.15 + 0.85 * h2) * grow if j > 0 else Vector2.ZERO
+					var rad := r * (0.34 if j == 0 else 0.07 + 0.13 * (1.0 - h2)) * grow
+					draw_set_transform(pos + off, 0.0, Vector2(1.0, 0.55))
+					draw_circle(Vector2.ZERO, rad, Color(c.r, c.g, c.b, 0.7 * a))
+					draw_circle(Vector2(-rad * 0.2, -rad * 0.25), rad * 0.45, Color(c.r * 2.0, c.g * 1.9, c.b * 2.4, 0.35 * a))
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			"pop":
 				var a := (1.0 - k)
 				draw_circle(pos, r * (0.5 + 0.7 * e), Color(c.r * 1.5, c.g * 1.5, c.b * 1.5, a * a * 0.85))
@@ -340,7 +359,7 @@ func _shape(kind: String, pos: Vector2, r: float, color: Color, t: float, dir :=
 	if other:
 		if kind == "pop" or kind == "rays" or kind == "shock" or kind == "implode" or kind == "ring":
 			return
-		color = Color(color.r, color.g, color.b, color.a * OTHER_A)
+		color *= Player.OTHER_TINT
 	if _shapes.size() >= MAX_SHAPES:
 		_shapes.remove_at(0)
 	_shapes.append([kind, pos, r, color, t, t, dir, extra])
@@ -392,10 +411,10 @@ func punch(zoom: float, shake_amt := 0.0, kick := Vector2.ZERO) -> void:
 func _emit(pos: Vector2, color: Color, n: int, vmin: float, vmax: float, life: float, grav := Vector2(0, 120),
 		smin := 1.0, smax := 2.0, sphere := 0.0, radial := 0.0, damp := 0.0) -> void:
 	if other:
-		n = n / 4
+		n = n / 6
 		if n <= 0:
 			return
-		color = Color(color.r, color.g, color.b, color.a * 0.5)
+		color *= Player.OTHER_TINT
 	var p: CPUParticles2D = null
 	for c in _part_pool:
 		if not c.emitting:
@@ -436,7 +455,7 @@ func _emit(pos: Vector2, color: Color, n: int, vmin: float, vmax: float, life: f
 
 func _bolt_l(points: Array, color: Color, life := 0.18, width := 1.6) -> void:
 	if other:
-		color = Color(color.r, color.g, color.b, color.a * OTHER_A)
+		color *= Player.OTHER_TINT
 		width *= 0.7
 	var ln: Line2D = _bolt_pool.pop_back() if not _bolt_pool.is_empty() else null
 	if ln == null:
@@ -525,6 +544,12 @@ func arc_slash(pos: Vector2, dir: Vector2, r: float, color: Color) -> void:
 
 
 ## 공격 예고 원. t 초 동안 안이 차오른다. 판정은 호출한 쪽에서 t 뒤에 한다.
+## 부푼 시체 경고: 부푸는 몸이 주인공이라 바닥에 옅은 독빛 원만 (안쪽이 차오르면 터진다)
+func telegraph_soft(pos: Vector2, r: float, t: float) -> void:
+	if sync: sync.push_event("telegraph_soft", [pos, r, t])
+	_shape("tele_soft", pos, r, Color(0.55, 1.0, 0.25), t)
+
+
 func telegraph(pos: Vector2, r: float, t: float) -> void:
 	if sync: sync.push_event("telegraph", [pos, r, t])
 	_shape("tele", pos, r, Color.RED, t)
@@ -557,6 +582,8 @@ func _number(pos: Vector2, text: String, ls: LabelSettings, life := 0.55, pop :=
 	l.text = text
 	l.position = pos - Vector2(20, 7) + Vector2(randf_range(-4, 4), 0)
 	l.modulate.a = 1.0
+	# 동료가 낸 숫자·반응 글자는 어둡고 옅게
+	l.self_modulate = Color(0.6, 0.6, 0.65, 0.4) if other else Color.WHITE
 	l.scale = Vector2(pop, pop)
 	l.show()
 	if vel == Vector2.INF:
@@ -711,7 +738,7 @@ func sfx_g(name: String) -> void:
 
 func _anim(frames: SpriteFrames, pos: Vector2, sc: float, color: Color, rot := INF, add := true) -> void:
 	if other:
-		color = Color(color.r, color.g, color.b, color.a * OTHER_A)
+		color *= Player.OTHER_TINT
 		sc *= 0.85
 	var a: AnimatedSprite2D = _anim_pool.pop_back() if not _anim_pool.is_empty() else null
 	if a == null:
@@ -764,6 +791,24 @@ func lightning(points: Array[Vector2], color := Color(1.6, 2.6, 3.2)) -> void:
 	_bolt_l(points, color)
 	# 맞은 끝에 작은 번쩍
 	_pop_l(points[points.size() - 1], 5.0, Color(color.r * 0.4, color.g * 0.4, color.b * 0.4), 0.08)
+
+
+## 부푼 시체가 터짐: 초록 고름·살점이 튀어 바닥에 흩뿌려지고(몇 초 남음), 독 가스가 천천히 피어오른다
+func gore_burst(pos: Vector2, r: float) -> void:
+	if sync: sync.push_event("gore_burst", [pos, r])
+	Sfx.play("kill_big")
+	var at := pos + Vector2(0, -8)
+	_pop_l(at, 14.0, Color(0.8, 1.2, 0.4), 0.12, true)
+	# 바닥에 흩뿌려진 고름 (4초, 마지막 40% 동안 마름)
+	_shape("splat", pos, r * 0.85, Color(0.3, 0.45, 0.08), 4.0, randf() * 100.0)
+	# 고름 방울: 사방으로 튀어 떨어진다
+	_emit(at, Color(0.6, 1.0, 0.2), 30, 70.0, 210.0, 0.75, Vector2(0, 300), 1.4, 3.0, 4.0, 0.0, 20.0)
+	# 살점 (어두운 붉은 갈색)
+	_emit(at, Color(0.55, 0.22, 0.18), 12, 50.0, 160.0, 0.7, Vector2(0, 320), 1.6, 2.8, 3.0, 0.0, 15.0)
+	# 독 가스: 크고 느리게 위로
+	_emit(at, Color(0.45, 0.8, 0.25, 0.45), 14, 8.0, 38.0, 1.4, Vector2(0, -18), 4.0, 7.5, r * 0.3, 0.0, 10.0)
+	if _near_view(pos, 260.0):
+		_shake = maxf(_shake, 1.2)
 
 
 func death_burst(pos: Vector2, color: Color, big := false) -> void:

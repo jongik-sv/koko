@@ -271,6 +271,17 @@ func add_to_bag(item: Dictionary, equip := false) -> bool:
 	return true
 
 
+## 보스 전리품: 가방이 가득 차도 넣는다 (판 안에서 산 것과 같은 규칙, 메뉴에서 넘침을 알려 준다)
+func add_loot(item: Dictionary) -> Dictionary:
+	var it := Equipment.rebuild(item)
+	if it.is_empty() or disabled:
+		return it
+	if bag_item(str(it.id)).is_empty():
+		data.bag.append(it)
+		save()
+	return it
+
+
 ## 장착 기록 (칸 -> id). prefer 칸이 맞으면 그 칸, 아니면 빈 칸·낮은 등급 반지 칸. 같은 id 가 다른 칸에 있으면 뺀다
 func _wear_id(it: Dictionary, prefer := "") -> String:
 	var to := Equipment.target_slot(equipped_items(), it, prefer)
