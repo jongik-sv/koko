@@ -14,7 +14,9 @@ var _sel := 0
 var _open := false
 var _detail: Label
 var _arts: Array[ClassPortrait] = []
-var _diff_btns: Array[Button] = []
+var _diff_btns: Array[Button] = [] # 스테이지 화면 오른쪽 위
+var _diff_lock: Label # 잠긴 난이도 설명 (스테이지 화면 왼쪽 위)
+var _want_diff := 1 # 고른 난이도 (잠긴 스테이지로 옮기면 Game.difficulty 만 낮추고, 다시 열린 곳으로 가면 돌아온다)
 var _ai_btns: Array[Button] = [] # AI 파티원 수 (출발 화면)
 var _solo_only: Array[Control] = [] # 협동 로비에서 열 때 숨기는 것 (난이도·시작 스테이지는 방장 로비에서 정한다)
 var _back_btn: Button
@@ -86,6 +88,17 @@ func _ready() -> void:
 		var nm := _label(v, 12, d.color)
 		nm.text = d.name
 		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		# 직업 레벨 (2026-12-09, 사용자: "직업을 고르는 화면에 아직 Lv 표시가 없어")
+		# 카드 오른쪽 위에 겹쳐 (설명 글 자리를 밀지 않게)
+		var lv := _label(b, 11, Color(1.0, 0.79, 0.29))
+		lv.text = "Lv %d" % int(Save.cls(cls).level)
+		lv.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		lv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lv.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		lv.offset_left = -60
+		lv.offset_right = -6
+		lv.offset_top = 24
+		lv.offset_bottom = 40
 		for k in ClassDefs.STAT_LABELS.size():
 			var h := HBoxContainer.new()
 			h.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -116,29 +129,7 @@ func _ready() -> void:
 	_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_place(_detail, Control.PRESET_CENTER_TOP, Vector2(-300, 300), Vector2(600, 52))
 
-	# 난이도 (오른쪽 위)
-	var dl := _label(_root, 9, Color(0.7, 0.68, 0.8))
-	dl.text = "난이도 [Tab]"
-	_place(dl, Control.PRESET_TOP_RIGHT, Vector2(-160, 10), Vector2(150, 12))
-	_solo_only.append(dl)
-	dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	for i in Game.DIFFS.size():
-		var db := Button.new()
-		db.text = Game.DIFFS[i].name
-		db.focus_mode = Control.FOCUS_NONE
-		db.add_theme_font_size_override("font_size", 9)
-		# 버튼 수에 맞춰 오른쪽 끝에서부터 (매우 어려움이 생겨 4개, 2026-12-08)
-		var bw := 60.0 if Game.DIFFS[i].name.length() > 3 else 46.0
-		var x0 := -10.0
-		for j in range(Game.DIFFS.size() - 1, i - 1, -1):
-			x0 -= (60.0 if Game.DIFFS[j].name.length() > 3 else 46.0) + 3.0
-		_place(db, Control.PRESET_TOP_RIGHT, Vector2(x0, 24), Vector2(bw, 18))
-		db.tooltip_text = "보석 경험치 ×%s · 직업 숙련 ×%s" % [str(Game.DIFFS[i].gem), str(Game.DIFFS[i].xp)]
-		db.pressed.connect(_set_diff.bind(i))
-		_root.add_child(db)
-		_diff_btns.append(db)
-		_solo_only.append(db)
-	_set_diff(Game.difficulty)
+	# 난이도는 스테이지 화면에서 고른다 (스테이지마다 별로 잠금이 다르다, 2026-12-09)
 
 	# 메뉴로 돌아가기 (왼쪽 아래)
 	var bb := Button.new()
@@ -198,12 +189,31 @@ func _build_stage_page() -> void:
 	_stage_cls_label = _label(_stage_root, 10, Color.WHITE)
 	_stage_cls_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_place(_stage_cls_label, Control.PRESET_TOP_RIGHT, Vector2(-170, 10), Vector2(160, 14))
+	# 난이도 (왼쪽 위: 효과·잠금 설명, 오른쪽 위: 버튼). 별: 쉬움·보통으로 깨면 어려움, 어려움으로 깨면 매우 어려움
 	_stage_diff_label = _label(_stage_root, 9, Color(0.7, 0.68, 0.8))
-	_stage_diff_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_place(_stage_diff_label, Control.PRESET_TOP_RIGHT, Vector2(-290, 25), Vector2(280, 12))
+	_place(_stage_diff_label, Control.PRESET_TOP_LEFT, Vector2(10, 10), Vector2(200, 12))
+	_diff_lock = _label(_stage_root, 9, Color(0.6, 0.58, 0.7))
+	_diff_lock.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_place(_diff_lock, Control.PRESET_TOP_LEFT, Vector2(10, 23), Vector2(150, 24))
+	var x0 := -10.0
+	for i in Game.DIFFS.size():
+		x0 -= (60.0 if Game.DIFFS[i].name.length() > 3 else 46.0) + 3.0
+	for i in Game.DIFFS.size():
+		var db := Button.new()
+		db.text = Game.DIFFS[i].name
+		db.focus_mode = Control.FOCUS_NONE
+		db.add_theme_font_size_override("font_size", 9)
+		var bw := 60.0 if Game.DIFFS[i].name.length() > 3 else 46.0
+		_place(db, Control.PRESET_TOP_RIGHT, Vector2(x0, 27), Vector2(bw, 17))
+		x0 += bw + 3.0
+		db.pressed.connect(_pick_diff.bind(i))
+		_stage_root.add_child(db)
+		_diff_btns.append(db)
+	_want_diff = Game.difficulty
 	_picker = StagePicker.new()
 	_place(_picker, Control.PRESET_CENTER_TOP, Vector2(-300, 62), Vector2(600, 222))
 	_stage_root.add_child(_picker)
+	_picker.changed.connect(func(_n: int) -> void: _refresh_diff())
 	# AI 파티원: 실제 사람 없이 나를 따라다니며 함께 싸운다 (적도 인원만큼 강해진다)
 	var al := _label(_stage_root, 9, Color(0.7, 0.68, 0.8))
 	al.text = "AI 파티원 (따라다니며 함께 싸움, 적도 그만큼 강해짐)"
@@ -391,14 +401,15 @@ func _wide_button(text: String, c: Color, fs: int) -> Button:
 func _open_stage_page(cls: String) -> void:
 	_stage_cls = cls
 	var d: Dictionary = ClassDefs.DEFS[cls]
-	_stage_cls_label.text = "직업  %s" % d.name
+	_stage_cls_label.text = "직업  %s  Lv %d" % [d.name, int(Save.cls(cls).level)]
 	_stage_cls_label.label_settings.font_color = d.color
-	_stage_diff_label.text = "난이도  %s · 경험치 ×%s · 숙련 ×%s" % [Game.DIFFS[Game.difficulty].name, str(Game.DIFFS[Game.difficulty].gem), str(Game.DIFFS[Game.difficulty].xp)]
 	_root.hide()
 	_stage_root.show()
 	_preset_root.hide()
 	_update_preset_btn()
+	_picker.stars = Save.all_stars()
 	_picker.setup(Save.best_stage(), Save.max_start_stage(), Game.start_stage)
+	_refresh_diff()
 
 
 func _stage_back() -> void:
@@ -410,6 +421,7 @@ func _start_from_stage() -> void:
 	if not _open or not _stage_root.visible or (_preset_root != null and _preset_root.visible):
 		return
 	_open = false
+	Game.difficulty = mini(_want_diff, Save.max_diff(_picker.selected))
 	Game.start_stage = _picker.selected
 	Save.set_start_stage(_picker.selected)
 	_stage_root.hide()
@@ -451,9 +463,38 @@ func _set_ai(i: int, save := true) -> void:
 		Save.save()
 
 
-func _set_diff(i: int) -> void:
-	Game.difficulty = i
-	_style_group(_diff_btns, i, Game.DIFFS.map(func(d: Dictionary) -> Color: return d.color))
+## 난이도 버튼 누름 (잠긴 것은 소리만)
+func _pick_diff(i: int) -> void:
+	if i > Save.max_diff(_picker.selected):
+		Sfx.play("select", -8.0)
+		return
+	_want_diff = i
+	Sfx.play("select")
+	_refresh_diff()
+
+
+## 고른 스테이지의 별에 맞춰 난이도 버튼 잠금·선택을 다시 그린다
+func _refresh_diff() -> void:
+	if _picker == null:
+		return
+	var n := _picker.selected
+	var mx := Save.max_diff(n)
+	var cur := mini(_want_diff, mx)
+	Game.difficulty = cur
+	_style_group(_diff_btns, cur, Game.DIFFS.map(func(d: Dictionary) -> Color: return d.color))
+	for i in _diff_btns.size():
+		var locked := i > mx
+		_diff_btns[i].modulate = Color(1, 1, 1, 0.35) if locked else Color.WHITE
+		_diff_btns[i].tooltip_text = ("%s · 보석 경험치 ×%s · 직업 숙련 ×%s" % [Game.DIFFS[i].name, str(Game.DIFFS[i].gem), str(Game.DIFFS[i].xp)]) + \
+			("\n잠김: " + _lock_reason(i) if locked else "")
+	var d: Dictionary = Game.DIFFS[cur]
+	_stage_diff_label.text = "난이도  %s · 경험치 ×%s · 숙련 ×%s  [Tab]" % [d.name, str(d.gem), str(d.xp)]
+	_stage_diff_label.label_settings.font_color = d.color
+	_diff_lock.text = ("%s: %s" % [Game.DIFFS[mx + 1].name, _lock_reason(mx + 1)]) if mx + 1 < Game.DIFFS.size() else "모든 난이도 열림"
+
+
+static func _lock_reason(i: int) -> String:
+	return "쉬움·보통으로 깨면 열림" if i <= 2 else "어려움으로 깨면 열림"
 
 
 func _label(parent: Node, size: int, c: Color, outline := 2, oc := Color(0.03, 0.02, 0.06)) -> Label:
@@ -537,6 +578,12 @@ func _unhandled_input(ev: InputEvent) -> void:
 		if ev is InputEventKey and ev.pressed and not ev.echo and ev.physical_keycode == KEY_ESCAPE:
 			get_viewport().set_input_as_handled()
 			_stage_back()
+		elif ev is InputEventKey and ev.pressed and not ev.echo and ev.physical_keycode == KEY_TAB:
+			get_viewport().set_input_as_handled()
+			# 열린 난이도 안에서 돈다
+			_want_diff = (Game.difficulty + 1) % (Save.max_diff(_picker.selected) + 1)
+			Sfx.play("select")
+			_refresh_diff()
 		elif ev.is_action_pressed("confirm"):
 			get_viewport().set_input_as_handled()
 			_start_from_stage()
@@ -549,9 +596,6 @@ func _unhandled_input(ev: InputEvent) -> void:
 		if ev.physical_keycode == KEY_ESCAPE:
 			get_viewport().set_input_as_handled()
 			_go_back()
-			return
-		if ev.physical_keycode == KEY_TAB:
-			_set_diff((Game.difficulty + 1) % Game.DIFFS.size())
 			return
 	if ev.is_action_pressed("move_left"):
 		_select(maxi(_sel - 1, 0))

@@ -33,7 +33,10 @@ var _frame: Control
 var _open := false
 var _run := false
 var _run_equip := {}
-var _tab := 0 # 0 = 가방, 1 = 상점
+var _tab := 0 # 0 = 가방, 1 = 상점, 2 = 우편함 (가방이 가득 찼을 때 받은 보스 전리품)
+const MAIL_VIEW := 9 # 우편함 칸 (3×3)
+var _vendor_head: Label
+var _vendor_sep: ColorRect
 var _title: Label
 var _coins: Label
 var _tabs: Array[Button] = []
@@ -122,7 +125,7 @@ func open_menu(tab := 0) -> void:
 	_run_equip = {}
 	Save.stock() # 비어 있으면 새로 뽑아 둔다
 	_show_open()
-	_set_tab(clampi(tab, 0, 1))
+	_set_tab(clampi(tab, 0, 2))
 
 
 ## 판 안 정비 화면의 가방. equip = 이번 판의 지금 장착 (칸 -> 아이템, 방장 기준)
@@ -191,9 +194,9 @@ func _build() -> void:
 	_title.label_settings.outline_color = Color(0.4, 0.05, 0.05)
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	IG.U.place(_title, Vector2(162, 3), Vector2(300, 20))
-	for i in 2:
-		var b := IG.U.button(_frame, "", GD if i == 1 else CY, _on_tab.bind(i), 10)
-		IG.U.place(b, Vector2(180 + i * 134, 4), Vector2(128, 21))
+	for i in 3:
+		var b := IG.U.button(_frame, "", [CY, GD, MG][i], _on_tab.bind(i), 10)
+		IG.U.place(b, Vector2(150 + i * 102, 4), Vector2(96, 21))
 		_tabs.append(b)
 	_coins = IG.U.label(_frame, 12, GD, 3)
 	_coins.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -216,6 +219,7 @@ func _build() -> void:
 	var vh := IG.U.label(_left_shop, 10, GD)
 	vh.text = "상인 (해골 금화)"
 	IG.U.place(vh, Vector2(8, 4), Vector2(COL_L - 16, 13))
+	_vendor_head = vh
 	_vendor = IG.Vendor.new()
 	IG.U.place(_vendor, Vector2(10, 21), Vector2(150, 112))
 	_left_shop.add_child(_vendor)
@@ -223,6 +227,7 @@ func _build() -> void:
 	sep.color = IG.FRAME.darkened(0.2)
 	IG.U.place(sep, Vector2(8, 138), Vector2(COL_L - 16, 1))
 	_left_shop.add_child(sep)
+	_vendor_sep = sep
 	_shop_info = IG.U.label(_left_shop, 8, MUTE)
 	_shop_info.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	IG.U.place(_shop_info, Vector2(8, 142), Vector2(COL_L - 16, 34))
@@ -313,9 +318,9 @@ func _bag_list() -> Array:
 func _item_at(src: String, key: String) -> Dictionary:
 	match src:
 		"shop":
-			if _run or _tab != 1:
+			if _run or _tab == 0:
 				return {}
-			var st := Save.stock()
+			var st := Save.stock() if _tab == 1 else Save.mail_items().slice(0, MAIL_VIEW)
 			var i := int(key)
 			if key.is_valid_int() and i >= 0 and i < st.size() and st[i] is Dictionary:
 				var it: Dictionary = st[i]
@@ -366,13 +371,23 @@ func _redraw() -> void:
 		_tabs[i].modulate = Color.WHITE if i == _tab else Color(0.55, 0.55, 0.62)
 	_tabs[0].text = "가방  %d / %d" % [n, Equipment.BAG_MAX]
 	_tabs[1].text = "상점"
+	var mn := Save.mail_items().size()
+	_tabs[2].text = "우편함 %d" % mn if mn > 0 else "우편함"
+	if mn > 0 and _tab != 2:
+		_tabs[2].modulate = Color(1.0, 0.75, 0.9)
 	_left_bag.visible = _tab == 0
-	_left_shop.visible = _tab == 1
+	_left_shop.visible = _tab >= 1
 	_reroll_btn.visible = _tab == 1
+	_vendor_head.text = "우편함 (가방이 가득 찼을 때 받은 것)" if _tab == 2 else "상인 (해골 금화)"
+	_vendor_sep.visible = _tab == 1
+	_sellbox.visible = _tab == 1
+	for bb in _bulk_btns:
+		bb.visible = _tab == 1
 
 	var bag := _bag_list()
 	var cap := maxi(Equipment.BAG_MAX - worn.size(), 0)
 	_inv.set_data(worn, bag, cap)
+	_inv.refresh_char()
 	_inv.head.text = "가방 %d / %d칸   (입은 것 %d개 빼고)" % [bag.size(), cap, worn.size()]
 	_inv.head.label_settings.font_color = BAD if bag.size() >= cap else MUTE
 
@@ -391,6 +406,26 @@ func _redraw() -> void:
 		_fill_bulk()
 		_shop_info.label_settings.font_color = BAD if full else MUTE
 		_note.text = "해골 금화는 판이 끝날 때 받습니다 · 물건을 가방이나 장착 칸으로 끌어 놓아도 삽니다"
+		IG.U.place(_shop_info, Vector2(8, 142), Vector2(COL_L - 16, 34))
+		IG.U.place(_note, Vector2(COL_L + 6, TOP + BODY_H + 19), Vector2(FW - COL_L - 6, 28))
+	elif _tab == 2:
+		var mail := Save.mail_items()
+		var full := Save.bag_full()
+		_vendor.set_offers(mail.slice(0, MAIL_VIEW),
+			func(_it: Dictionary) -> Array: return ["받기", BAD if full else OK],
+			func(_it: Dictionary) -> bool: return not full)
+		var lines: Array = []
+		if mail.is_empty():
+			lines = IG.U.fit_lines("비어 있습니다. 보스 전리품을 받을 때 가방이 가득 차 있으면 여기로 옵니다.", 8, COL_L - 18)
+		else:
+			if mail.size() > MAIL_VIEW:
+				lines += IG.U.fit_lines("외 %d개 더 (받으면 다음 것이 보입니다)" % (mail.size() - MAIL_VIEW), 8, COL_L - 18)
+			lines += IG.U.fit_lines("가방이 가득 찼습니다. 상점 탭에서 팔아 비운 뒤 받으세요." if full
+				else "누르거나 숫자 키, 가방·장착 칸으로 끌어 놓으면 받습니다", 8, COL_L - 18)
+		_shop_info.text = "\n".join(lines)
+		_shop_info.label_settings.font_color = BAD if full and not mail.is_empty() else MUTE
+		IG.U.place(_shop_info, Vector2(8, 196), Vector2(COL_L - 16, 66))
+		_note.text = "우편함 장비는 사라지지 않습니다 · 받은 장비는 가방으로 들어가고 빈 장착 칸이 있으면 바로 입습니다"
 		IG.U.place(_note, Vector2(COL_L + 6, TOP + BODY_H + 19), Vector2(FW - COL_L - 6, 28))
 	else:
 		_fill_sum(worn)
@@ -441,6 +476,17 @@ func _opts_for(src: String, key: String, item: Dictionary) -> Dictionary:
 	var o := {}
 	var worn := _worn()
 	match src:
+		"shop" when _tab == 2:
+			var i := int(key)
+			o.state = "우편함 [%d]" % (i + 1)
+			o.state_col = MG
+			if Save.bag_full():
+				o.note = "가방이 가득 찼습니다 (팔아서 비운 뒤 받기)"
+				o.note_col = BAD
+			o.compare = _compare(item, worn)
+			o.primary = "가방으로 받기 [%d]" % (i + 1)
+			o.primary_col = MUTE if Save.bag_full() else OK
+			o.primary_off = Save.bag_full()
 		"shop":
 			var i := int(key)
 			var price := Equipment.coin_price(item)
@@ -501,7 +547,10 @@ func _empty_info(src: String, key: String) -> void:
 		return
 	var rows: Array = [["장비를 누르면 여기에 자세히 보입니다. 마우스를 올려도 보입니다.", MUTE, 8], [],
 		["같은 장비를 한 번 더 누르면 장착하거나 벗습니다.", MUTE, 8]]
-	if _tab == 1:
+	if _tab == 2:
+		rows = [["우편함 장비를 누르면 효과와 지금 입은 것과의 비교가 보입니다.", MUTE, 8], [],
+			["한 번 더 누르거나 [받기] 버튼, 숫자 키로 가방에 받습니다.", MUTE, 8]]
+	elif _tab == 1:
 		rows = [["상인 물건을 누르면 값과 효과, 지금 입은 것과의 비교가 보입니다.", MUTE, 8], [],
 			["한 번 더 누르거나 [사기] 버튼, 숫자 키로 삽니다.", MUTE, 8]]
 	elif not _run and Save.bag_items().is_empty():
@@ -560,7 +609,8 @@ func _drop_ok(fs: String, fk: String, ts: String, tk: String) -> bool:
 		"slot":
 			return (ts == "bag" and _item_at("bag", tk).is_empty()) or (ts == "slot" and tk != fk and Equipment.fits(it, tk))
 		"shop":
-			return _can_buy(it) and (ts == "bag" or (ts == "slot" and Equipment.fits(it, tk)))
+			var ok := not Save.bag_full() if _tab == 2 else _can_buy(it)
+			return ok and (ts == "bag" or (ts == "slot" and Equipment.fits(it, tk)))
 	return false
 
 
@@ -669,7 +719,16 @@ func _on_bulk(i: int) -> void:
 
 
 func _on_card(i: int) -> void:
-	if not _open or _run or _tab != 1:
+	if not _open or _run or _tab == 0:
+		return
+	if _tab == 2:
+		var m := Save.take_mail(i)
+		if m == "":
+			return
+		_msg.text = m
+		_sfx("chest" if m.contains("받았") else "select")
+		_ctl.clear()
+		_redraw_keep_msg()
 		return
 	var before := int(Save.data.coins)
 	var m := Save.buy_stock(i)
@@ -717,10 +776,10 @@ func _input(ev: InputEvent) -> void:
 				close_ui()
 			elif k == KEY_TAB and not _run:
 				_sfx()
-				_set_tab(1 - _tab)
-			elif k >= KEY_1 and k <= KEY_6 and _tab == 1:
+				_set_tab((_tab + 1) % 3)
+			elif k >= KEY_1 and k <= KEY_9 and (_tab == 2 or (_tab == 1 and k <= KEY_6)):
 				_on_card(k - KEY_1)
-			elif k >= KEY_KP_1 and k <= KEY_KP_6 and _tab == 1:
+			elif k >= KEY_KP_1 and k <= KEY_KP_9 and (_tab == 2 or (_tab == 1 and k <= KEY_KP_6)):
 				_on_card(k - KEY_KP_1)
 			elif k == KEY_R and _tab == 1:
 				_on_reroll()

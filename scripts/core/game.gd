@@ -16,7 +16,7 @@ extends Node2D
 ##   --god             플레이어가 죽지 않음
 ##   --manual-cards    자동 조작이어도 레벨업 카드는 직접 고름 (화면 확인용)
 ##   --class=이름      직업 선택 화면을 건너뜀 (knight, mage, hunter, bell, priest)
-##   --diff=0|1|2      난이도 (쉬움, 보통, 어려움). 기본 보통
+##   --diff=0|1|2|3    난이도 (쉬움, 보통, 어려움, 매우 어려움). 기본 보통. 시험용이라 별 잠금을 무시한다
 ##   --seed=수        판 시드 고정 (밸런스 측정 재현용)
 ##   --fast=배율      판 시간 압축 배율. 기본 1 (스테이지 5분)
 ##   --give=a,b        시작할 때 무기 a, b 를 준다 (시험용)
@@ -177,6 +177,8 @@ static var _test_restarts := 0
 static var _quick_restart := false # 혼자 다시 하기: 직업·스테이지 고르기를 건너뛴다
 var _down_at := -1.0 # 테스트: 이 시각에 방장 캐릭터를 쓰러뜨린다
 var _loot_at := -1.0 # 테스트: 이 시각에 보스 전리품 하나 (--loot-at=초)
+var _shop_at := -1.0 # 테스트: 방장이 이 시각에 정비 화면을 연다. 남은 --shot-at 하나를 정비 화면에서 찍는다 (참가자도)
+var _ult_at := -1.0 # 테스트: 이 시각에 내 궁극기 게이지를 가득 채운다 (--ult-at=초)
 var _pause_at := -1.0 # 테스트: 이 시각에 일시정지 (--pause-at=초), 다음 --shot-at 을 찍는다
 var _skills_at := -1.0 # 테스트: 이 시각에 내 스킬 화면을 연다 (--skills-at=초)
 var _buff_at := -1.0 # 테스트: 이 시각에 사당 버프 셋을 건다 (--buff-at=초)
@@ -250,10 +252,14 @@ func _ready() -> void:
 		elif a.begins_with("--spawn="):
 			var sp := a.get_slice("=", 1).split(":")
 			_spawn_test = [float(sp[0]), sp[1], int(sp[2]) if sp.size() > 2 else 3, float(sp[3]) if sp.size() > 3 else 1.0]
+		elif a.begins_with("--shop-at="):
+			_shop_at = float(a.get_slice("=", 1))
 		elif a.begins_with("--loot-at="):
 			_loot_at = float(a.get_slice("=", 1))
 		elif a.begins_with("--pause-at="):
 			_pause_at = float(a.get_slice("=", 1))
+		elif a.begins_with("--ult-at="):
+			_ult_at = float(a.get_slice("=", 1))
 		elif a.begins_with("--skills-at="):
 			_skills_at = float(a.get_slice("=", 1))
 		elif a.begins_with("--buff-at="):
@@ -967,11 +973,18 @@ func _physics_process(delta: float) -> void:
 				print("[game] test: host restarting")
 				Net.start_game())
 		return
+	if _shop_at > 0.0 and time >= _shop_at and not is_client():
+		_shop_at = -1.0
+		_open_shop()
+		_shop_shot()
 	if _loot_at > 0.0 and time >= _loot_at:
 		_loot_at = -1.0
 		var lr := RandomNumberGenerator.new()
 		lr.seed = 7
 		on_boss_loot(Equipment.boss_loot(8, lr))
+	if _ult_at > 0.0 and time >= _ult_at and local_player != null:
+		_ult_at = -1.0
+		local_player.ult_charge = 100.0
 	if _pause_at > 0.0 and time >= _pause_at:
 		_pause_at = -1.0
 		toggle_pause()
@@ -1378,12 +1391,20 @@ func _stage_flow() -> void:
 		_clear_t = time
 		_clear_hold_ms = Time.get_ticks_msec() + (0 if _autoplay and not _manual_shop else 2300)
 		var sub := ("%s 처치 · %s" % [_boss_name, _mmss(time - _boss_t0)]) if _boss_t0 >= 0.0 else ""
+		# 새 별 (이 스테이지를 처음 이 난이도로 깸)
+		if not Save.disabled and difficulty + 1 > Save.stage_stars(stage_no):
+			sub += ("  ·  " if sub != "" else "") + "%s %s 깸" % ["★".repeat(difficulty + 1), DIFFS[difficulty].name]
+			if difficulty == 0 or difficulty == 1:
+				sub += " · 어려움 열림" if Save.stage_stars(stage_no) == 0 else ""
+			elif difficulty == 2:
+				sub += " · 매우 어려움 열림"
 		var head := ("%d스테이지 완주!" % stage_no) if stage_no >= MAX_STAGE else ("스테이지 %d 클리어!" % stage_no)
 		if hud.has_method("stage_banner"):
 			hud.stage_banner(head, sub)
 		else:
 			hud.toast(head)
 		Save.record_stage_time(stage_no, _clear_t - _stage_t0)
+		Save.record_stage_clear(stage_no, difficulty)
 		fx.sfx(Vector2.INF, "levelup")
 		fx.shake(4.0)
 		print("[game] stage %d clear t=%.0f kills=%d lv=%s hp=%s" % [stage_no, time, kills - _stage_kills0,
@@ -1423,7 +1444,8 @@ func _open_shop(pre := false) -> void:
 	if line != "" and _shop.has(local_player.peer_id):
 		_shop[local_player.peer_id].msg += "   " + line
 	if not _last_loot.is_empty() and _shop.has(local_player.peer_id):
-		_shop[local_player.peer_id].msg += "   보스 전리품 [%s] %s 가방에 있음" % [Equipment.tier_name(Equipment.tier_of(_last_loot)), str(_last_loot.get("name", "?"))]
+		_shop[local_player.peer_id].msg += "   보스 전리품 [%s] %s %s" % [Equipment.tier_name(Equipment.tier_of(_last_loot)), str(_last_loot.get("name", "?")),
+			"우편함에 있음 (가방 가득)" if bool(_last_loot.get("_mailed", false)) else "가방에 있음"]
 		_last_loot = {}
 	for p in players:
 		if (p.autoplay and not (_manual_shop and p == local_player)) or p.has_meta("leave_t"):
@@ -1662,11 +1684,29 @@ func _next_stage() -> void:
 	print("[game] stage %d start t=%.0f" % [stage_no, time])
 
 
+## 시험: 정비 화면이 열리면 남은 --shot-at 하나를 1.5초 뒤 찍는다 (결과 화면은 엔터 두 번으로 넘긴다)
+func _shop_shot() -> void:
+	if _shot_at.is_empty():
+		return
+	var t := float(_shot_at.pop_front())
+	get_tree().create_timer(0.8, true).timeout.connect(func() -> void:
+		if result_ui != null and result_ui.is_open():
+			for k in [KEY_ENTER, KEY_ENTER]:
+				for pr in [true, false]:
+					var e := InputEventKey.new()
+					e.keycode = k
+					e.physical_keycode = k
+					e.pressed = pr
+					Input.parse_input_event(e)
+		get_tree().create_timer(1.2, true).timeout.connect(func() -> void: test_shot(_shot_name(t))))
+
+
 ## 참가자: 방장이 보낸 정비 상태
 func on_shop_state(st: Dictionary) -> void:
 	if state == State.OVER:
 		return
 	if state != State.SHOP:
+		_shop_shot()
 		print("[game] client shop open stage=%d gold=%d offers=%d" % [int(st.get("stage", 0)), int(st.get("gold", 0)), Array(st.get("offers", [])).size()])
 	state = State.SHOP
 	if local_player != null:
@@ -1683,6 +1723,7 @@ func on_shop_state(st: Dictionary) -> void:
 		var r: Variant = st.get("result", {})
 		if r is Dictionary and int(r.get("stage", 0)) > 0:
 			Save.record_stage_time(int(r.stage), float(r.get("stage_time", 0.0)))
+			Save.record_stage_clear(int(r.stage), difficulty)
 	_shop_state = st
 	_sync_bag(st)
 	if armory.is_open():
@@ -1707,8 +1748,9 @@ func on_boss_loot(item: Dictionary) -> void:
 	var t := Equipment.tier_of(it)
 	# 토스트는 방장 것이 참가자에게도 가고 클리어 띠에 묻혀 안 보여서, 내 화면에만 큰 전리품 카드를 띄운다
 	# (2026-12-09, 사용자: "보스몹을 잡았는데 아이템은 안 나왔어?")
-	hud.loot_show(it)
-	_last_loot = it
+	hud.loot_show(it, Save.last_loot_mailed)
+	_last_loot = it.duplicate()
+	_last_loot["_mailed"] = Save.last_loot_mailed
 	print("[loot] boss item tier=%d base=%s" % [t, str(it.get("base", ""))])
 
 
@@ -2433,6 +2475,13 @@ func _print_report() -> void:
 		stage_no, time, _hp_mult(), Engine.get_frames_per_second(), enemies.active.size(), projectiles.active.size(),
 		pickups.active.size(), p.level, p.hp, p.max_hp, int(p.min_hp_ratio * 100.0), p.dmg_taken / maxf((time - _run_t0) / 60.0, 0.1),
 		roundi(p.dmg_taken_contact * 100.0 / maxf(p.dmg_taken, 1.0)), kills, ",".join(ws), str(p.passives)])
+	if not enemies.taken_by.is_empty():
+		var tk: Array = enemies.taken_by.keys()
+		tk.sort_custom(func(a: String, b: String) -> bool: return enemies.taken_by[a] > enemies.taken_by[b])
+		var tp: Array[String] = []
+		for k: String in tk:
+			tp.append("%s %d%%" % [k, roundi(enemies.taken_by[k] * 100.0 / maxf(p.dmg_taken, 1.0))])
+		print("[taken] t=%.0f %s" % [time, ", ".join(tp)])
 	if not enemies.rx_count.is_empty():
 		print("[elem] t=%.0f %s" % [time, str(enemies.rx_count)])
 	# 출처별 피해 몫 (실제로 깎은 체력, 큰 순)

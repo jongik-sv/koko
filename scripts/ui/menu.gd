@@ -412,7 +412,7 @@ func _class_card(parent: Node, cls: String) -> Button:
 	nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.set_meta("name", nm)
 	var rl := _label(b, 8, Color(0.7, 0.68, 0.8))
-	rl.text = d.role
+	rl.text = "Lv %d · %s" % [int(Save.cls(cls).level), d.role]
 	rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rl.position = Vector2(0, 88)
 	rl.size = Vector2(94, 11)
@@ -457,7 +457,10 @@ func _refresh_coins() -> void:
 	_armory_btn.badge = "%d / %d" % [n, Equipment.BAG_MAX]
 	var over := n > Equipment.BAG_MAX
 	_armory_btn.warn = over
-	_armory_btn.sub = "넘침: 팔아서 비우세요" if over else "해골 금화 상점 · 장비 가방"
+	var mail := Save.mail_items().size()
+	_armory_btn.sub = ("넘침: 팔아서 비우세요" if over else "우편함에 장비 %d개 · 받아 가세요" % mail if mail > 0
+		else "해골 금화 상점 · 장비 가방")
+	_armory_btn.warn = over or mail > 0
 	var note := ""
 	if OS.has_feature("web") and not OS.is_userfs_persistent():
 		note = "(이 브라우저는 저장이 남지 않습니다)"
@@ -805,9 +808,11 @@ func _open_growth(tab := -1) -> void:
 	_meta_ui.open_ui(tab)
 
 
-## 상점 · 가방 (해골 금화 상점과 장비 가방)
+## 상점 · 가방 (해골 금화 상점과 장비 가방). 우편함에 받을 것이 있고 가방에 자리가 있으면 우편함부터
 func _open_armory(tab := 0) -> void:
 	_root.hide()
+	if tab == 0 and not Save.mail_items().is_empty() and not Save.bag_full():
+		tab = 2
 	_armory.open_menu(tab)
 
 
@@ -901,13 +906,21 @@ func _refresh_lobby() -> void:
 			b.add_theme_stylebox_override(st, sb)
 	_start_btn.visible = Net.is_authority()
 	_start_btn.disabled = not Net.everyone_ready()
+	# 난이도: 방장 저장의 시작 스테이지 별로 잠금 (잠긴 것은 흐리게, 누를 수 없음)
+	var lst: Array = Net.lobby.get("stars", []) if Net.lobby.get("stars", []) is Array else []
+	var ss := int(Net.lobby.get("start_stage", 1))
+	var dmax := Save.max_diff_for(int(lst[ss - 1]) if ss - 1 < lst.size() else 0)
 	for i in _diff_btns.size():
-		_diff_btns[i].modulate = Color.WHITE if Net.lobby.get("difficulty", 1) == i else Color(0.5, 0.5, 0.6)
-		_diff_btns[i].disabled = not Net.is_authority()
+		var locked := i > dmax
+		_diff_btns[i].modulate = Color(1, 1, 1, 0.3) if locked else (Color.WHITE if Net.lobby.get("difficulty", 1) == i else Color(0.5, 0.5, 0.6))
+		_diff_btns[i].disabled = not Net.is_authority() or locked
+		_diff_btns[i].tooltip_text = "보석 경험치 ×%s · 직업 숙련 ×%s" % [str(Game.DIFFS[i].gem), str(Game.DIFFS[i].xp)] + \
+			("\n잠김: 방장이 이 스테이지를 " + ("쉬움·보통으로" if i <= 2 else "어려움으로") + " 깨면 열림" if locked else "")
 	var host := Net.is_authority()
 	var mx := int(Net.lobby.get("max_stage", 1))
 	_stage_picker.read_only = not host
 	_stage_picker.party = maxi(Net.roster.size(), 1)
+	_stage_picker.stars = lst
 	_stage_picker.set_state(int(Net.lobby.get("best", mx - 1)), mx, int(Net.lobby.get("start_stage", 1)))
 	_stage_hint.text = "시작 스테이지  (방장이 고름 · ←→ / 클릭)" if host else "시작 스테이지  (방장이 고릅니다)"
 	if Net.is_authority() and _wait > 0 and Net.roster.size() >= _wait and Net.everyone_ready():

@@ -8,6 +8,7 @@ const PATH := "user://koko_save.json"
 const VERSION := 1
 
 var disabled := false
+var read_only := false
 var path := PATH
 var test_meta := "none"
 var data := {}
@@ -29,7 +30,9 @@ func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
 		disabled = true
 	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--save-test="):
+		if a == "--nosave":
+			read_only = true # 시험: 진짜 저장을 읽기만 하고 쓰지 않는다
+		elif a.begins_with("--save-test="):
 			path = a.get_slice("=", 1)
 			disabled = false
 			test_meta = "none"
@@ -39,7 +42,7 @@ func _ready() -> void:
 func _blank() -> Dictionary:
 	return {"version": VERSION, "coins": 0, "classes": {}, "sanct": {}, "last_class": "mage",
 		"stats": {"runs": 0, "wins": 0, "best_time": 0.0},
-		"bag": [], "equipped": {}, "stock": [], "stock_rerolls": 0}
+		"bag": [], "equipped": {}, "stock": [], "stock_rerolls": 0, "mail": []}
 
 
 func _load() -> void:
@@ -70,12 +73,19 @@ func _load() -> void:
 		if not r.is_empty():
 			bag.append(r)
 	data.bag = bag
+	var mail: Array = []
+	for it: Variant in Array(data.get("mail", [])):
+		var r := Equipment.rebuild(it) if it is Dictionary else {}
+		if not r.is_empty():
+			mail.append(r)
+	data.mail = mail
 	var stock: Array = []
 	for it: Variant in Array(data.get("stock", [])):
 		var r := Equipment.rebuild(it) if it is Dictionary and not it.get("sold", false) else {"sold": true}
 		stock.append(r if not r.is_empty() else {"sold": true})
 	data.stock = stock
 	data.stock_rerolls = int(data.get("stock_rerolls", 0))
+	_fix_stage_diff()
 	var eq: Dictionary = data.get("equipped", {}) if data.get("equipped", {}) is Dictionary else {}
 	data.equipped = {}
 	# 예전 저장의 'trinket' 칸은 새 칸(목걸이·반지)으로 옮긴다
@@ -90,7 +100,7 @@ func _load() -> void:
 
 
 func save() -> void:
-	if disabled:
+	if disabled or read_only:
 		return
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
@@ -271,15 +281,55 @@ func add_to_bag(item: Dictionary, equip := false) -> bool:
 	return true
 
 
-## 보스 전리품: 가방이 가득 차도 넣는다 (판 안에서 산 것과 같은 규칙, 메뉴에서 넘침을 알려 준다)
+## 보스 전리품: 가방에 넣고, 가방이 가득 찼으면 우편함으로 보낸다
+## (2026-12-09, 사용자: "더 이상 받을 수 없으면 우편함으로 받도록 해줘"). last_loot_mailed 로 어디로 갔는지 알린다
+var last_loot_mailed := false
+
+
 func add_loot(item: Dictionary) -> Dictionary:
+	last_loot_mailed = false
 	var it := Equipment.rebuild(item)
 	if it.is_empty() or disabled:
 		return it
-	if bag_item(str(it.id)).is_empty():
-		data.bag.append(it)
+	if bag_item(str(it.id)).is_empty() and mail_index(str(it.id)) < 0:
+		if bag_full():
+			data.mail.append(it)
+			last_loot_mailed = true
+		else:
+			data.bag.append(it)
 		save()
 	return it
+
+
+# ---------------------------------------------------------------- 우편함 (가방이 가득 찼을 때 받은 장비)
+
+func mail_items() -> Array:
+	return data.mail
+
+
+func mail_index(id: String) -> int:
+	for i in data.mail.size():
+		if str(data.mail[i].get("id", "")) == id:
+			return i
+	return -1
+
+
+## 우편함 i 번째를 가방으로. 빈 장착 칸이 있으면 바로 입는다. 돌려주는 글은 화면 안내
+func take_mail(i: int) -> String:
+	if i < 0 or i >= data.mail.size():
+		return ""
+	if bag_full():
+		return "가방이 가득 찼습니다 (팔아서 비운 뒤 받으세요)"
+	var it: Dictionary = data.mail[i]
+	data.mail.remove_at(i)
+	data.bag.append(it)
+	var free := Equipment.slots_for(it).filter(func(sl: String) -> bool: return not data.equipped.has(sl))
+	var worn := ""
+	if not free.is_empty():
+		data.equipped[free[0]] = str(it.id)
+		worn = " · 빈 %s 칸에 장착" % Equipment.slot_name(free[0])
+	save()
+	return "%s 가방으로 받았습니다%s" % [str(it.get("name", "")), worn]
 
 
 ## 장착 기록 (칸 -> id). prefer 칸이 맞으면 그 칸, 아니면 빈 칸·낮은 등급 반지 칸. 같은 id 가 다른 칸에 있으면 뺀다
@@ -443,6 +493,62 @@ func set_start_stage(n: int) -> void:
 	if int(data.get("start_stage", 1)) == n:
 		return
 	data.start_stage = n
+	save()
+
+
+# ---------------------------------------------------------------- 스테이지 별 (2026-12-09)
+## 사용자: "레벨을 깨면 별이 붙는데 별 하나면 쉬움, 2개면 보통, 순서대로 어려움, 매우 어려움으로 표시하자.
+## 처음에는 쉬움/보통으로 먼저 깨고 그 다음은 어려움으로 도전 할 수가 있고 어려움을 깨면 매우 어려움을 깰 수 있도록 하자"
+## stats.stage_diff = {"스테이지": 깬 가장 높은 난이도 번호(0 쉬움 ~ 3 매우 어려움)}. 별 = 번호 + 1.
+## 별이 생기기 전의 저장: 깬 스테이지(best_stage 까지)는 기본 난이도였던 '보통'으로 깬 것으로 본다.
+func _fix_stage_diff() -> void:
+	var sd: Variant = data.stats.get("stage_diff")
+	var out := {}
+	if sd is Dictionary:
+		for k: Variant in sd:
+			var n := int(str(k))
+			if n >= 1 and n <= Game.MAX_STAGE:
+				out[str(n)] = clampi(int(sd[k]), 0, Game.DIFFS.size() - 1)
+	else:
+		for n in range(1, mini(best_stage(), Game.MAX_STAGE) + 1):
+			out[str(n)] = 1
+	data.stats.stage_diff = out
+
+
+## 깬 별 수 (0 = 아직 못 깸, 1 쉬움 · 2 보통 · 3 어려움 · 4 매우 어려움)
+func stage_stars(n: int) -> int:
+	var sd: Variant = data.stats.get("stage_diff", {})
+	if not sd is Dictionary or not (sd as Dictionary).has(str(n)):
+		return 0
+	return int(sd[str(n)]) + 1
+
+
+## 1~10 스테이지의 별 (협동 로비로 보낸다)
+func all_stars() -> Array:
+	var out: Array = []
+	for n in range(1, Game.MAX_STAGE + 1):
+		out.append(stage_stars(n))
+	return out
+
+
+## 이 스테이지에서 고를 수 있는 가장 높은 난이도 번호: 못 깼으면 보통까지, 쉬움·보통으로 깨면 어려움, 어려움으로 깨면 매우 어려움
+static func max_diff_for(stars: int) -> int:
+	return 1 if stars <= 0 else clampi(maxi(stars, 2), 1, Game.DIFFS.size() - 1)
+
+
+func max_diff(n: int) -> int:
+	return max_diff_for(stage_stars(n))
+
+
+func record_stage_clear(n: int, diff: int) -> void:
+	if disabled or n < 1 or n > Game.MAX_STAGE:
+		return
+	if not data.stats.get("stage_diff") is Dictionary:
+		data.stats.stage_diff = {}
+	diff = clampi(diff, 0, Game.DIFFS.size() - 1)
+	if stage_stars(n) >= diff + 1:
+		return
+	data.stats.stage_diff[str(n)] = diff
 	save()
 
 

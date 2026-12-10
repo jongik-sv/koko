@@ -2,7 +2,7 @@ class_name StagePicker
 extends Control
 ## 시작 스테이지 지도: 1~10 스테이지 노드를 길처럼 잇고, 고른 노드 아래에 정보 패널을 둔다.
 ## 혼자 하기(직업을 고른 다음 화면)와 협동 로비(방장만 고르고 참가자는 보기만)에서 같이 쓴다.
-##  - 깬 스테이지: 금빛 테두리 + 별, 다음 도전 스테이지: 푸른 맥동, 잠긴 스테이지: 어둡게 + 자물쇠
+##  - 깬 스테이지: 금빛 테두리 + 별 (깬 가장 높은 난이도: 별 1 쉬움 · 2 보통 · 3 어려움 · 4 매우 어려움), 다음 도전 스테이지: 푸른 맥동, 잠긴 스테이지: 어둡게 + 자물쇠
 ##  - 5·10 스테이지는 큰 보스 노드(해골). 10 은 최종 보스
 ## 조작: ←→(키보드·패드 방향), 노드 클릭·터치. 확인(Enter·패드)은 이 위젯을 쓰는 화면이 받는다.
 
@@ -24,6 +24,7 @@ var compact := false # 협동 로비: 낮은 길 + 한 줄 정보
 var keys := true # 키보드·패드 입력을 받는가 (위에 다른 창이 열리면 끈다)
 var party := 1 # 금화 보정 계산용 인원
 var show_record := true # 최고 기록 (이 컴퓨터 저장 기준)
+var stars: Array = [] # 스테이지별 별 수 [1스테이지, ...] (협동 로비: 방장 저장 기준)
 
 var _font: Font
 var _panel: PanelContainer
@@ -180,21 +181,39 @@ func _refresh_info() -> void:
 		_line.label_settings.font_color = GOLD if n <= cleared else CYAN
 		return
 	var st := _state(n)
+	var sc := star_count(n)
 	_title.text = "스테이지 %d  ·  %s" % [n, map_name]
 	_title.label_settings.font_color = GOLD if st == "clear" else (CYAN if st == "next" else SUB)
-	_tag.text = {"clear": "★ 깬 스테이지", "next": "다음 도전", "locked": "잠김"}[st]
-	_tag.label_settings.font_color = GOLD if st == "clear" else (CYAN if st == "next" else DIM)
+	_tag.text = {"clear": "%s %s 깸" % ["★".repeat(sc), Game.DIFFS[sc - 1].name] if sc > 0 else "★ 깬 스테이지", "next": "다음 도전", "locked": "잠김"}[st]
+	_tag.label_settings.font_color = (Game.DIFFS[sc - 1].color if sc > 0 else GOLD) if st == "clear" else (CYAN if st == "next" else DIM)
 	_boss.text = boss_txt + ("  (보스 체력 +25%)" if n >= Game.MAX_STAGE else "")
 	_boss.label_settings.font_color = RED if n in BOSS_NODES else TEXT
 	_bonus.text = "보정  " + bonus_txt + ("" if n == 1 else "  (레벨업 카드는 시작하면 고름)")
 	var bt := Save.stage_best_time(n) if show_record else 0.0
 	if n <= cleared:
-		_record.text = "최고 기록 %d:%02d  (보스 처치까지)" % [int(bt) / 60, int(bt) % 60] if bt > 0.0 else "깬 스테이지 (기록 없음)"
+		_record.text = ("최고 기록 %d:%02d  (보스 처치까지)" % [int(bt) / 60, int(bt) % 60] if bt > 0.0 else "깬 스테이지 (기록 없음)") + "  ·  " + unlock_text(sc)
 	else:
-		_record.text = "아직 깨지 못한 스테이지 · 깨면 다음 스테이지가 열립니다" if n < Game.MAX_STAGE else "깨면 완주!"
+		_record.text = ("아직 깨지 못한 스테이지 · 쉬움·보통으로 깨면 다음 스테이지와 어려움이 열립니다" if n < Game.MAX_STAGE else "깨면 완주! · 쉬움·보통으로 깨면 어려움이 열립니다")
 	var tex_path: String = bd.get("art", bd.tex)
 	_portrait.texture = load(tex_path)
 	_portrait.modulate = Color.WHITE if st != "locked" else Color(0.15, 0.13, 0.2)
+
+
+## 별 수: stars 가 있으면 그것, 없으면 깬 스테이지는 1개 (그리기만)
+func star_count(n: int) -> int:
+	if n > cleared:
+		return 0
+	if n - 1 < stars.size():
+		return clampi(int(stars[n - 1]), 1, Game.DIFFS.size())
+	return 1
+
+
+static func unlock_text(sc: int) -> String:
+	if sc >= Game.DIFFS.size():
+		return "모든 난이도를 깸"
+	if sc >= 3:
+		return "매우 어려움 도전 가능"
+	return "어려움 도전 가능 · 어려움을 깨면 매우 어려움"
 
 
 func _state(n: int) -> String:
@@ -300,10 +319,17 @@ func _draw_node(n: int, p: Vector2, t: float) -> void:
 		_lock(p, r * 0.9, DIM.lightened(0.2))
 	else:
 		_text(str(n), p + Vector2(0, (9 if compact else 14) * 0.36), 9 if compact else 14, Color.WHITE if st == "next" else GOLD)
-	# 깬 스테이지: 별
+	# 깬 스테이지: 별 (깬 난이도만큼, 노드 위에 한 줄). 10 은 왕관 위에
 	if st == "clear":
-		var sp := p + Vector2(r * 0.8, -r * 0.8)
-		_star(sp, 5.5 if not compact else 3.5, GOLD)
+		var sc := star_count(n)
+		var ss := 4.2 if not compact else 2.8
+		var gapx := ss * 2.1
+		var y := p.y - r - ss - (2.0 if not compact else 1.0)
+		if big and n >= Game.MAX_STAGE:
+			y -= r * 0.55 + 4.0
+		var c0: Color = Game.DIFFS[sc - 1].color if sc >= 3 else GOLD
+		for k in sc:
+			_star(Vector2(p.x + (k - (sc - 1) / 2.0) * gapx, y), ss, c0)
 
 
 func _text(s: String, at: Vector2, fs: int, c: Color) -> void:

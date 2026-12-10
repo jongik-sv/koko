@@ -537,6 +537,8 @@ func take_damage(amount: float) -> void:
 		return
 	hp -= a
 	dmg_taken += a
+	if game._quit_at > 0.0 and self == game.local_player:
+		game.enemies.taken_by[game.enemies.taken_src] = game.enemies.taken_by.get(game.enemies.taken_src, 0.0) + a
 	if _contact_flag:
 		dmg_taken_contact += a
 	_recent["contact" if _contact_flag else "hit"] += a
@@ -893,20 +895,25 @@ func cast_ult() -> void:
 			apply_buff("ult", ULT_TIME, {"haste": 1.0, "amount": 2})
 			line = "재사용 대기 절반, 투사체 +2"
 		"iron_citadel":
-			ult_total = 6.0
-			invuln_t = 6.0
-			taunt_t = 6.0
+			# 2026-12-09 사용자: "기사 궁극기가 길다 반으로 줄이자. 적을 댕겨와서 잡는 효과가 너무 좋아" → 6초 → 3초
+			ult_total = CITADEL_TIME
+			invuln_t = CITADEL_TIME
+			taunt_t = CITADEL_TIME
 			taunt_r = 400.0
 			for p: Player in game.players:
 				if p != self and p.alive and p.position.distance_to(position) < 140.0:
-					p.apply_buff("citadel", 6.0, {"armor": 0.5})
-			line = "6초 무적, 모든 적을 도발"
+					p.apply_buff("citadel", CITADEL_TIME, {"armor": 0.5})
+			_ult_seq = CITADEL_GAP * 0.5
+			_ult_hits = 0
+			line = "%d초 무적 · 주변 적을 끌어모아 내려찍음" % int(CITADEL_TIME)
 		"execution_dance":
-			ult_total = 1.8
-			invuln_t = 2.0
+			# 2026-12-09 사용자: "궁극기 쓸때 막 돌아다니니까 힘드네. 회피 100%되면서 몬스터를 당기면서 움직이자"
+			# 예전: 1.8초 동안 적에게 순간이동하며 20번. 이제: 직접 움직이고, 주변 적을 끌어당기며 약한 적부터 20번 (무적 = 회피 100%)
+			ult_total = EXEC_TIME
+			invuln_t = EXEC_TIME + 0.2
 			_ult_seq = 0.0
 			_ult_hits = 0
-			line = "약한 적부터 20번 베어 넘깁니다"
+			line = "%d초 동안 회피 100%% · 적을 끌어당기며 약한 적부터 20번 벱니다" % int(EXEC_TIME)
 		"doom_toll":
 			# 종말의 종소리: 종이 DOOM_GAP 마다 울려 반경 DOOM_R 안의 적을 모두 때린다 (마지막이 가장 크다).
 			# 곁의 동료는 덤으로 5초 공격 속도 +20%
@@ -1004,21 +1011,56 @@ func _ult_tick(delta: float) -> void:
 	if cdef.ult == "doom_toll":
 		_doom_tick()
 		return
+	if cdef.ult == "iron_citadel":
+		_citadel_tick(delta)
+		return
 	if cdef.ult != "execution_dance":
 		return
+	# 주변 적을 끌어당긴다 (내가 움직이면 따라 끌려온다)
+	game.enemies.pull_to(position, EXEC_PULL_R, EXEC_PULL_SPD, delta, 26.0)
 	_ult_seq -= delta
 	if _ult_seq > 0.0 or _ult_hits >= 20:
 		return
-	_ult_seq = 0.08
-	var target: EnemyManager.Enemy = game.enemies.weakest_in_range(position, 220.0)
+	_ult_seq = (ult_total - 0.25) / 20.0
+	var target: EnemyManager.Enemy = game.enemies.weakest_in_range(position, 110.0)
+	if target == null:
+		target = game.enemies.weakest_in_range(position, EXEC_PULL_R)
 	if target == null:
 		return
 	_ult_hits += 1
-	var from := position
-	position = target.pos + Vector2(randf_range(-6, 6), randf_range(-6, 6))
-	# 베기 연출 (번개·잔상·베기 자국). 예전 번개 이벤트 한 개를 대신한다.
-	game.fx.ult_dash(from, position, cdef.color, peer_id)
-	game.enemies.damage(target, 60.0 * might(), from, 0.0, true, false, self, Elem.BLADE)
+	# 베기 연출 (번개·잔상·베기 자국): 제자리에서 끌려온 적에게 칼날이 날아간다
+	game.fx.ult_dash(position, target.pos, cdef.color, peer_id)
+	game.enemies.damage(target, 60.0 * might(), position, 0.0, true, false, self, Elem.BLADE)
+
+
+## 처형의 춤 (사냥꾼 궁극기)
+const EXEC_TIME := 3.0
+const EXEC_PULL_R := 230.0
+const EXEC_PULL_SPD := 170.0
+## 철의 성채 (기사 궁극기, 2026-12-09 사용자: "궁극기를 쓰면 주변 몹을 모아서 때리게 하자. 어차피 계속 밀려날테니까"):
+## 반경 CITADEL_PULL_R 안의 적을 계속 끌어모으고, CITADEL_GAP 마다 둘레 CITADEL_SLAM_R 을 내려찍는다 (밀어내지 않음)
+const CITADEL_TIME := 3.0
+const CITADEL_PULL_R := 260.0
+const CITADEL_PULL_SPD := 150.0
+const CITADEL_GAP := 0.5
+const CITADEL_SLAM_R := 64.0
+
+
+func _citadel_tick(delta: float) -> void:
+	game.enemies.pull_to(position, CITADEL_PULL_R, CITADEL_PULL_SPD, delta, 20.0)
+	_ult_seq -= delta
+	if _ult_seq > 0.0:
+		return
+	_ult_seq = CITADEL_GAP
+	_ult_hits += 1
+	game.enemies.in_radius(position, CITADEL_SLAM_R, _tmp)
+	var base := (16.0 + 3.0 * level) * might()
+	for e: EnemyManager.Enemy in _tmp.duplicate():
+		var crit: bool = GameRng.rng.randf() < crit_chance()
+		game.enemies.damage(e, base * (2.0 if crit else 1.0), position, 0.0, crit, false, self, Elem.PHYS)
+	game.fx.ring(position, CITADEL_SLAM_R, cdef.color, 0.3)
+	if _ult_hits % 2 == 0:
+		game.fx.shake(1.5)
 
 
 ## 광휘 강림 (등불 사제 궁극기): RADIANT_GAP 마다 빛기둥 하나. 짝수 번째는 가장 강한 적(보스·정예·체력 높은 적),

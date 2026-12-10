@@ -40,7 +40,7 @@ const EXTRA_N := [0, 1, 1, 2, 3]
 const AFFIX := {
 	"might": 0.03, "haste": 0.03, "crit": 0.01, "area": 0.03, "duration": 0.03, "status": 0.04,
 	"hp": 0.03, "armor": 0.008, "speed": 0.02, "magnet": 0.1, "ult_charge": 0.04, "leech": 0.003,
-	"regen": 0.001, "xp": 0.04, "gold": 0.05, "boss": 0.04, "dodge": 0.008,
+	"regen": 0.0025, "xp": 0.04, "gold": 0.05, "boss": 0.04, "dodge": 0.008,
 }
 
 ## 정수로만 의미가 있는 키 (player.gd 가 int() 로 읽는다). 등급 배수를 곱하지 않는다
@@ -88,7 +88,7 @@ const BASES := [
 	{"id": "l_iron_greaves", "slot": "legs", "name": "강철 정강이받이", "desc": "무겁지만 쓰러지지 않는다", "mods": {"hp": 0.07, "speed": -0.02}, "pm": 1.0},
 	{"id": "l_shadow_leggings", "slot": "legs", "name": "그림자 각반", "desc": "발소리가 나지 않는다", "mods": {"dodge": 0.02, "speed": 0.02}, "pm": 1.05},
 	{"id": "l_ember_trousers", "slot": "legs", "name": "잿불 바지", "desc": "밑단에서 불씨가 떨어진다", "mods": {"might": 0.05}, "pm": 1.0},
-	{"id": "l_moss_wraps", "slot": "legs", "name": "이끼 감발", "desc": "젖은 이끼가 상처를 덮는다", "mods": {"regen": 0.002, "hp": 0.03}, "pm": 1.0},
+	{"id": "l_moss_wraps", "slot": "legs", "name": "이끼 감발", "desc": "젖은 이끼가 상처를 덮는다", "mods": {"regen": 0.004, "hp": 0.03}, "pm": 1.0},
 	{"id": "l_bone_tassets", "slot": "legs", "name": "뼈 허리갑", "desc": "거대 해골의 갈비뼈를 엮었다", "mods": {"hp": 0.04, "boss": 0.06}, "pm": 1.0},
 	{"id": "l_storm_kilt", "slot": "legs", "name": "폭풍 치마바지", "desc": "자락이 펄럭일 때마다 번개가 튄다", "mods": {"area": 0.05, "haste": 0.03}, "pm": 1.05},
 	# ---------------- 장갑: 손놀림 (재사용·치명타·상태이상·흡혈)
@@ -101,7 +101,7 @@ const BASES := [
 	# ---------------- 신발: 발걸음 (이동 속도·회피·자석·경험치)
 	{"id": "b_traveler_boots", "slot": "feet", "name": "나그네 장화", "desc": "먼 길을 걸어 밑창이 닳았다", "mods": {"speed": 0.06}, "pm": 0.9},
 	{"id": "b_winged_sandals", "slot": "feet", "name": "날개 달린 샌들", "desc": "발뒤꿈치의 깃털이 바람을 탄다", "mods": {"speed": 0.04, "dodge": 0.015}, "pm": 1.05},
-	{"id": "b_iron_sabatons", "slot": "feet", "name": "강철 쇠신", "desc": "땅을 디딜 때마다 쿵 울린다", "mods": {"hp": 0.04, "regen": 0.001}, "pm": 1.0},
+	{"id": "b_iron_sabatons", "slot": "feet", "name": "강철 쇠신", "desc": "땅을 디딜 때마다 쿵 울린다", "mods": {"hp": 0.04, "regen": 0.0025}, "pm": 1.0},
 	{"id": "b_magnet_soles", "slot": "feet", "name": "자석 밑창 장화", "desc": "걸을 때마다 쇠붙이가 달라붙는다", "mods": {"magnet": 0.3}, "pm": 0.85},
 	{"id": "b_scholar_shoes", "slot": "feet", "name": "학자의 신", "desc": "책방 사이를 오가던 낡은 신", "mods": {"xp": 0.08}, "pm": 0.95},
 	{"id": "b_shadow_steps", "slot": "feet", "name": "그림자 발걸음", "desc": "발자국이 남지 않는다", "mods": {"dodge": 0.025}, "pm": 1.05},
@@ -266,7 +266,7 @@ static func make_item(base_id: String, tier: int, rng: RandomNumberGenerator, ex
 		if k in INT_KEYS:
 			mods[k] = int(v)
 		elif v >= 0.0:
-			mods[k] = snappedf(v * mult, 0.005 if k in ABS_KEYS else 0.01)
+			mods[k] = snappedf(v * mult, 0.0005 if k == "regen" else (0.005 if k in ABS_KEYS else 0.01))
 		else:
 			mods[k] = snappedf(v * sqrt(mult), 0.005 if k in ABS_KEYS else 0.01)
 	var ex: Array = _valid_extra(b, t, extra) if extra != null else _roll_extra(b, t, rng)
@@ -478,7 +478,7 @@ static func _describe_one(k: String, v: Variant) -> String:
 	if k in INT_KEYS:
 		return "%s %+d" % [MOD_NAME[k], int(round(f))]
 	if k == "regen":
-		return "%s +%.1f%%" % [MOD_NAME[k], f * 100.0]
+		return "%s +%s%%" % [MOD_NAME[k], String.num(f * 100.0, 2)]
 	var pct := int(round(f * 100.0))
 	if pct == 0:
 		return ""

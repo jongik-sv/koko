@@ -13,7 +13,7 @@ KOKO 효과음 출처
 - [OGA]   artisticdude "RPG Sound Pack"     https://opengameart.org/content/rpg-sound-pack  CC0
 
 파일별 원본
-hit.wav, hit_2.wav, hit_3.wav  [K-IMP] impactGeneric_light_000/002/004 + impactSoft_medium_000/002/004
+hit.wav, hit_2.wav, hit_3.wav  [K-RPG] knifeSlice/knifeSlice2/chop 앞 0.09초 + [K-IMP] impactPunch_medium_001/003/000 (2026-12-09 베는 타격으로 바꿈, tools/audio/make_hit.py 후보 B)
 kill.wav, kill_2.wav, kill_3.wav  [K-IMP] impactPunch_medium_000/001/003
 kill_big.wav     [K-IMP] impactPunch_heavy_002 + impactSoft_heavy_003
 crit.wav         [K-RPG] chop + [K-IMP] impactPunch_heavy_003

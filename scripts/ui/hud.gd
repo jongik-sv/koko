@@ -1189,7 +1189,7 @@ var _loot_tw: Tween
 
 
 ## 보스 전리품: 화면 위쪽 가운데에 아이콘·등급·이름·옵션 카드를 6초 띄운다 (누르기는 막지 않는다)
-func loot_show(item: Dictionary) -> void:
+func loot_show(item: Dictionary, mailed := false) -> void:
 	if _loot != null:
 		_loot.queue_free()
 	var t := Equipment.tier_of(item)
@@ -1224,7 +1224,10 @@ func loot_show(item: Dictionary) -> void:
 		var ml := _slabel(9, Color(0.85, 0.9, 1.0), mods, true)
 		ml.custom_minimum_size.x = 240
 		col.add_child(ml)
-	col.add_child(_slabel(9, Color(0.7, 0.68, 0.8), "가방에 넣었습니다 · 정비 화면에서 장착"))
+	if mailed:
+		col.add_child(_slabel(9, Color(1.0, 0.6, 0.45), "가방이 가득 차 우편함으로 보냈습니다 · 메뉴 '상점 · 가방'의 우편함에서 받기"))
+	else:
+		col.add_child(_slabel(9, Color(0.7, 0.68, 0.8), "가방에 넣었습니다 · 정비 화면에서 장착"))
 	_overlay.get_parent().add_child(_loot)
 	_loot.reset_size()
 	var vw := _loot.get_viewport_rect().size.x

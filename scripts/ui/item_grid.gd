@@ -515,6 +515,26 @@ class Inv extends Control:
 		"ring2": Rect2(178, 82, 28, 28),
 	}
 
+	var char_name: Label
+	var char_lv: Label
+	var run_lv: Label
+
+	## 직업 이름·직업 레벨(성장 화면의 레벨), 판 안이면 이번 판 레벨도
+	func refresh_char() -> void:
+		var cid: String = str(Save.data.get("last_class", "mage"))
+		var rl := -1
+		var tree := Engine.get_main_loop() as SceneTree
+		var g: Node = tree.current_scene if tree != null else null
+		if g != null and g.get("local_player") != null:
+			var p: Node = g.get("local_player")
+			cid = str(p.get("class_id"))
+			rl = int(p.get("level"))
+		if not ClassDefs.DEFS.has(cid):
+			return
+		char_name.text = str(ClassDefs.DEFS[cid].name)
+		char_lv.text = "Lv %d" % int(Save.cls(cid).level)
+		run_lv.text = ("이번 판 Lv %d" % rl) if rl > 0 else ""
+
 	## (from_src, from_key, to_src, to_key) -> bool. 쓰는 쪽이 정한다 (없으면 끌어 놓기 없음)
 	var can_drop_fn: Callable
 	var slot_cells := {} # 칸 -> Cell
@@ -529,9 +549,15 @@ class Inv extends Control:
 		custom_minimum_size = Vector2(W, H)
 		var bgp := U.panel(self, Vector2.ZERO, Vector2(W, H))
 		bgp.name = "Bg"
-		var t := U.label(self, 9, GD.darkened(0.15))
-		t.text = "장착"
-		U.place(t, Vector2(8, 4), Vector2(60, 12))
+		# 캐릭터: 직업 이름과 레벨 (2026-12-09, 사용자: "캐릭터 창에 캐릭터 Lv 이 나와야해")
+		char_name = U.label(self, 10, Color(0.88, 0.86, 0.95))
+		U.place(char_name, Vector2(8, 4), Vector2(100, 13))
+		char_lv = U.label(self, 13, GD)
+		U.place(char_lv, Vector2(8, 16), Vector2(100, 16))
+		run_lv = U.label(self, 9, Color(0.45, 0.88, 1.0))
+		run_lv.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		U.place(run_lv, Vector2(W - 108, 6), Vector2(100, 12))
+		refresh_char()
 		var doll := DollBg.new()
 		doll.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		U.place(doll, Vector2(0, 2), Vector2(W, 112))

@@ -714,7 +714,9 @@ func update(delta: float) -> void:
 		if target != null and not held and dist < e.radius + target.radius and e.contact_cd <= 0.0:
 			e.contact_cd = CONTACT_CD
 			# 튕겨 내기는 하지 않는다 (해 보니 붙어 있는 시간이 줄어 받는 피해가 절반 아래로 떨어져 너무 쉬워짐)
+			taken_src = e.kind
 			var th: float = target.apply_contact(e.dmg * CONTACT_CD)
+			taken_src = "other"
 			if e.charge_state == 2 and e.def.has("charge_status"):
 				target.apply_status(e.def.charge_status, e.dmg * 0.35) # 출혈 등 지속 피해는 접촉 피해의 35%/초
 			if not target.alive:
@@ -937,7 +939,9 @@ func hit_players(pos: Vector2, r: float, amount: float, tag := "", status := "",
 			if game.time < _hit_until.get(pid, -1.0):
 				continue
 			_hit_until[pid] = game.time + HIT_GRACE
+			taken_src = "atk:" + (tag if tag != "" else "?")
 			p.take_damage(amount * _stage_dmg())
+			taken_src = "other"
 			if status != "":
 				p.apply_status(status, status_v * _stage_dmg())
 			n += 1
@@ -1164,6 +1168,9 @@ var rx_count := {}
 ## 측정: 지금 피해를 주는 출처 (무기 id, "ult", "rx:반응", "dot:화상" ...)와 출처별로 실제로 깎은 체력 (방장에서만 센다)
 var dmg_tag := ""
 var dmg_by := {}
+## 측정: 플레이어가 받은 피해를 출처(적 종류·공격 이름)별로 (--quit-at 보고서용)
+var taken_src := "other"
+var taken_by := {}
 var _chain_depth := 0
 var _tmp3: Array = []
 
@@ -1268,6 +1275,29 @@ func _apply_status(e: Enemy, elem: String, amount: float, knock: float, src: Nod
 			if elem == Elem.BLADE:
 				e.bleed_dps = maxf(e.bleed_dps if e.bleed_t > 0.0 else 0.0, amount * 0.15 * pw)
 				e.bleed_t = 3.0 * pw
+
+
+## 궁극기 끌어당기기 (기사 철의 성채, 처형인 처형의 춤, 2026-12-09): 반경 r 안의 적을 center 쪽으로 초당 spd 만큼 끈다.
+## 가운데 near 안까지는 끌지 않는다. 끌리는 동안은 밀려남(knock)을 지운다 (기사 기술이 계속 밀어내도 모여 있게).
+## 큰 적(엘리트·무거운 적)은 0.35배, 보스는 끌지 않는다. 끌린 적 수를 돌려준다
+func pull_to(center: Vector2, r: float, spd: float, delta: float, near := 24.0) -> int:
+	var n := 0
+	var r2 := r * r
+	for e: Enemy in active:
+		if not e.alive or e.ai != null:
+			continue
+		var d := center - e.pos
+		var l2 := d.length_squared()
+		if l2 > r2 or l2 < near * near:
+			continue
+		var l := sqrt(l2)
+		var k := 0.35 if _big(e) else 1.0
+		e.pos += d / l * minf(spd * k * delta, l - near)
+		e.knock = Vector2.ZERO
+		if e.walk:
+			e.pos = game.props.resolve(e.pos, e.radius)
+		n += 1
+	return n
 
 
 ## 보스·엘리트: 빙결·기절·경직 대신 게이지가 찬다. 가득 차면 2초 무력화, 다음엔 1.5배 필요.
@@ -1668,7 +1698,9 @@ func _update_shots(delta: float) -> void:
 		if not gone and sh[4] >= 0.0: # 피해가 음수면 보여 주기만 (판정 없음)
 			for p in game.players:
 				if is_instance_valid(p) and p.alive and p.position.distance_to(sh[1] + Vector2(0, 10)) < p.radius + 5.0:
+					taken_src = "shot:" + str(sh[6])
 					p.take_damage(sh[4])
+					taken_src = "other"
 					if sh[5] != "":
 						p.apply_status(sh[5])
 					var hc := Color(1.3, 1.5, 1.8) if sh[6] == "frost" else (Color(2.0, 1.6, 1.0) if sh[6] == "arrow" else Color(1.6, 0.6, 2.0))

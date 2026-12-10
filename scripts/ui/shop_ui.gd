@@ -316,6 +316,7 @@ func _refresh() -> void:
 	var bag := _bag_list()
 	var cap := maxi(Equipment.BAG_MAX - _worn_count(), 0)
 	_inv.set_data(equip, bag, cap)
+	_inv.refresh_char()
 	_inv.head.text = "가방 %d / %d칸   (입은 것 빼고)" % [bag.size(), cap]
 	_inv.head.label_settings.font_color = BAD if bag.size() >= cap else IG.MUTE
 	if _sell_armed != "" and not equip.has(_sell_armed):

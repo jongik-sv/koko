@@ -86,7 +86,8 @@ func host(port: int = DEFAULT_PORT) -> Error:
 	multiplayer.multiplayer_peer = _peer
 	Discovery.start_host()
 	roster = {1: {"class": "mage", "name": "P1"}}
-	lobby = {"difficulty": Game.difficulty, "start_stage": Save.start_stage(), "max_stage": Save.max_start_stage(), "best": Save.best_stage()}
+	lobby = {"difficulty": Game.difficulty, "start_stage": Save.start_stage(), "max_stage": Save.max_start_stage(), "best": Save.best_stage(), "stars": Save.all_stars()}
+	_clamp_diff()
 	hosted.emit()
 	roster_changed.emit()
 	print("[Net] hosting port=%d" % port)
@@ -343,11 +344,17 @@ func _push_roster() -> void:
 				roster_update.rpc_id(id, roster, lobby)
 
 
-## 방장: 난이도 바꾸기
+## 방장: 난이도 바꾸기 (방장 저장의 시작 스테이지 별로 잠금: 쉬움·보통으로 깨면 어려움, 어려움으로 깨면 매우 어려움)
 func set_difficulty(i: int) -> void:
 	if is_authority():
-		lobby.difficulty = clampi(i, 0, Game.DIFFS.size() - 1)
+		lobby.difficulty = clampi(i, 0, Save.max_diff(int(lobby.get("start_stage", 1))))
 		_push_roster()
+
+
+## 방장: 시작 스테이지가 바뀌면 그 스테이지에서 열린 난이도까지 낮춘다
+func _clamp_diff() -> void:
+	lobby.stars = Save.all_stars()
+	lobby.difficulty = clampi(int(lobby.get("difficulty", 1)), 0, Save.max_diff(int(lobby.get("start_stage", 1))))
 
 
 ## 방장: 시작 스테이지 바꾸기 (방장 저장에서 깬 스테이지 + 그다음 하나까지)
@@ -360,6 +367,7 @@ func set_start_stage(n: int) -> void:
 	lobby.start_stage = n
 	lobby.max_stage = Save.max_start_stage()
 	Save.set_start_stage(n)
+	_clamp_diff()
 	_push_roster()
 
 
@@ -381,6 +389,7 @@ func start_game() -> void:
 	var fast := -1.0
 	var seed := int(Time.get_unix_time_from_system() * 1000.0) ^ randi()
 	var st := clampi(int(lobby.get("start_stage", 1)), 1, Save.max_start_stage())
+	var diff := clampi(int(lobby.get("difficulty", 1)), 0, Save.max_diff(st))
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--fast="):
 			fast = maxf(float(a.get_slice("=", 1)), 0.1)
@@ -388,10 +397,12 @@ func start_game() -> void:
 			seed = int(a.get_slice("=", 1))
 		elif a.begins_with("--stage="):
 			st = clampi(int(a.get_slice("=", 1)), 1, Game.MAX_STAGE) # 시험: 잠금 무시
+		elif a.begins_with("--diff="):
+			diff = clampi(int(a.get_slice("=", 1)), 0, Game.DIFFS.size() - 1) # 시험: 별 잠금 무시
 	var s := {
 		"seed": seed,
 		"roster": roster.duplicate(true),
-		"difficulty": lobby.difficulty,
+		"difficulty": diff,
 		"fast": fast,
 		"start_stage": st, # 방장이 로비에서 고른 시작 스테이지 (다시 하기도 같은 스테이지)
 	}
@@ -414,6 +425,7 @@ func back_to_lobby() -> void:
 		lobby.max_stage = Save.max_start_stage()
 		lobby.best = Save.best_stage()
 		lobby.start_stage = clampi(int(lobby.get("start_stage", 1)), 1, int(lobby.max_stage))
+		_clamp_diff()
 		for id: int in roster.keys():
 			if id != 1:
 				_go_lobby.rpc_id(id)

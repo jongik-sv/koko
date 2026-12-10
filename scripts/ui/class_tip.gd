@@ -8,8 +8,8 @@ const W := 236.0
 ## 궁극기 한 줄 (Player.cast_ult 의 알림 줄과 같은 내용)
 const ULT_LINE := {
 	"rune_surge": "재사용 대기 절반, 투사체 +2",
-	"iron_citadel": "6초 무적, 모든 적을 도발",
-	"execution_dance": "약한 적부터 20번 베어 넘깁니다",
+	"iron_citadel": "3초 무적·도발, 주변 적을 끌어모아 0.5초마다 내려찍음",
+	"execution_dance": "3초 회피 100%, 적을 끌어당기며 약한 적부터 20번 벰",
 	"doom_toll": "종이 여러 번 울려 주변 적을 모두 때리고 기절시킴",
 	"radiant_fall": "2초 동안 빛기둥이 강한 적부터 내리꽂힘",
 	"legion": "강력한 해골 기사 10기가 10초 동안 싸웁니다",
