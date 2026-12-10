@@ -298,7 +298,7 @@ func _build() -> void:
 		var d: Dictionary = Game.DIFFS[i]
 		var b := _button(drow, d.name, d.color, func() -> void: Net.set_difficulty(i))
 		b.custom_minimum_size = Vector2(64, 22)
-		b.tooltip_text = "보석 경험치 ×%s · 직업 숙련 ×%s" % [str(d.gem), str(d.xp)]
+		b.tooltip_text = "경험치 ×%s" % str(d.gem)
 		b.add_theme_font_size_override("font_size", 10)
 		_diff_btns.append(b)
 	var gap := Control.new()
@@ -329,6 +329,7 @@ func _build() -> void:
 
 	_meta_ui = MetaUi.new()
 	_meta_ui.allow_bag = true
+	_meta_ui.allow_skills = true
 	add_child(_meta_ui)
 	# 성장 화면의 '장비 가방' → 가방을 열고, 닫으면 성장 화면으로 돌아온다
 	_meta_ui.want_bag.connect(func() -> void:
@@ -412,7 +413,7 @@ func _class_card(parent: Node, cls: String) -> Button:
 	nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.set_meta("name", nm)
 	var rl := _label(b, 8, Color(0.7, 0.68, 0.8))
-	rl.text = "Lv %d · %s" % [int(Save.cls(cls).level), d.role]
+	rl.text = "Lv %d · %s" % [Save.hero_level(cls), d.role]
 	rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rl.position = Vector2(0, 88)
 	rl.size = Vector2(94, 11)
@@ -439,7 +440,7 @@ func _refresh_coins() -> void:
 	# 성장에서 지금 할 수 있는 일이 있으면 알림 점 + 한 줄
 	var todo: Array[String] = []
 	for cls: String in ClassDefs.ORDER:
-		if Save.data.classes.has(cls) and STV.K.any_learnable(cls):
+		if Save.data.classes.has(cls) and Save.points_left(cls) > 0:
 			todo.append("%s %d" % [ClassDefs.DEFS[cls].name, Save.points_left(cls)])
 	var altar := false
 	for d: Dictionary in Meta.SANCT:
@@ -448,7 +449,7 @@ func _refresh_coins() -> void:
 			altar = true
 	_growth_btn.dot = not todo.is_empty() or altar
 	if not todo.is_empty():
-		_growth_btn.sub = "배울 포인트: " + ", ".join(todo)
+		_growth_btn.sub = "스킬 포인트: " + ", ".join(todo)
 	elif altar:
 		_growth_btn.sub = "올릴 수 있는 제단이 있습니다"
 	else:
@@ -489,9 +490,9 @@ func _record_parts() -> Array:
 	return parts
 
 
+## 캐릭터 레벨 (판에서 키운 것). 예전 직업 숙련 레벨은 이제 쓰지 않는다 (2026-12-10 트리 합치기)
 func _class_level(cls: String) -> int:
-	var classes: Dictionary = Save.data.get("classes", {}) if Save.data.get("classes", {}) is Dictionary else {}
-	return int(classes.get(cls, {}).get("level", 1)) if classes.get(cls) is Dictionary else 1
+	return Save.hero_level(cls)
 
 
 ## 첫 화면 명판 버튼 하나 (오른쪽 메뉴 줄)
@@ -909,18 +910,20 @@ func _refresh_lobby() -> void:
 	# 난이도: 방장 저장의 시작 스테이지 별로 잠금 (잠긴 것은 흐리게, 누를 수 없음)
 	var lst: Array = Net.lobby.get("stars", []) if Net.lobby.get("stars", []) is Array else []
 	var ss := int(Net.lobby.get("start_stage", 1))
-	var dmax := Save.max_diff_for(int(lst[ss - 1]) if ss - 1 < lst.size() else 0)
+	var hlv := int(Net.lobby.get("host_lv", 1))
+	var dmax := Save.max_diff_lv(lst, ss, hlv)
 	for i in _diff_btns.size():
 		var locked := i > dmax
 		_diff_btns[i].modulate = Color(1, 1, 1, 0.3) if locked else (Color.WHITE if Net.lobby.get("difficulty", 1) == i else Color(0.5, 0.5, 0.6))
 		_diff_btns[i].disabled = not Net.is_authority() or locked
-		_diff_btns[i].tooltip_text = "보석 경험치 ×%s · 직업 숙련 ×%s" % [str(Game.DIFFS[i].gem), str(Game.DIFFS[i].xp)] + \
-			("\n잠김: 방장이 이 스테이지를 " + ("쉬움·보통으로" if i <= 2 else "어려움으로") + " 깨면 열림" if locked else "")
+		_diff_btns[i].tooltip_text = "경험치 ×%s" % str(Game.DIFFS[i].gem) + \
+			("\n잠김: 방장 " + Save.diff_reason(lst, i, ss, hlv) if locked else "")
 	var host := Net.is_authority()
 	var mx := int(Net.lobby.get("max_stage", 1))
 	_stage_picker.read_only = not host
 	_stage_picker.party = maxi(Net.roster.size(), 1)
 	_stage_picker.stars = lst
+	_stage_picker.hero_lv = hlv
 	_stage_picker.set_state(int(Net.lobby.get("best", mx - 1)), mx, int(Net.lobby.get("start_stage", 1)))
 	_stage_hint.text = "시작 스테이지  (방장이 고름 · ←→ / 클릭)" if host else "시작 스테이지  (방장이 고릅니다)"
 	if Net.is_authority() and _wait > 0 and Net.roster.size() >= _wait and Net.everyone_ready():

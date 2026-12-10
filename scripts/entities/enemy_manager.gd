@@ -250,7 +250,7 @@ func _roll_affixes(e: Enemy) -> void:
 		return
 	var def := e.def
 	var champ: bool = def.get("chest", false) or def.get("elite", false)
-	var sn: int = game.stage_no if game != null else 1
+	var sn: int = mini(game.rung(), 14) if game != null and game.has_method("rung") else 1 # 사다리 칸 (14칸에서 멈춤)
 	var n := 0
 	if champ:
 		n = 3 if sn >= 7 else (2 if sn >= 3 else 1)

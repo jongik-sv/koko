@@ -129,6 +129,7 @@ func _player_state(p: Player) -> Array:
 		p.ult_total, p.blink_cd, p.choose_t, p.status_bits, p.gold, p.gold_earned,
 		p.potions, snappedf(p.potion_cd, 0.1), p.second_wind,
 		p.buff_list(), # 초 단위로 올림해서 1초에 한 번만 바뀐다
+		p.pending_levels, # 스킬 포인트 (화면 버튼)
 	]
 
 

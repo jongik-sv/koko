@@ -5,9 +5,19 @@ extends RefCounted
 
 const MAX_LEVEL := 8
 const AWAKEN_DMG := 1.3
+## 장비 스킬 레벨 상한 (최대 13레벨: 재사용 공식 "기본 - 레벨×n" 이 0 아래로 가지 않게)
+const BONUS_MAX := 5
 
 var id := ""
-var level := 1
+## 레벨업 카드로 올린 기본 레벨 (1~8)
+var lv := 1
+## 실제로 쓰는 레벨 = 기본 레벨 + 장비 스킬 레벨 (2026-12-10, 사용자: "아이템에서 스킬 레벨도 올리도록").
+## 장비 옵션 "lvl:<무기>"·"lvl_all" 만큼 8 을 넘을 수 있다. 무기 공식은 모두 level 을 읽으므로 그대로 세진다
+var level: int:
+	get:
+		return lv + bonus_level()
+	set(v):
+		lv = maxi(v, 0)
 var player: Node2D
 var game: Node
 var _t := 0.3
@@ -59,12 +69,30 @@ func stats() -> Array:
 	return [["재사용", base_cooldown() * cd_mult(), "초"]]
 
 
-## 레벨 lv 의 stats (level 을 잠깐 바꿔 부른다)
-func stats_at(lv: int) -> Array:
-	var keep := level
-	level = lv
+var _no_bonus := false
+
+
+## 레벨업 카드 설명: 다음 기본 레벨 기준 (장비 스킬 레벨을 빼고 본다)
+func next_desc_base() -> String:
+	_no_bonus = true
+	var d := next_desc()
+	_no_bonus = false
+	return d
+
+
+## 장비가 올려 주는 스킬 레벨
+func bonus_level() -> int:
+	if _no_bonus or player == null or not player.has_method("m"):
+		return 0
+	return mini(int(player.call("m", "lvl:" + id) + player.call("m", "lvl_all")), BONUS_MAX)
+
+
+## 기본 레벨 at 의 stats (기본 레벨을 잠깐 바꿔 부른다. 장비 스킬 레벨은 그대로 더해진다)
+func stats_at(at: int) -> Array:
+	var keep := lv
+	lv = at
 	var s := stats()
-	level = keep
+	lv = keep
 	return s
 
 
@@ -107,4 +135,5 @@ func popts(opts: Dictionary) -> Dictionary:
 
 
 func solo() -> bool:
-	return game.players.size() <= 1
+	# 메뉴 스킬 트리(게임 밖 캐릭터)는 game 이 없다 -> 혼자로 본다
+	return game == null or game.players.size() <= 1

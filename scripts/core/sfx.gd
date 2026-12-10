@@ -43,6 +43,12 @@ var _last_variant := {}
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	# 시험 실행은 소리 끔 (2026-12-10, 사용자: "테스트 할때 소리 안나게 해줘"): 사용자 인자(-- 뒤)가 하나라도 있으면
+	# 시험으로 보고 전체 소리(Master)를 끈다. 사람이 평소처럼 켜면 인자가 없다. 시험에서 소리를 듣고 싶으면 --sound
+	var ua := OS.get_cmdline_user_args()
+	if not ua.is_empty() and not ua.has("--sound"):
+		AudioServer.set_bus_mute(AudioServer.get_bus_index("Master"), true)
+		print("[sfx] test run: muted")
 	for i in SPAM_VOICES:
 		_spam.append(_new_player())
 	for i in MAIN_VOICES:

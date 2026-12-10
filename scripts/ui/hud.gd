@@ -12,6 +12,7 @@ signal ult_pressed
 signal blink_pressed
 signal potion_pressed
 
+var _sp_btn: Button
 var game: Node
 var _xp_fill: ColorRect
 var _time: Label
@@ -103,6 +104,27 @@ func _ready() -> void:
 
 	_level = _label(root, 11, CY)
 	_level.position = Vector2(8, 12)
+	# 스킬 포인트 (2026-12-10 디아블로식 스킬 트리): 남은 포인트가 있으면 보이고, 누르면 스킬 트리
+	_sp_btn = Button.new()
+	_sp_btn.focus_mode = Control.FOCUS_NONE
+	_sp_btn.add_theme_font_size_override("font_size", 10)
+	_sp_btn.add_theme_color_override("font_color", Color(0.55, 1.0, 0.6))
+	_sp_btn.add_theme_color_override("font_hover_color", Color(0.8, 1.0, 0.8))
+	for st in ["normal", "hover", "pressed"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.05, 0.12, 0.07, 0.85)
+		sb.border_color = Color(0.55, 1.0, 0.6) if st != "normal" else Color(0.3, 0.6, 0.35)
+		sb.set_border_width_all(1)
+		sb.set_corner_radius_all(3)
+		sb.content_margin_left = 4
+		sb.content_margin_right = 4
+		_sp_btn.add_theme_stylebox_override(st, sb)
+	# 가운데 위, 스테이지·난이도 글 아래 (왼쪽 위에 두면 스테이지 제목과 겹쳤다)
+	_sp_btn.position = Vector2(255, 44)
+	_sp_btn.size = Vector2(130, 16)
+	_sp_btn.pressed.connect(func() -> void: game.open_tree())
+	_sp_btn.hide()
+	root.add_child(_sp_btn)
 	# 파티 체력 목록 (레벨 아래). 직접 그린다.
 	_font = ThemeDB.fallback_font
 	_party = Control.new()
@@ -409,6 +431,12 @@ func refresh(delta: float) -> void:
 		var w: float = _xp_fill.get_parent().size.x - 2.0
 		_xp_fill.size.x = w * clampf(float(p.xp) / p.xp_next, 0.0, 1.0)
 		_level.text = "Lv %d  %s" % [p.level, p.display_name]
+		_sp_btn.visible = p.pending_levels > 0 and game.state == Game.State.RUNNING
+		if _sp_btn.visible:
+			var t := "스킬 포인트 %d  [K]" % p.pending_levels
+			if _sp_btn.text != t:
+				_sp_btn.text = t
+			_sp_btn.modulate.a = 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.006)
 		_ult_fill.size.x = 88.0 * p.ult_charge / 100.0
 		if p.ult_t > 0.0:
 			_ult_label.text = "%s %.1f초" % [p.cdef.ult_name, p.ult_t]
@@ -1117,7 +1145,7 @@ func show_skills_rows(rows: Array) -> void:
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var head: String = r.name
 		if int(r.get("max", 0)) > 0:
-			head += "   Lv %d / %d" % [int(r.level), int(r.max)]
+			head += "   Lv %d / %d" % [int(r.level), int(r.max)] + ("  (+%d 장비)" % int(r.bonus) if int(r.get("bonus", 0)) > 0 else "")
 		col.add_child(_slabel(11, GD, head))
 		if str(r.get("desc", "")) != "":
 			col.add_child(_slabel(9, Color(0.9, 0.88, 0.96), str(r.desc), true))
@@ -1218,7 +1246,7 @@ func loot_show(item: Dictionary, mailed := false) -> void:
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(col)
 	col.add_child(_slabel(10, GD, "보스 전리품!"))
-	col.add_child(_slabel(13, tc, "[%s] %s" % [Equipment.tier_name(t), str(item.get("name", "?"))]))
+	col.add_child(_slabel(13, tc, "[%s] %s  ·  Lv %d" % [Equipment.tier_name(t), str(item.get("name", "?")), int(item.get("ilvl", 1))]))
 	var mods := Equipment.describe_mods(item.get("mods", {}))
 	if mods != "":
 		var ml := _slabel(9, Color(0.85, 0.9, 1.0), mods, true)

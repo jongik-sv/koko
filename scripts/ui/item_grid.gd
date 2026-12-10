@@ -391,13 +391,22 @@ class Cell extends Control:
 		var has := not item.is_empty()
 		var tc: Color = Equipment.tier_color(Equipment.tier_of(item)) if has else Color(0.3, 0.27, 0.25)
 		var bg := Color(0.05, 0.04, 0.06, 0.95)
+		# 2026-12-10 (사용자: "아이템의 등급에 따라 배경색을 지정해줘. 지금은 테두리만 되어 있어서 어떤 등급인지 잘 모르겠어"):
+		# 칸 배경을 등급 색으로 채우고(일반 회색·희귀 파랑·영웅 보라·전설 주황·신화 빨강), 가운데를 조금 밝게
+		var glow := Color(0, 0, 0, 0)
 		if has:
-			bg = Color(tc.r * 0.12, tc.g * 0.1, tc.b * 0.14, 0.95) # 등급 색이 아주 옅게 깔린다
+			var k := 0.2 if Equipment.tier_of(item) == 0 else 0.34
+			bg = Color(tc.r * k, tc.g * k, tc.b * k, 0.97)
+			glow = Color(tc.r, tc.g, tc.b, 0.16 if Equipment.tier_of(item) == 0 else 0.26)
 		if locked:
 			bg = Color(0.02, 0.02, 0.03, 0.9)
+			glow.a = 0.0
 		if _hover and not locked:
 			bg = bg.lightened(0.1)
 		draw_rect(r, bg)
+		if glow.a > 0.0:
+			draw_rect(r.grow(-minf(size.x, size.y) * 0.16), glow)
+			draw_rect(r.grow(-minf(size.x, size.y) * 0.3), Color(glow.r, glow.g, glow.b, glow.a * 0.8))
 		if locked:
 			for i in 3:
 				var x := size.x * (0.25 + 0.25 * i)
@@ -532,8 +541,9 @@ class Inv extends Control:
 		if not ClassDefs.DEFS.has(cid):
 			return
 		char_name.text = str(ClassDefs.DEFS[cid].name)
-		char_lv.text = "Lv %d" % int(Save.cls(cid).level)
-		run_lv.text = ("이번 판 Lv %d" % rl) if rl > 0 else ""
+		# 판 안에서는 지금 캐릭터 레벨 (캐릭터가 판이 끝나도 남으므로 「이번 판 Lv」 따로 두지 않는다)
+		char_lv.text = "Lv %d" % (rl if rl > 0 else Save.hero_level(cid))
+		run_lv.text = ""
 
 	## (from_src, from_key, to_src, to_key) -> bool. 쓰는 쪽이 정한다 (없으면 끌어 놓기 없음)
 	var can_drop_fn: Callable
@@ -854,7 +864,7 @@ class Info extends Control:
 		_sep.position = Vector2(PAD, PAD + 37)
 		_name.text = str(item.get("name", "?"))
 		_name.label_settings.font_color = tc
-		_tier.text = "%s · %s" % [Equipment.tier_name(t), Equipment.slot_name(str(item.get("slot", "")))]
+		_tier.text = "%s · %s · 아이템 Lv %d" % [Equipment.tier_name(t), Equipment.slot_name(str(item.get("slot", ""))), int(item.get("ilvl", 1))]
 		_tier.label_settings.font_color = tc.lerp(MUTE, 0.4)
 		_state.text = str(o.get("state", ""))
 		_state.label_settings.font_color = o.get("state_col", OK)

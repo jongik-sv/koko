@@ -24,6 +24,7 @@ var compact := false # 협동 로비: 낮은 길 + 한 줄 정보
 var keys := true # 키보드·패드 입력을 받는가 (위에 다른 창이 열리면 끈다)
 var party := 1 # 금화 보정 계산용 인원
 var show_record := true # 최고 기록 (이 컴퓨터 저장 기준)
+var hero_lv := 999 # 고른 캐릭터 레벨 (등급별 레벨 제한 안내용. 협동 로비는 방장 레벨)
 var stars: Array = [] # 스테이지별 별 수 [1스테이지, ...] (협동 로비: 방장 저장 기준)
 
 var _font: Font
@@ -174,7 +175,8 @@ func _refresh_info() -> void:
 	var bd: Dictionary = EnemyDefs.DEFS[bid]
 	var map_name: String = StageDefs.STAGES["ruins"].name
 	var b := bonus_of(n)
-	var bonus_txt := "처음부터 (레벨 1)" if n == 1 else "레벨 %d부터 · 금화 +%d" % [b[0], b[1]]
+	# 2026-12-10: 레벨 보정 없이 키운 캐릭터 그대로 (b 는 예전 보정 값, 쓰지 않음)
+	var bonus_txt := "키운 그대로" if b.size() >= 0 else ""
 	var boss_txt := ("최종 보스 " if n >= Game.MAX_STAGE else "보스 ") + String(bd.name)
 	if compact:
 		_line.text = "%d스테이지 · %s · %s · %s" % [n, map_name, boss_txt, bonus_txt]
@@ -188,12 +190,12 @@ func _refresh_info() -> void:
 	_tag.label_settings.font_color = (Game.DIFFS[sc - 1].color if sc > 0 else GOLD) if st == "clear" else (CYAN if st == "next" else DIM)
 	_boss.text = boss_txt + ("  (보스 체력 +25%)" if n >= Game.MAX_STAGE else "")
 	_boss.label_settings.font_color = RED if n in BOSS_NODES else TEXT
-	_bonus.text = "보정  " + bonus_txt + ("" if n == 1 else "  (레벨업 카드는 시작하면 고름)")
+	_bonus.text = "캐릭터  " + bonus_txt + " (레벨 보정 없음)"
 	var bt := Save.stage_best_time(n) if show_record else 0.0
 	if n <= cleared:
-		_record.text = ("최고 기록 %d:%02d  (보스 처치까지)" % [int(bt) / 60, int(bt) % 60] if bt > 0.0 else "깬 스테이지 (기록 없음)") + "  ·  " + unlock_text(sc)
+		_record.text = ("최고 기록 %d:%02d  (보스 처치까지)" % [int(bt) / 60, int(bt) % 60] if bt > 0.0 else "깬 스테이지 (기록 없음)") + "  ·  " + unlock_text(stars, n, hero_lv)
 	else:
-		_record.text = ("아직 깨지 못한 스테이지 · 쉬움·보통으로 깨면 다음 스테이지와 어려움이 열립니다" if n < Game.MAX_STAGE else "깨면 완주! · 쉬움·보통으로 깨면 어려움이 열립니다")
+		_record.text = ("아직 깨지 못한 스테이지 · 깨면 다음 스테이지가 열립니다" if n < Game.MAX_STAGE else "깨면 완주! · 보통으로 깨면 어려움 1스테이지가 열립니다")
 	var tex_path: String = bd.get("art", bd.tex)
 	_portrait.texture = load(tex_path)
 	_portrait.modulate = Color.WHITE if st != "locked" else Color(0.15, 0.13, 0.2)
@@ -208,12 +210,14 @@ func star_count(n: int) -> int:
 	return 1
 
 
-static func unlock_text(sc: int) -> String:
-	if sc >= Game.DIFFS.size():
-		return "모든 난이도를 깸"
-	if sc >= 3:
+## 사다리 (Save.max_diff_in): 이 스테이지에서 지금 고를 수 있는 가장 높은 난이도
+static func unlock_text(st: Array, n: int, lv := 999) -> String:
+	var mx := Save.max_diff_lv(st, n, lv)
+	if mx >= Game.DIFFS.size() - 1:
 		return "매우 어려움 도전 가능"
-	return "어려움 도전 가능 · 어려움을 깨면 매우 어려움"
+	if mx >= 2:
+		return "어려움 도전 가능 · 매우 어려움: " + Save.diff_reason(st, mx + 1, n, lv)
+	return "어려움: " + Save.diff_reason(st, 2, n, lv)
 
 
 func _state(n: int) -> String:

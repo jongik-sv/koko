@@ -7,7 +7,8 @@ var _tmp: Array = []
 
 func setup(p: Node2D, g: Node) -> void:
 	super.setup(p, g)
-	g.enemies.enemy_killed.connect(_on_killed)
+	if g != null: # 메뉴 스킬 트리(게임 밖)에서는 game 이 없다
+		g.enemies.enemy_killed.connect(_on_killed)
 
 
 func radius() -> float:

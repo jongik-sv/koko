@@ -43,16 +43,13 @@ const STAT_GLYPH := {
 ## 성소 제단 카드의 짧은 효과 (등급마다)
 const ALTAR_SHORT := {
 	"s_hp": "등급마다 체력 +5%", "s_might": "등급마다 피해 +5%", "s_gold": "등급마다 금화 +10%",
-	"s_reroll": "다시 뽑기 +1번", "s_banish": "카드 지우기 +1번", "s_pick": "시작 카드 +1장", "s_revive": "쓰러지면 한 번 일어남",
+	"s_revive": "쓰러지면 한 번 일어남",
 }
 ## 성소 제단 -> [아이콘, 색]. 그림(받침돌까지 그려진 64×64)이 없으면 glyph 로 그린다
 const ALTAR := {
 	"s_hp": [{"tex": "icons/sanct_s_hp.png", "glyph": "heart"}, Color(1.0, 0.4, 0.45)],
 	"s_might": [{"tex": "icons/sanct_s_might.png", "glyph": "sword"}, Color(1.0, 0.62, 0.3)],
 	"s_gold": [{"tex": "icons/sanct_s_gold.png", "glyph": "star"}, Color(1.0, 0.82, 0.3)],
-	"s_reroll": [{"tex": "icons/sanct_s_reroll.png", "glyph": "dice"}, Color(0.4, 0.85, 1.0)],
-	"s_banish": [{"tex": "icons/sanct_s_banish.png", "glyph": "candle"}, Color(0.75, 0.55, 1.0)],
-	"s_pick": [{"tex": "icons/sanct_s_pick.png", "glyph": "card"}, Color(0.45, 1.0, 0.8)],
 	"s_revive": [{"tex": "icons/sanct_s_revive.png", "glyph": "ankh"}, Color(0.6, 1.0, 0.55)],
 }
 const ALTAR_TEX := "icons/sanct_altar.png"
@@ -549,9 +546,11 @@ class Header extends Control:
 			return
 		var d: Dictionary = ClassDefs.DEFS[cls]
 		var col: Color = d.color
-		var c := Save.cls(cls)
-		var lv: int = c.level
-		var maxed := lv >= Meta.MAX_CLASS_LEVEL
+		# 2026-12-10 트리 합치기: 레벨 배지·막대·포인트는 캐릭터(판에서 키운 레벨) 것
+		var hh := Save.hero(cls)
+		var lv: int = int(hh.get("level", 1))
+		var hxp: int = int(hh.get("xp", 0))
+		var maxed := false
 		# 얼굴 뒤 원 (직업 색)
 		draw_circle(Vector2(26, h * 0.5), 19.0, Color(col.r, col.g, col.b, 0.1))
 		draw_arc(Vector2(26, h * 0.5), 19.0, 0.0, TAU, 28, Color(col.r, col.g, col.b, 0.35), 1.0)
@@ -570,10 +569,10 @@ class Header extends Control:
 		# 숙련 막대
 		var bx := 232.0
 		var bw := 150.0
-		var need := Meta.class_xp_need(lv)
-		var frac := 1.0 if maxed else clampf(float(c.xp) / float(maxi(need, 1)), 0.0, 1.0)
-		K.text(self, Vector2(bx, 6), "직업 숙련", 9, MUTE, -1, 0, 2)
-		K.text(self, Vector2(bx, 6), "최대 레벨" if maxed else "%d / %d" % [c.xp, need], 9, CY, bw, 2, 2)
+		var need := Player.xp_for(lv)
+		var frac := clampf(float(hxp) / float(maxi(need, 1)), 0.0, 1.0)
+		K.text(self, Vector2(bx, 6), "캐릭터 경험치", 9, MUTE, -1, 0, 2)
+		K.text(self, Vector2(bx, 6), "%d / %d" % [hxp, need], 9, CY, bw, 2, 2)
 		var br := Rect2(bx, 22, bw, 9)
 		draw_rect(br, Color(0.03, 0.03, 0.05))
 		if frac > 0.0:
@@ -589,10 +588,10 @@ class Header extends Control:
 			draw_line(Vector2(x, br.position.y + 1), Vector2(x, br.end.y - 1), Color(0, 0, 0, 0.45), 1.0)
 		# 남은 포인트 보석
 		var left := Save.points_left(cls)
-		var tot := Meta.class_points(lv)
+		var tot := clampi(left, 1, 30)
 		var gx0 := 396.0
-		K.text(self, Vector2(gx0, 6), "포인트", 9, MUTE, -1, 0, 2)
-		K.text(self, Vector2(gx0, 6), "%d / %d" % [left, tot], 9, GD if left > 0 else MUTE, 128, 2, 2)
+		K.text(self, Vector2(gx0, 6), "스킬 포인트", 9, MUTE, -1, 0, 2)
+		K.text(self, Vector2(gx0, 6), "%d" % left, 9, GD if left > 0 else MUTE, 128, 2, 2)
 		var two := tot > 12 # 많으면 두 줄 (최대 레벨 30 = 30개 -> 15개씩, 간격을 좁힌다)
 		var per := maxi(10, ceili(tot / 2.0))
 		var gap := minf(9.0, 128.0 / float(per))

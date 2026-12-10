@@ -57,9 +57,8 @@ var second_wind := false # 지금 쓰러짐이 두 번째 숨 대기인가 (blee
 var downed := false
 var bleed_t := 0.0
 var revive_progress := 0.0
-## 레벨업 카드를 고르는 중 (남은 시간). 고르는 동안 무적.
+## 예전 레벨업 카드 고르는 시간 (카드는 2026-12-10 스킬 트리로 바뀌어 늘 0). 동기화 자리(st[21])만 지킨다
 var choose_t := 0.0
-var choosing_opts: Array = []
 ## 참가자가 보낸 입력 (방장 쪽에서 원격 플레이어를 움직일 때)
 var remote_move := Vector2.ZERO
 ## 마우스 조준 방향 (참가자가 보낸 값). ZERO 면 이동 방향을 바라본다.
@@ -91,10 +90,14 @@ var _send_t := 0.0
 var _last_anim := ""
 var weapons: Array[Weapon] = []
 var passives := {}
+var train := {} # 단련 카드 몫 (Upgrades.TRAIN id -> 장 수). 캐릭터와 함께 저장된다
 var level := 1
 var xp := 0
 var xp_next := 5
 var pending_levels := 0
+## 배운 성장 트리 노드 (스킬 포인트로 산다, 2026-12-10 트리 합치기)와 성소 등급 (판 안에서 노드를 찍으면 효과를 다시 합친다)
+var talents: Array = []
+var sanct_lo: Dictionary = {}
 var ult_charge := 0.0
 var ult_t := 0.0 # 궁극기 남은 시간 (HUD 표시용)
 var ult_total := 1.0
@@ -155,9 +158,6 @@ var equip := {} # 장비 칸 -> 아이템 (Equipment)
 var gold := 0 # 이 플레이어의 금화 (협동은 각자 지갑)
 var gold_earned := 0 # 이번 판에 번 금화 합 (판 보상 계산용, 쓴 만큼 줄지 않는다)
 var revives_left := 0
-var rerolls := 0
-var banishes := 0
-var banned := {} # 지운 카드 id (이 판 동안 다시 안 나옴)
 var _storm_t := 0.0
 
 var _sprite: AnimatedSprite2D
@@ -238,7 +238,9 @@ static func build_frames(cls: String) -> SpriteFrames:
 static func xp_for(lv: int) -> int:
 	# 5분 스테이지 (2026-12-06): Lv 4 까지는 예전처럼 빠르게(첫 1분에 무기가 갖춰지게), 그 뒤로 크게 느려진다.
 	# 목표 1스테이지 끝 Lv 10 안팎, 4스테이지 끝 Lv 25 안팎
-	return int(3.0 + lv * 3.5 + pow(lv, 1.7) + 20.0 * pow(maxf(lv - 3, 0.0), 2.0))
+	# 2026-12-10 (사용자: "지금 레벨은 너무 안오르는데 레벨이 좀 더 빠르게", "보통 10 끝나면 어려움 1 을 시작할 수 있을 정도"):
+	# 캐릭터가 판이 끝나도 남으므로 뒤 레벨을 덜 가파르게. 20·(lv-3)^2 → 12·(lv-3)^1.85 (Lv 10 까지 누적 ×0.54, Lv 40 까지 ×0.39)
+	return int(3.0 + lv * 3.5 + pow(lv, 1.7) + 12.0 * pow(maxf(lv - 3, 0.0), 1.85))
 
 
 # ---------------------------------------------------------------- 능력치
@@ -308,7 +310,7 @@ func buff_list() -> Array:
 
 ## 직업 공격 배율(power): 지원 직업은 혼자 싸우는 힘이 약하다
 func might() -> float:
-	return (1.0 + 0.08 * _p("might") + buff("might") + buff("all") + m("might")) * cdef.get("power", 1.0)
+	return (1.0 + 0.08 * _p("might") + level_bonus() + buff("might") + buff("all") + m("might")) * cdef.get("power", 1.0)
 
 
 ## 성장 효과 값 (없으면 0)
@@ -320,10 +322,8 @@ func m(key: String) -> float:
 ## 판 시작 때 한 번: 성장 효과를 적용한다 (방장 쪽 판정용 캐릭터에)
 func set_meta_mods(md: Dictionary) -> void:
 	meta_mods = md
-	mods = Equipment.merge(md, Equipment.mods_of(equip))
+	mods = Equipment.merge(Equipment.merge(md, Upgrades.train_mods(train)), Equipment.mods_of(equip))
 	revives_left = int(m("revive"))
-	rerolls = int(m("reroll"))
-	banishes = int(m("banish"))
 	recalc()
 	hp = max_hp
 	for k: String in mods:
@@ -331,8 +331,6 @@ func set_meta_mods(md: Dictionary) -> void:
 			var wid := k.get_slice(":", 1)
 			if Upgrades.WEAPONS.has(wid) and not weapons.any(func(w: Weapon) -> bool: return w.id == wid) and weapons.size() < Upgrades.MAX_WEAPONS:
 				add_weapon(wid)
-	if int(m("start_pick")) > 0:
-		pending_levels += 1
 
 
 ## 정비 때: 스킬트리나 장비가 바뀌면 효과만 다시 계산한다.
@@ -340,7 +338,7 @@ func set_meta_mods(md: Dictionary) -> void:
 func refresh_mods(md: Variant = null) -> void:
 	if md is Dictionary:
 		meta_mods = md
-	mods = Equipment.merge(meta_mods, Equipment.mods_of(equip))
+	mods = Equipment.merge(Equipment.merge(meta_mods, Upgrades.train_mods(train)), Equipment.mods_of(equip))
 	recalc()
 	for k: String in mods:
 		if k.begins_with("start:"):
@@ -405,8 +403,17 @@ func party_size() -> int:
 
 func recalc() -> void:
 	var ratio := hp / max_hp
-	max_hp = base_max_hp * (1.0 + 0.1 * _p("vigor") + m("hp"))
+	max_hp = base_max_hp * (1.0 + 0.1 * _p("vigor") + level_bonus() + m("hp"))
 	hp = max_hp * ratio
+
+
+## 레벨 보너스 (2026-12-10, 사용자: "레벨마다 체력·피해 1%씩 오르게"): 레벨마다 최대 체력·피해 +1% (Lv 1 은 0, Lv 60 은 +59%).
+## 캐릭터가 판이 끝나도 남으므로 레벨 숫자 자체가 힘이 되게. 힘·강인함 패시브처럼 더해진다
+const LEVEL_BONUS := 0.01
+
+
+func level_bonus() -> float:
+	return LEVEL_BONUS * maxi(level - 1, 0)
 
 
 # ---------------------------------------------------------------- 성장
@@ -422,16 +429,77 @@ func apply_upgrade(opt: Dictionary) -> void:
 		"weapon":
 			for w in weapons:
 				if w.id == opt.id:
-					w.level += 1
+					w.lv += 1
 					return
 			add_weapon(opt.id)
 		"passive":
 			passives[opt.id] = _p(opt.id) + 1
 			recalc()
+		"train":
+			train[opt.id] = int(train.get(opt.id, 0)) + 1
+			refresh_mods()
 		"heal":
 			heal(max_hp * 0.3)
 		"gold":
 			add_gold(25)
+
+
+# ---------------------------------------------------------------- 캐릭터 (판이 끝나도 남는 레벨·무기·패시브)
+## 2026-12-10 사용자: "레벨 보정 없이 자기가 성장시킨 캐릭터로만", "캐릭터 레벨로 도전해야 육성을 할 맛이 나지".
+## 직업마다 하나. 정비와 판이 끝날 때 저장하고(Save.put_hero), 판을 시작할 때 되살린다(load_hero)
+
+func to_hero() -> Dictionary:
+	var ws: Array = []
+	for w in weapons:
+		ws.append([w.id, w.lv, w.awakened])
+	return {"level": level, "xp": xp, "pending": pending_levels, "weapons": ws, "talents": talents.duplicate(),
+		"passives": passives.duplicate(), "train": train.duplicate()}
+
+
+## 무기를 들기 전(_spawn_player 에서 시작 무기 대신) 부른다. 빈 캐릭터면 false
+## 메뉴용 (게임 밖): 저장된 캐릭터로 장면에 넣지 않은 캐릭터를 만든다. 스킬 트리 목록·찍기 계산에만 쓴다
+## (2026-12-10, 사용자: "메뉴에서도 스킬 탭 찍을 수 있게 해줘"). 다 쓰면 free() 할 것
+static func offline(cls: String, h: Dictionary) -> Player:
+	var p := Player.new()
+	p.class_id = cls
+	p.cdef = ClassDefs.DEFS[cls]
+	if not p.load_hero(h):
+		var sk: Array = p.cdef.get("skills", [])
+		p.level = maxi(int(h.get("level", 1)), 1)
+		p.xp = int(h.get("xp", 0))
+		p.pending_levels = maxi(int(h.get("pending", 0)), 0)
+		if not sk.is_empty():
+			p.add_weapon(str(sk[0]))
+	p.talents = Array(Save.cls(cls).nodes).duplicate()
+	return p
+
+
+func load_hero(h: Dictionary) -> bool:
+	if h.is_empty() or Array(h.get("weapons", [])).is_empty():
+		return false
+	level = maxi(int(h.get("level", 1)), 1)
+	xp = maxi(int(h.get("xp", 0)), 0)
+	xp_next = xp_for(level)
+	pending_levels = maxi(int(h.get("pending", 0)), 0)
+	for e: Variant in Array(h.weapons):
+		var a: Array = e
+		var wid := str(a[0])
+		if not Upgrades.WEAPONS.has(wid) or weapons.size() >= Upgrades.MAX_WEAPONS:
+			continue
+		add_weapon(wid)
+		weapons[-1].level = clampi(int(a[1]), 1, Weapon.MAX_LEVEL)
+		weapons[-1].awakened = bool(a[2]) if a.size() > 2 else false
+	passives = {}
+	var pv: Dictionary = h.get("passives", {})
+	for id: String in pv:
+		if Upgrades.PASSIVES.has(id):
+			passives[id] = int(pv[id])
+	train = {}
+	var tv: Dictionary = h.get("train", {})
+	for id: String in tv:
+		if Upgrades.TRAIN.has(id):
+			train[id] = int(tv[id])
+	return true
 
 
 func add_xp(v: int) -> void:
@@ -449,6 +517,9 @@ func add_xp(v: int) -> void:
 		xp -= xp_next
 		level += 1
 		xp_next = xp_for(level)
+		var hp0 := max_hp
+		recalc()
+		hp = minf(hp + maxf(max_hp - hp0, 0.0), max_hp) # 늘어난 최대 체력만큼 채움
 		pending_levels += 1
 		leveled_up.emit(self)
 
@@ -497,7 +568,7 @@ var _contact_t := 0.0
 
 ## 닿는 피해 상한 (초당 최대 체력 비율): 한꺼번에 둘러싸여도 순식간에 다 녹지 않게. 뒤 스테이지는 조금 더 아프게
 func contact_cap() -> float:
-	return CONTACT_CAP + 0.011 * (clampi(game.stage_no, 1, 10) - 1)
+	return CONTACT_CAP + 0.011 * (clampi(game.rung(), 1, 20) - 1) # 사다리: 20칸까지 오른다 (51%)
 
 
 func apply_contact(amount: float) -> float:
@@ -1486,6 +1557,8 @@ func apply_state(st: Array) -> void:
 	if st.size() > 27:
 		second_wind = st[27]
 	buff_view = st[28] if st.size() > 28 else []
+	if st.size() > 29:
+		pending_levels = st[29]
 	if anim != _last_anim:
 		_last_anim = anim
 		_sprite.play(anim)

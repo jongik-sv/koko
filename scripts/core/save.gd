@@ -66,6 +66,9 @@ func _load() -> void:
 		c.xp = int(c.get("xp", 0))
 		c.level = int(c.get("level", 1))
 		c.nodes = Array(c.get("nodes", []))
+	_merge_trees()
+	_drop_old_altars()
+	data.erase("presets") # 시작 스킬 지정은 없앴다 (2026-12-10)
 	# 장비는 기반+등급에서 다시 만든다 (JSON 숫자 흐트러짐 막기)
 	var bag: Array = []
 	for it: Variant in Array(data.get("bag", [])):
@@ -118,9 +121,91 @@ func cls(id: String) -> Dictionary:
 	return data.classes[id]
 
 
-func points_left(id: String) -> int:
+## 직업의 캐릭터 (Player.to_hero 꼴). 시험 실행(disabled)은 늘 빈 캐릭터
+func hero(id: String) -> Dictionary:
+	if disabled:
+		return {}
+	var h: Variant = cls(id).get("hero", {})
+	return h if h is Dictionary else {}
+
+
+func hero_level(id: String) -> int:
+	return int(hero(id).get("level", 1))
+
+
+func put_hero(id: String, h: Dictionary) -> void:
+	if disabled or h.is_empty():
+		return
+	cls(id).hero = h
+	# 판 안에서 찍은 성장 트리 노드 (스킬 포인트로 산 것)
+	if h.get("talents") is Array and Meta.valid_nodes(id, h.talents, 999):
+		cls(id).nodes = Array(h.talents).duplicate()
+	save()
+
+
+## 판 중 레벨업 숙련 (2026-12-10, 사용자: "게임 중에 레벨이 오르면 찍은 스킬이 성장 트리에 반영"): 직업 레벨이 오르면 그 수
+func add_class_xp(id: String, v: int) -> int:
+	if disabled or v <= 0:
+		return 0
 	var c := cls(id)
-	return Meta.class_points(c.level) - Meta.spent(id, c.nodes)
+	var lv0: int = c.level
+	c.xp += v
+	while c.level < Meta.MAX_CLASS_LEVEL and c.xp >= Meta.class_xp_need(c.level):
+		c.xp -= Meta.class_xp_need(c.level)
+		c.level += 1
+	return c.level - lv0
+
+
+## 성장 트리 + 스킬 트리 합치기 (2026-12-10, 사용자 고름: "스킬 트리 하나로 합치기"): 성장 트리 노드도
+## 캐릭터 레벨업 스킬 포인트(hero.pending)로 산다. 예전에 직업 숙련 포인트로 찍어 둔 노드는 한 번 내려놓고
+## 그만큼 스킬 포인트로 돌려준다 (캐릭터가 없으면 레벨 1·시작 스킬 캐릭터를 만들어 담는다)
+func _merge_trees() -> void:
+	if data.get("tree_v2", false):
+		return
+	data.tree_v2 = true
+	for id: String in data.classes:
+		var c: Dictionary = data.classes[id]
+		var n := Meta.spent(id, c.nodes)
+		if n <= 0:
+			continue
+		var h: Variant = c.get("hero", {})
+		if not h is Dictionary or (h as Dictionary).is_empty() or Array(h.get("weapons", [])).is_empty():
+			var sk: Array = ClassDefs.DEFS.get(id, {}).get("skills", [])
+			h = {"level": 1, "xp": 0, "pending": 0, "weapons": [[sk[0], 1, false]] if not sk.is_empty() else [], "passives": {}, "train": {}}
+		h.pending = int(h.get("pending", 0)) + n
+		c.hero = h
+		c.nodes = []
+		print("[save] tree merge class=%s refund=%d -> pending=%d" % [id, n, int(h.pending)])
+
+
+## 없앤 성소 제단(카드 다시 뽑기·지우기·시작 카드)에 쓴 해골 금화를 돌려준다 (2026-12-10)
+func _drop_old_altars() -> void:
+	var back := 0
+	for id: String in ["s_reroll", "s_banish", "s_pick"]:
+		if data.sanct.has(id):
+			var cost := {"s_reroll": 150, "s_banish": 150, "s_pick": 400}[id] as int
+			for r in int(data.sanct[id]):
+				back += cost * (r + 1)
+			data.sanct.erase(id)
+	if back > 0:
+		data.coins = int(data.coins) + back
+		print("[save] old altars removed, refund coins=%d -> %d" % [back, int(data.coins)])
+
+
+## 캐릭터 레벨업 스킬 포인트 (판 안 스킬 트리와 메뉴 성장 트리가 같이 쓴다)
+func points_left(id: String) -> int:
+	var h: Variant = cls(id).get("hero", {})
+	return int(h.get("pending", 0)) if h is Dictionary else 0
+
+
+func _add_points(id: String, n: int) -> void:
+	var c := cls(id)
+	var h: Variant = c.get("hero", {})
+	if not h is Dictionary or (h as Dictionary).is_empty():
+		var sk: Array = ClassDefs.DEFS.get(id, {}).get("skills", [])
+		h = {"level": 1, "xp": 0, "pending": 0, "weapons": [[sk[0], 1, false]] if not sk.is_empty() else [], "passives": {}, "train": {}}
+		c.hero = h
+	h.pending = maxi(int(h.get("pending", 0)) + n, 0)
 
 
 ## 노드 배우기. 궁극 노드는 하나만: 다른 궁극 노드가 있으면 그것을 내려놓고 바꾼다.
@@ -140,10 +225,11 @@ func learn(id: String, nid: String) -> String:
 				old_cap = n
 	var refund: int = Meta.COST[4] if old_cap != "" else 0
 	if points_left(id) + refund < Meta.COST[i]:
-		return "포인트가 모자랍니다 (직업 레벨을 올리세요)"
+		return "스킬 포인트가 모자랍니다 (캐릭터 레벨업마다 1)"
 	if old_cap != "":
 		c.nodes.erase(old_cap)
 	c.nodes.append(nid)
+	_add_points(id, refund - int(Meta.COST[i]))
 	save()
 	return "궁극 노드를 바꿨습니다" if old_cap != "" else "배웠습니다"
 
@@ -157,11 +243,13 @@ func unlearn(id: String, nid: String) -> bool:
 	if f[1] < 4 and c.nodes.has(Meta.node_id(f[0].id, f[1] + 1)):
 		return false
 	c.nodes.erase(nid)
+	_add_points(id, int(Meta.COST[f[1]]))
 	save()
 	return true
 
 
 func reset_tree(id: String) -> void:
+	_add_points(id, Meta.spent(id, cls(id).nodes))
 	cls(id).nodes = []
 	save()
 
@@ -196,7 +284,7 @@ func loadout(id: String) -> Dictionary:
 		return Meta.max_loadout(id, 1 if test_meta == "max1" else 0)
 	if disabled:
 		return {"nodes": [], "sanct": {}, "equip": {}}
-	return {"nodes": cls(id).nodes.duplicate(), "sanct": data.sanct.duplicate(), "equip": equipped_items()}
+	return {"nodes": cls(id).nodes.duplicate(), "sanct": data.sanct.duplicate(), "equip": equipped_items(), "pending": points_left(id)}
 
 
 ## 판이 끝났을 때 한 번. 돌려주는 값: 결과 화면에 붙일 한 줄
@@ -227,11 +315,8 @@ func grant(id: String, time: float, kills: int, gold: int, win: bool, run_end :=
 		data.stock = [] # 판이 끝나면 메뉴 상점 물건이 바뀐다
 		data.stock_rerolls = 0
 	save()
-	var name: String = ClassDefs.DEFS[id].name
-	var line := "해골 금화 +%d (보유 %d)   %s 숙련 +%d" % [r[0], data.coins, name, r[1]]
-	if c.level > lv0:
-		line += ("   직업 레벨 %d → %d! 스킬트리에서 찍으세요" if not run_end else "   직업 레벨 %d → %d! 메뉴의 '성장'에서 스킬트리를 올리세요") % [lv0, c.level]
-	return line
+	# 직업 숙련은 이제 보이지 않는다 (2026-12-10 트리 합치기: 포인트는 캐릭터 레벨업)
+	return "해골 금화 +%d (보유 %d)" % [r[0], data.coins]
 
 
 # ---------------------------------------------------------------- 가방 (장비는 판이 끝나도 남는다)
@@ -466,28 +551,6 @@ func start_stage() -> int:
 	return clampi(int(data.get("start_stage", 1)), 1, max_start_stage())
 
 
-## 시작 스킬 지정 (직업별 무기 id 순서). 중간 스테이지 시작 때 쌓인 레벨업을 이 순서로 채운다 (Game._auto_preset)
-func preset(cls_id: String) -> Array:
-	var all: Variant = data.get("presets", {})
-	if not all is Dictionary:
-		return []
-	var v: Variant = all.get(cls_id, [])
-	if not v is Array:
-		return []
-	var out: Array = []
-	for id: Variant in v:
-		if id is String and Upgrades.WEAPONS.has(id) and not out.has(id):
-			out.append(id)
-	return out
-
-
-func set_preset(cls_id: String, ids: Array) -> void:
-	if not data.get("presets") is Dictionary:
-		data["presets"] = {}
-	data["presets"][cls_id] = ids.duplicate()
-	save()
-
-
 func set_start_stage(n: int) -> void:
 	n = clampi(n, 1, max_start_stage())
 	if int(data.get("start_stage", 1)) == n:
@@ -531,13 +594,61 @@ func all_stars() -> Array:
 	return out
 
 
-## 이 스테이지에서 고를 수 있는 가장 높은 난이도 번호: 못 깼으면 보통까지, 쉬움·보통으로 깨면 어려움, 어려움으로 깨면 매우 어려움
-static func max_diff_for(stars: int) -> int:
-	return 1 if stars <= 0 else clampi(maxi(stars, 2), 1, Game.DIFFS.size() - 1)
+## 사다리 잠금 (2026-12-10, 사용자: "보통 10단계보다 어려움 1 단계가 더 어렵게 … 앞 단계를 깨야 다음").
+## 쉬움·보통 1~10 은 나란히 (같은 칸), 어려움 = 11~20, 매우 어려움 = 21~30.
+## 어려움 n 은 n=1 이면 보통 10 을(별 2 이상), 아니면 어려움 n-1 을(별 3 이상) 깨야 열린다. 매우 어려움도 같은 식.
+## stars: 1~10 스테이지 별 배열 (협동은 방장 것). 돌려주는 값: 이 스테이지에서 고를 수 있는 가장 높은 난이도 번호
+static func max_diff_in(stars: Array, n: int) -> int:
+	var st := func(k: int) -> int: return int(stars[k - 1]) if k >= 1 and k <= stars.size() else 0
+	var mx := 1
+	for d in [2, 3]:
+		var ok: bool = (int(st.call(Game.MAX_STAGE)) >= d) if n <= 1 else (int(st.call(n - 1)) >= d + 1)
+		if not ok:
+			break
+		mx = d
+	return mini(mx, Game.DIFFS.size() - 1)
+
+
+## 잠긴 난이도 d 를 n 스테이지에서 여는 법. 그 등급의 입구(앞 등급 10스테이지)를 아직 못 깼으면 그것부터 알려 준다
+static func lock_reason(d: int, n: int, stars: Array = []) -> String:
+	var prev: String = Game.DIFFS[d - 1].name if d >= 3 else "보통"
+	var gate := stars.size() >= Game.MAX_STAGE and int(stars[Game.MAX_STAGE - 1]) >= d
+	if n <= 1 or (not stars.is_empty() and not gate):
+		return "%s 10스테이지를 깨면 열림" % prev
+	return "%s %d스테이지를 깨면 열림" % [Game.DIFFS[d].name, n - 1]
 
 
 func max_diff(n: int) -> int:
-	return max_diff_for(stage_stars(n))
+	return max_diff_in(all_stars(), n)
+
+
+## 등급별 캐릭터 레벨 제한 (2026-12-10, 사용자: "각 판마다 레벨제한이 있어야 할 것 같아. 7레벨로는 깨기 어렵다",
+## "판마다라기 보다 등급마다", "보통 10 끝나면 어려움 1 을 시작할 수 있을 정도"). 새 경험치 곡선에서 무적 봇(기사·마법사·사제)
+## 보통 10 끝 Lv 60~64, 어려움 10 끝 Lv 94, 매우 어려움 10 끝 Lv 115 (마법사). 사람은 봇보다 덜 모으므로
+## 끝 레벨의 약 9할: 어려움 55, 매우 어려움 85.
+## 협동은 방장 캐릭터 레벨로 본다 (쩔: 참가자는 낮아도 됨)
+const REQ_LEVEL := [0, 0, 55, 85]
+
+
+static func req_level(d: int) -> int:
+	return REQ_LEVEL[clampi(d, 0, REQ_LEVEL.size() - 1)]
+
+
+## 사다리 잠금 + 레벨 제한을 함께 본 가장 높은 난이도
+static func max_diff_lv(stars: Array, n: int, lv: int) -> int:
+	var mx := max_diff_in(stars, n)
+	while mx >= 2 and lv < req_level(mx):
+		mx -= 1
+	return mx
+
+
+## 난이도 d 가 왜 잠겼는지 (사다리 먼저, 그다음 레벨)
+static func diff_reason(stars: Array, d: int, n: int, lv: int) -> String:
+	if d > max_diff_in(stars, n):
+		return lock_reason(d, n, stars)
+	if lv < req_level(d):
+		return "캐릭터 Lv %d 필요 (지금 Lv %d)" % [req_level(d), lv]
+	return ""
 
 
 func record_stage_clear(n: int, diff: int) -> void:
@@ -561,7 +672,7 @@ func stage_best_time(n: int) -> float:
 func record_stage_time(n: int, t: float) -> void:
 	if disabled or n < 1 or t <= 0.0:
 		return
-	if not data.stats.get("stage_best", {}) is Dictionary:
+	if not data.stats.get("stage_best") is Dictionary:
 		data.stats.stage_best = {}
 	var old := stage_best_time(n)
 	if old <= 0.0 or t < old:
@@ -583,7 +694,9 @@ func _roll_stock() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 	var st := clampi(int(data.stats.get("best_stage", 0)) + 1, 1, 10)
-	var offers := Equipment.roll_offers(st, rng, STOCK_N)
+	# 메뉴 상점: 마지막으로 고른 직업 캐릭터 레벨 기준 (아이템 레벨·등급·스킬 옵션)
+	var lc := str(data.get("last_class", ""))
+	var offers := Equipment.roll_offers(st, rng, STOCK_N, hero_level(lc) if lc != "" else 1, lc)
 	for it: Dictionary in offers:
 		it.id = "%s_s%d" % [it.id, Time.get_unix_time_from_system() as int]
 	data.stock = offers

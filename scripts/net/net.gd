@@ -297,6 +297,7 @@ func _back_to_menu(msg: String) -> void:
 ## 내 직업 고르기 (방장은 바로, 참가자는 방장에게 요청). 이 직업의 성장(스킬트리·성소)도 함께 보낸다.
 func choose_class(cls: String) -> void:
 	var lo: Dictionary = Save.loadout(cls)
+	lo["hero"] = Save.hero(cls) # 키운 캐릭터 (2026-12-10). 방장이 이걸로 내 캐릭터를 만든다
 	# 시험: 자동 플레이 참가자는 방장이 대신 움직인다 (참가자 쪽에는 적 정보가 없어 피할 수 없다)
 	if "--autoplay" in OS.get_cmdline_user_args():
 		lo["bot"] = true
@@ -324,6 +325,8 @@ func _set_class(id: int, cls: String, lo: Dictionary) -> void:
 		return
 	roster[id].class = cls
 	roster[id].meta = lo
+	if id == 1 and is_authority():
+		_clamp_diff() # 방장 직업이 바뀌면 레벨 제한도 그 캐릭터 기준으로
 	_push_roster()
 
 
@@ -347,14 +350,24 @@ func _push_roster() -> void:
 ## 방장: 난이도 바꾸기 (방장 저장의 시작 스테이지 별로 잠금: 쉬움·보통으로 깨면 어려움, 어려움으로 깨면 매우 어려움)
 func set_difficulty(i: int) -> void:
 	if is_authority():
-		lobby.difficulty = clampi(i, 0, Save.max_diff(int(lobby.get("start_stage", 1))))
+		lobby.difficulty = clampi(i, 0, _host_max_diff(int(lobby.get("start_stage", 1))))
 		_push_roster()
 
 
 ## 방장: 시작 스테이지가 바뀌면 그 스테이지에서 열린 난이도까지 낮춘다
+## 방장 캐릭터 레벨 (등급별 레벨 제한은 방장 기준. 참가자는 낮아도 따라갈 수 있다)
+func _host_lv() -> int:
+	return Save.hero_level(String(roster.get(1, {}).get("class", Save.data.get("last_class", "mage"))))
+
+
+func _host_max_diff(st: int) -> int:
+	return Save.max_diff_lv(Save.all_stars(), st, _host_lv())
+
+
 func _clamp_diff() -> void:
 	lobby.stars = Save.all_stars()
-	lobby.difficulty = clampi(int(lobby.get("difficulty", 1)), 0, Save.max_diff(int(lobby.get("start_stage", 1))))
+	lobby.host_lv = _host_lv()
+	lobby.difficulty = clampi(int(lobby.get("difficulty", 1)), 0, _host_max_diff(int(lobby.get("start_stage", 1))))
 
 
 ## 방장: 시작 스테이지 바꾸기 (방장 저장에서 깬 스테이지 + 그다음 하나까지)
@@ -389,7 +402,7 @@ func start_game() -> void:
 	var fast := -1.0
 	var seed := int(Time.get_unix_time_from_system() * 1000.0) ^ randi()
 	var st := clampi(int(lobby.get("start_stage", 1)), 1, Save.max_start_stage())
-	var diff := clampi(int(lobby.get("difficulty", 1)), 0, Save.max_diff(st))
+	var diff := clampi(int(lobby.get("difficulty", 1)), 0, _host_max_diff(st))
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--fast="):
 			fast = maxf(float(a.get_slice("=", 1)), 0.1)
@@ -490,24 +503,6 @@ func req_potion() -> void:
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func pick_card(i: int) -> void:
-	if game != null:
-		game.on_remote_card(multiplayer.get_remote_sender_id(), i)
-
-
-@rpc("any_peer", "call_remote", "reliable")
-func req_reroll() -> void:
-	if game != null:
-		game.on_remote_reroll(multiplayer.get_remote_sender_id())
-
-
-@rpc("any_peer", "call_remote", "reliable")
-func req_banish(i: int) -> void:
-	if game != null:
-		game.on_remote_banish(multiplayer.get_remote_sender_id(), i)
-
-
-@rpc("any_peer", "call_remote", "reliable")
 func req_restart() -> void:
 	if is_authority() and game != null and game.state == Game.State.OVER:
 		start_game()
@@ -539,16 +534,25 @@ func tex_def(id: int, path: String) -> void:
 		game.sync.on_tex_def(id, path)
 
 
-@rpc("authority", "call_remote", "reliable")
-func offer_cards(opts: Array, counts: Array) -> void:
+## 스킬 트리 (2026-12-10): 참가자가 열기·찍기를 요청하면 방장이 검사해 적용하고 새 트리를 보낸다. id "" = 자동 배분 (봇)
+@rpc("any_peer", "call_remote", "reliable")
+func req_tree() -> void:
 	if game != null:
-		game.on_cards_offered(opts, counts)
+		game.on_remote_tree(multiplayer.get_remote_sender_id())
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func req_spend(id: String) -> void:
+	if game != null:
+		game.on_remote_spend(multiplayer.get_remote_sender_id(), id)
 
 
 @rpc("authority", "call_remote", "reliable")
-func close_cards() -> void:
+func tree_state(nodes: Array, sp: int) -> void:
 	if game != null:
-		game.level_ui.close()
+		game.on_tree_state(nodes, sp)
+
+
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -558,6 +562,13 @@ func game_over(title: String, body: String, color: Color) -> void:
 
 
 # ---------------------------------------------------------------- 정비 (스테이지 사이)
+
+## 방장 → 참가자: 판이 끝날 때 참가자의 캐릭터 (정비 때는 shop_state 에 실어 보낸다)
+@rpc("authority", "call_remote", "reliable")
+func hero_sync(h: Dictionary) -> void:
+	if game != null:
+		game.on_hero_sync(h)
+
 
 @rpc("authority", "call_remote", "reliable")
 func shop_state(st: Dictionary) -> void:

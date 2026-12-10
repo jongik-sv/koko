@@ -47,9 +47,9 @@ func _pause_center() -> Vector2:
 	return Vector2(s.x - 20, 40)
 
 
-## 화면 위에 다른 창(카드, 결과, 일시정지)이 떠 있으면 조작 대신 그 창을 누른다
+## 화면 위에 다른 창(스킬 트리, 결과, 일시정지)이 떠 있으면 조작 대신 그 창을 누른다
 func _ui_blocking() -> bool:
-	return game.level_ui.is_open() or game.hud.overlay_visible()
+	return game.skill_ui.is_open() or game.hud.overlay_visible()
 
 
 func _input(ev: InputEvent) -> void:

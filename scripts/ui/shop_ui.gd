@@ -229,7 +229,7 @@ func _build() -> void:
 	var by := TOP + BODY_H + 19
 	_reroll_btn = IG.U.button(_frame, "", CY, _on_reroll, 10)
 	IG.U.place(_reroll_btn, Vector2(0, by), Vector2(COL_L, 28))
-	_tree_btn = IG.U.button(_frame, "스킬트리 [T]", MG, _on_tree, 10)
+	_tree_btn = IG.U.button(_frame, "스킬 트리 [K]", MG, _on_tree, 10)
 	IG.U.place(_tree_btn, Vector2(COL_L + 6, by), Vector2(COL_M, 28))
 	_ready_btn = IG.U.button(_frame, "", GD, _on_ready, 12)
 	IG.U.place(_ready_btn, Vector2(COL_L + COL_M + 12, by), Vector2(FW - COL_L - COL_M - 12, 28))
@@ -682,7 +682,7 @@ func _input(ev: InputEvent) -> void:
 		elif k == KEY_H:
 			_on_potion()
 			used = true
-		elif k == KEY_T:
+		elif k == KEY_T or k == KEY_K:
 			_on_tree()
 			used = true
 		elif k == KEY_I:

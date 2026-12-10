@@ -51,6 +51,12 @@ var _goal: Label # 다음 목표 한 줄 (알림이 없을 때 그 자리에)
 var _bag_btn: Button
 ## 메뉴에서 열 때만 장비 가방 버튼을 보인다 (판 안 정비에서는 정비 화면이 가방)
 var allow_bag := false
+## 메뉴에서만: 스킬 트리(무기·패시브·단련 + 특성)를 게임 밖에서도 찍는다 (2026-12-10, 사용자: "메뉴에서도 스킬 탭 찍을 수 있게").
+## 판 안 정비 화면에서는 끈다 (그때는 판 안 캐릭터가 따로 있으므로 게임 중 K 로 찍는다)
+var allow_skills := false
+var _skill_btn: Button
+var _skill_ui: SkillTreeUi
+var _sk_p: Player
 var _cur := Vector2i(0, 0) # 나무에서 고른 노드 (갈래, 번호)
 var _alt_cur := 0 # 성소에서 고른 제단
 var _alt_armed := -1 # 누르기로 한 번 고른 제단 (금화는 되돌릴 수 없으니 두 번 눌러야 산다)
@@ -81,9 +87,16 @@ func open_ui(tab := -1) -> void:
 func hide_ui() -> void:
 	if _root != null:
 		_root.hide()
+	if _skill_ui != null:
+		_skill_ui.hide_quiet()
 
 
 func close_ui() -> void:
+	if _skill_ui != null:
+		_skill_ui.hide_quiet()
+	if _sk_p != null:
+		_sk_p.free()
+		_sk_p = null
 	if _root != null:
 		_root.hide()
 	closed.emit()
@@ -151,6 +164,8 @@ func _build() -> void:
 	_frame.add_child(_header)
 	_reset_btn = IG.U.button(_frame, "", MUTE, _on_reset, 9)
 	IG.U.place(_reset_btn, Vector2(FW - 96, TOP + 9), Vector2(90, 22))
+	_skill_btn = IG.U.button(_frame, "스킬 트리 [K]", GD, _open_skills, 9)
+	IG.U.place(_skill_btn, Vector2(FW - 92, BODY_Y + BODY_H + 1), Vector2(92, 17))
 
 	# 가운데: 나무 / 제단, 오른쪽: 자세히
 	_tree = ST.SkillTree.new()
@@ -217,10 +232,21 @@ func _set_tab(i: int) -> void:
 	_tree.visible = c != ""
 	_altars.visible = c == ""
 	_reset_btn.visible = c != ""
+	_skill_btn.visible = false
+	# 2026-12-10 사용자: "아직 예전 스킬 UI 가 있어", "스킬 트리 합친다고 한거 아니야?" -> 직업 탭은 새 스킬 트리만 보인다
+	var embed := c != "" and allow_skills
+	_header.visible = not embed
+	_info.visible = not embed
+	if embed:
+		_tree.visible = false
+		_reset_btn.visible = false
+		_open_skills()
+	elif _skill_ui != null:
+		_skill_ui.hide_quiet()
 	if c != "":
 		_tree.set_cls(c)
 		_cur = _first_node(c)
-		_hint.text = "화살표 고르기 · Enter 배우기 · X·오른쪽 누르기 내려놓기 · Q/E 탭 · R 초기화 · Esc 닫기   (터치: 누르면 고르고 한 번 더 누르면 배움)"
+		_hint.text = "화살표 고르기 · Enter 배우기 · X·오른쪽 누르기 내려놓기 · Q/E 탭 · R 초기화 · K 스킬 트리 · Esc 닫기   (터치: 누르면 고르고 한 번 더 누르면 배움)"
 	else:
 		_alt_cur = 0
 		_alt_armed = -1
@@ -297,18 +323,13 @@ func _goal_text() -> String:
 		if best.is_empty():
 			return "모든 제단을 끝까지 올렸습니다"
 		return "다음 목표: 해골 금화 %d 더 → %s %d단계" % [best_need - int(Save.data.coins), best.name, Save.sanct_rank(best.id) + 1]
-	var cd := Save.cls(c)
-	var lv: int = cd.level
 	var left := Save.points_left(c)
 	if left > 0 and ST.K.any_learnable(c):
-		return "포인트 %d개 남음 · 빛나는 노드를 눌러 배우세요" % left
-	if lv >= Meta.MAX_CLASS_LEVEL:
-		return "최대 레벨입니다 · 노드를 바꿔 끼우며 조합을 시험해 보세요"
-	var need := Meta.class_xp_need(lv) - int(cd.xp)
-	var t := "다음 목표: 숙련 %d 더 → Lv %d (포인트 +%d)" % [maxi(need, 1), lv + 1, Meta.class_points(lv + 1) - Meta.class_points(lv)]
+		return "스킬 포인트 %d개 남음 · 빛나는 노드를 눌러 배우세요 (게임 중 K 스킬 트리와 같은 포인트)" % left
+	var t := "캐릭터 레벨업마다 스킬 포인트 +1 · 게임 중 K 스킬 트리(스킬·특성)와 같은 포인트를 씁니다"
 	if left > 0:
-		t += " · 남은 포인트 %d개는 다음 노드에 모자랍니다" % left
-	return t + " · 어려운 난이도일수록 숙련을 더 받습니다"
+		t = "남은 스킬 포인트 %d개는 다음 노드에 모자랍니다 · " % left + t
+	return t
 
 
 func _process(_dt: float) -> void:
@@ -360,7 +381,7 @@ func _show_node() -> void:
 		"poor":
 			d.state = "잠김 · 포인트 부족"
 			d.state_col = BAD
-			d.why = str(st.why) + ". 직업 레벨이 오를 때마다 1포인트"
+			d.why = str(st.why) + ". 캐릭터 레벨업마다 스킬 포인트 1"
 			d.btn = "포인트 부족"
 			d.btn_col = BAD
 		_:
@@ -388,7 +409,7 @@ func _skill_notes(c: String, mods: Dictionary) -> Array:
 		seen[wid] = true
 		var w := Upgrades.make_weapon(wid)
 		w.level = 0
-		out.append(["「%s」 %s" % [Upgrades.WEAPONS[wid].name, w.next_desc()], IG.DESC_COL.lightened(0.15)])
+		out.append(["「%s」 %s" % [Upgrades.WEAPONS[wid].name, w.next_desc_base()], IG.DESC_COL.lightened(0.15)])
 	if mods.has("cap") or mods.has("ult_time") or mods.has("ult_charge"):
 		var d: Dictionary = ClassDefs.DEFS[c]
 		out.append(["궁극기 「%s」 %s" % [d.ult_name, ClassTip.ULT_LINE.get(str(d.ult), "")], MG.lightened(0.2)])
@@ -452,11 +473,7 @@ func _altar_now(sd: Dictionary, rank: int) -> Array:
 	match str(sd.id):
 		"s_gold":
 			out.append(["지금: 받는 해골 금화 +%d%%" % (10 * rank), IG.GOOD_MOD])
-		"s_reroll":
-			out.append(["지금: 판마다 다시 뽑기 +%d번" % rank, IG.GOOD_MOD])
-		"s_banish":
-			out.append(["지금: 판마다 카드 지우기 +%d번" % rank, IG.GOOD_MOD])
-		"s_pick", "s_revive":
+		"s_revive":
 			out.append(["지금: 켜짐", IG.GOOD_MOD])
 		_:
 			var m := {}
@@ -585,6 +602,94 @@ func _reset_armed() -> bool:
 
 
 ## 초기화 (무료): 두 번 눌러야 한다 (실수로 지우지 않게)
+## 스킬 트리: 저장된 캐릭터로 게임 밖 캐릭터를 만들어 판 안과 같은 목록·규칙으로 찍고 바로 저장한다
+func _open_skills() -> void:
+	var c := _cls()
+	if c == "" or not allow_skills:
+		return
+	if _skill_ui == null:
+		_skill_ui = SkillTreeUi.new()
+		add_child(_skill_ui)
+		_skill_ui.layer = layer + 2
+		_skill_ui.set_embed(TOP - 2.0)
+		_skill_ui.spend.connect(_on_sk_spend)
+		_skill_ui.closed.connect(_on_sk_closed)
+		_skill_ui.reset.connect(_on_sk_reset)
+		_skill_ui.unspend.connect(_on_sk_unspend)
+	if _sk_p != null:
+		_sk_p.free()
+	_sk_p = Player.offline(c, Save.hero(c))
+	_skill_ui.hero_lv = _sk_p.level
+	_skill_ui.open(Upgrades.tree_nodes(_sk_p), _sk_p.pending_levels)
+
+
+func _on_sk_spend(id: String) -> void:
+	var p := _sk_p
+	if p == null or p.pending_levels <= 0:
+		return
+	var ok := false
+	var f := Meta.find_node(p.class_id, id)
+	if not f.is_empty():
+		if Upgrades.talent_lock(p, id) == "":
+			p.pending_levels -= int(Meta.COST[f[1]])
+			p.talents.append(id)
+			ok = true
+	else:
+		var o := Upgrades.spend_option(p, id)
+		if not o.is_empty():
+			p.apply_upgrade(o)
+			p.pending_levels -= 1
+			ok = true
+	if ok:
+		Save.put_hero(p.class_id, p.to_hero())
+		Save.save()
+		Sfx.play("levelup")
+		print("[menu-tree] class=%s spend %s -> sp=%d" % [p.class_id, id, p.pending_levels])
+	_skill_ui.refresh(Upgrades.tree_nodes(p), p.pending_levels)
+
+
+## 스킬 초기화: 무기·패시브·단련·특성에 쓴 포인트를 모두 돌려받는다. 레벨·경험치는 그대로, 시작 스킬 1레벨만 남긴다 (각성도 풀린다)
+func _on_sk_reset() -> void:
+	var p := _sk_p
+	if p == null:
+		return
+	var n := Upgrades.spent_points(p)
+	var sk: Array = p.cdef.get("skills", [])
+	var h := {"level": p.level, "xp": p.xp, "pending": p.pending_levels + n,
+		"weapons": [[str(sk[0]), 1, false]] if not sk.is_empty() else [], "passives": {}, "train": {}, "talents": []}
+	Save.put_hero(p.class_id, h)
+	Save.cls(p.class_id).nodes = []
+	Save.save()
+	Sfx.play("select")
+	print("[menu-tree] class=%s reset refund=%d -> sp=%d" % [p.class_id, n, int(h.pending)])
+	p.free()
+	_sk_p = Player.offline(_cls(), Save.hero(_cls()))
+	_skill_ui.refresh(Upgrades.tree_nodes(_sk_p), _sk_p.pending_levels)
+
+
+func _on_sk_unspend(id: String) -> void:
+	var p := _sk_p
+	if p == null:
+		return
+	var err := Upgrades.unspend(p, id)
+	if err != "":
+		_skill_ui.show_msg(err)
+		return
+	Save.put_hero(p.class_id, p.to_hero())
+	Save.save()
+	Sfx.play("select")
+	print("[menu-tree] class=%s unspend %s -> sp=%d" % [p.class_id, id, p.pending_levels])
+	_skill_ui.refresh(Upgrades.tree_nodes(p), p.pending_levels)
+
+
+func _on_sk_closed() -> void:
+	if _sk_p != null:
+		_sk_p.free()
+		_sk_p = null
+	# 끼워 쓴 트리에서 Esc·닫기 = 성장 화면을 닫는다
+	close_ui()
+
+
 func _on_reset() -> void:
 	var c := _cls()
 	if c == "":
@@ -632,6 +737,10 @@ func _cycle(d: int) -> void:
 func _unhandled_input(ev: InputEvent) -> void:
 	if not is_open():
 		return
+	# 스킬 트리가 떠 있으면 직업 바꾸기(Q/E)·가방(B)만 받는다
+	if _skill_ui != null and _skill_ui.is_open():
+		if not (ev is InputEventKey and (ev as InputEventKey).physical_keycode in [KEY_Q, KEY_E, KEY_B]):
+			return
 	var done := true
 	if ev is InputEventKey:
 		var k := ev as InputEventKey

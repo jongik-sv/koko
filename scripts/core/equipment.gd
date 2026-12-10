@@ -9,6 +9,8 @@ extends RefCounted
 ##   id    : 이번 판에서 유일한 문자열 (기반_등급_난수)
 ##   tier  : 0 일반, 1 희귀, 2 영웅, 3 전설, 4 신화 (TIER_NAME, TIER_COLOR 의 번호)
 ##   extra : 추가 옵션 [[효과 키, 굴림 0~100], ...] (2026-12-08). 값은 AFFIX·등급·굴림에서 다시 계산한다 (rebuild 가 검사)
+##   ilvl  : 아이템 레벨 = 얻을 때 캐릭터 레벨 (2026-12-10). 효과가 ilvl 만큼 세진다 (ilvl_mult). 예전 아이템은 1
+##   q     : 기반 효과 품질 굴림 0~100 (기반 효과 ×0.8~1.2). 예전 아이템은 50 (×1.0)
 ##   price : 살 때 값. 팔 때는 절반 (sell_price)
 ##   icon  : res://assets/sprites/equip/<기반>.png (아직 없으면 화면에서 도형으로 대신 그린다)
 ## JSON 을 거치면 int 가 float 로 바뀌므로 읽을 때는 늘 int()/float() 로 감싼다.
@@ -36,7 +38,22 @@ const TIER_MULT := [1.0, 1.5, 2.2, 3.0, 4.0]
 
 ## 추가 옵션 (기반 효과 위에 무작위로 붙는다). 등급별 개수, 효과 키 -> 일반 등급 기준 값.
 ## 값 = 기준 × 등급 배수 × (0.7 ~ 1.3, 굴림). 기반에 이미 있는 효과와 같은 키는 붙지 않는다.
-const EXTRA_N := [0, 1, 1, 2, 3]
+## 디아블로처럼 (2026-12-10, 사용자: "아이템도 랜덤성이 강하게 해서 디아블로 처럼 아이템 모으는 재미"):
+## 옵션 개수도 굴린다 [최소, 최대]. 일반 0~1, 희귀 1~2, 영웅 2~3, 전설 3~4, 신화 4~5
+const EXTRA_MIN := [0, 1, 2, 3, 4]
+const EXTRA_N := [1, 2, 3, 4, 5]
+## 옵션 값 굴림 폭: 기준의 0.5~1.5배 (예전 0.7~1.3)
+const AFFIX_LO := 0.5
+const AFFIX_SPAN := 1.0
+## 스킬 레벨 옵션 (사용자: "아이템에서 스킬 레벨도 올리도록"): "lvl:<무기>" 그 스킬 +n, "lvl_all" 모든 스킬 +1.
+## 아이템 하나에 스킬 옵션은 하나까지. 붙을 확률(등급별)과 최대 +n
+const SKILL_CHANCE := [0.08, 0.15, 0.25, 0.35, 0.5]
+const SKILL_MAX := [1, 1, 2, 2, 3]
+## 모든 스킬 +1: 전설 이상 목걸이·무기에만, 스킬 옵션이 붙을 때 이 확률로
+const SKILL_ALL_CHANCE := 0.3
+## 아이템 레벨 배수: 1 + 0.006 × (ilvl-1). Lv 64 ×1.38, Lv 115 ×1.68 (캐릭터 레벨 보너스 +1%/레벨 보다 느리게)
+const ILVL_STEP := 0.006
+const ILVL_MAX := 150
 const AFFIX := {
 	"might": 0.03, "haste": 0.03, "crit": 0.01, "area": 0.03, "duration": 0.03, "status": 0.04,
 	"hp": 0.03, "armor": 0.008, "speed": 0.02, "magnet": 0.1, "ult_charge": 0.04, "leech": 0.003,
@@ -44,7 +61,7 @@ const AFFIX := {
 }
 
 ## 정수로만 의미가 있는 키 (player.gd 가 int() 로 읽는다). 등급 배수를 곱하지 않는다
-const INT_KEYS := ["amount", "minion"]
+const INT_KEYS := ["amount", "minion", "lvl_all"]
 ## 값이 비율이 아니라 절대값인 키 (0.05 = 5%p)
 const ABS_KEYS := ["crit", "armor", "dodge", "regen"]
 
@@ -116,8 +133,9 @@ const MOD_NAME := {
 	"speed": "이동 속도", "magnet": "획득 범위", "minion": "하수인", "ult_charge": "궁극기 충전",
 	"ult_time": "궁극기 지속", "leech": "생명력 흡수",
 	"regen": "초당 체력 회복", "xp": "경험치", "gold": "금화 획득", "boss": "보스·엘리트 피해", "dodge": "회피",
+	"lvl_all": "모든 스킬 레벨",
 }
-const WEAPON_MOD_NAME := {"dmg": "피해", "area": "범위", "amt": "발 수", "cd": "재사용 속도"}
+const WEAPON_MOD_NAME := {"dmg": "피해", "area": "범위", "amt": "발 수", "cd": "재사용 속도", "lvl": "스킬 레벨"}
 
 
 # ---------------------------------------------------------------- 경제
@@ -166,8 +184,17 @@ static func net_cost(_equip: Dictionary, item: Dictionary) -> int:
 
 ## 스테이지가 오를수록 좋은 등급이 잘 나온다. 등급별 가중치 [일반, 희귀, 영웅, 전설, 신화]
 ##  스테이지 1: 85/15/0/0/0   3: 67/23/5/0/0   5: 49/31/15/3/0   7: 31/39/25/8/1.5   10+: 10/40/35/15/6 근처
-static func tier_weights(stage: int) -> Array:
-	var s := float(maxi(stage, 1) - 1)
+## 2026-12-10 (사용자: "아이템도 레벨에 따라서 상점에서 좋은거 나오도록"): stage 는 사다리 칸(1~30) 이고
+## 캐릭터 레벨도 본다 (Lv 6.4 마다 한 칸: Lv 64 = 10칸). 10칸 넘으면 30칸까지 전설·신화 쪽으로 옮겨 간다
+##  30칸: 0/15/40/30/15
+static func tier_weights(stage: int, level := 1) -> Array:
+	var st := maxf(float(maxi(stage, 1)), float(level) / 6.4)
+	if st > 10.0:
+		var f := clampf((st - 10.0) / 20.0, 0.0, 1.0)
+		var a := [10.0, 40.0, 35.0, 15.0, 6.0]
+		var b := [0.0, 15.0, 40.0, 30.0, 15.0]
+		return [lerpf(a[0], b[0], f), lerpf(a[1], b[1], f), lerpf(a[2], b[2], f), lerpf(a[3], b[3], f), lerpf(a[4], b[4], f)]
+	var s := st - 1.0
 	return [
 		maxf(10.0, 85.0 - 9.0 * s),
 		minf(40.0, 15.0 + 4.0 * s),
@@ -177,20 +204,38 @@ static func tier_weights(stage: int) -> Array:
 	]
 
 
-## 보스 전리품 (2026-12-09, 사용자: "보스를 잡으면 영웅이상 아이템도 얻도록"): 영웅 이상.
-## 전설 15% + 스테이지마다 3%, 신화는 5스테이지부터 스테이지마다 2%
-static func boss_loot(stage: int, rng: RandomNumberGenerator) -> Dictionary:
+## 보스 전리품 (2026-12-09, 사용자: "보스를 잡으면 영웅이상 아이템도 얻도록"): 영웅 이상. stage = 사다리 칸(1~30).
+## 2026-12-10 (사용자: "보통의 클리어 보상은 전설은 1% 정도만 … 영웅등급만 주로", "어려움은 영웅 80%, 전설 18%, 신화 2%,
+## 매우 어려움은 영웅 40%, 전설 40%, 신화 20% … 같은 등급에서도 높은 판을 올라갈 수록 자연스럽게"):
+## 등급 평균이 위 값이 되게, 칸마다 끊김 없이 직선으로 오른다 (각 등급 1스테이지 → 10스테이지)
+##   전설: 보통 0 → 2%,  어려움 2 → 34%,  매우 어려움 34 → 46%
+##   신화: 보통 0,       어려움 0 → 4%,   매우 어려움 4 → 36%
+const LOOT_LEGEND := [[0.0, 0.02], [0.02, 0.34], [0.34, 0.46]]
+const LOOT_MYTHIC := [[0.0, 0.0], [0.0, 0.04], [0.04, 0.36]]
+
+
+## 칸(1~30)의 [전설, 신화] 확률
+static func loot_odds(stage: int) -> Array:
+	var rank := clampi((maxi(stage, 1) - 1) / 10, 0, 2)
+	var f := float((maxi(stage, 1) - 1) % 10) / 9.0
+	if stage > 30:
+		f = 1.0
+	return [lerpf(LOOT_LEGEND[rank][0], LOOT_LEGEND[rank][1], f), lerpf(LOOT_MYTHIC[rank][0], LOOT_MYTHIC[rank][1], f)]
+
+
+static func boss_loot(stage: int, rng: RandomNumberGenerator, level := 1, cls := "") -> Dictionary:
 	var r := rng.randf()
-	var mythic := 0.02 * maxi(stage - 4, 0)
-	var legend := 0.15 + 0.03 * stage
+	var odds := loot_odds(stage)
+	var legend: float = odds[0]
+	var mythic: float = odds[1]
 	var tier := 4 if r < mythic else (3 if r < mythic + legend else 2)
 	var pool := BASES.filter(func(b: Dictionary) -> bool: return int(b.get("min_tier", 0)) <= tier)
 	var b: Dictionary = pool[rng.randi() % pool.size()]
-	return make_item(str(b.id), tier, rng)
+	return make_item(str(b.id), tier, rng, null, level, -1, cls)
 
 
-static func roll_tier(stage: int, rng: RandomNumberGenerator) -> int:
-	var w := tier_weights(stage)
+static func roll_tier(stage: int, rng: RandomNumberGenerator, level := 1) -> int:
+	var w := tier_weights(stage, level)
 	var total := 0.0
 	for v: float in w:
 		total += v
@@ -204,18 +249,70 @@ static func roll_tier(stage: int, rng: RandomNumberGenerator) -> int:
 
 # ---------------------------------------------------------------- 아이템 만들기
 
-## 추가 옵션 값 (굴림 0~100 -> 기준의 0.7~1.3배)
-static func affix_value(k: String, tier: int, roll: int) -> float:
-	var v: float = float(AFFIX.get(k, 0.0)) * float(TIER_MULT[clampi(tier, 0, TIER_MULT.size() - 1)]) * (0.7 + 0.6 * clampf(roll / 100.0, 0.0, 1.0))
+static func ilvl_mult(ilvl: int) -> float:
+	return 1.0 + ILVL_STEP * float(clampi(ilvl, 1, ILVL_MAX) - 1)
+
+
+## 추가 옵션 값 (굴림 0~100 -> 기준의 0.5~1.5배, × 아이템 레벨 배수). 스킬 레벨 옵션은 정수 +1~SKILL_MAX
+static func affix_value(k: String, tier: int, roll: int, ilvl := 1) -> float:
+	var t := clampi(tier, 0, TIER_MULT.size() - 1)
+	if is_skill_key(k):
+		return skill_value(k, t, roll)
+	var v: float = float(AFFIX.get(k, 0.0)) * float(TIER_MULT[t]) * (AFFIX_LO + AFFIX_SPAN * clampf(roll / 100.0, 0.0, 1.0)) * ilvl_mult(ilvl)
 	return snappedf(v, 0.0005 if k == "regen" else (0.001 if k in ABS_KEYS else 0.005))
 
 
-static func _roll_extra(b: Dictionary, t: int, rng: RandomNumberGenerator) -> Array:
+static func is_skill_key(k: String) -> bool:
+	return k == "lvl_all" or k.begins_with("lvl:")
+
+
+## 스킬 레벨 옵션 값: 굴림이 높을수록 +n 이 크다 (등급 최대까지). 모든 스킬은 +1
+static func skill_value(k: String, t: int, roll: int) -> float:
+	if k == "lvl_all":
+		return 1.0
+	var mx: int = SKILL_MAX[clampi(t, 0, SKILL_MAX.size() - 1)]
+	return float(1 + mini(clampi(roll, 0, 100) * mx / 101, mx - 1))
+
+
+static var _wids: Dictionary = {}
+
+
+## 무기 id -> 쓰는 직업들 (Upgrades.WEAPONS 를 직접 부르지 않는다)
+static func weapon_classes() -> Dictionary:
+	if _wids.is_empty():
+		var up: Script = load("res://scripts/weapons/upgrades.gd")
+		var ws: Variant = up.get_script_constant_map().get("WEAPONS") if up != null else null
+		if ws is Dictionary:
+			for id: String in ws:
+				_wids[id] = Array(ws[id].get("classes", []))
+	return _wids
+
+
+## 스킬 옵션 하나 굴리기: 고르는 직업(cls)의 스킬이 7할, 나머지는 아무 스킬 (다른 직업 아이템도 나와야 모으는 재미)
+static func _roll_skill(b: Dictionary, t: int, rng: RandomNumberGenerator, cls: String) -> Array:
+	if rng.randf() >= float(SKILL_CHANCE[t]):
+		return []
+	var roll := rng.randi() % 101
+	if t >= 3 and str(b.slot) in ["amulet", "weapon"] and rng.randf() < SKILL_ALL_CHANCE:
+		return ["lvl_all", roll]
+	var wc := weapon_classes()
+	var ids: Array = wc.keys()
+	if ids.is_empty():
+		return []
+	var mine: Array = ids.filter(func(id: String) -> bool: return cls in wc[id])
+	var pick: Array = mine if not mine.is_empty() and rng.randf() < 0.7 else ids
+	return ["lvl:" + str(pick[rng.randi() % pick.size()]), roll]
+
+
+static func _roll_extra(b: Dictionary, t: int, rng: RandomNumberGenerator, cls := "") -> Array:
 	var keys: Array = AFFIX.keys().filter(func(k: String) -> bool: return not (b.mods as Dictionary).has(k))
 	var out: Array = []
-	for i in EXTRA_N[t]:
-		if keys.is_empty():
-			break
+	var n: int = EXTRA_MIN[t] + rng.randi() % (EXTRA_N[t] - EXTRA_MIN[t] + 1)
+	var sk := _roll_skill(b, t, rng, cls)
+	if not sk.is_empty():
+		out.append(sk)
+		n = maxi(n, 1)
+	while out.size() < n and not keys.is_empty():
 		var k: String = keys[rng.randi() % keys.size()]
 		keys.erase(k)
 		out.append([k, rng.randi() % 101])
@@ -234,7 +331,12 @@ static func _valid_extra(b: Dictionary, t: int, extra: Variant) -> Array:
 		if not e is Array or (e as Array).size() < 2:
 			continue
 		var k := str(e[0])
-		if not AFFIX.has(k) or (b.mods as Dictionary).has(k) or seen.has(k):
+		if is_skill_key(k):
+			# 스킬 옵션: 하나까지, 아는 무기만, 모든 스킬은 전설 이상
+			if seen.has("_skill") or (k == "lvl_all" and t < 3) or (k != "lvl_all" and not weapon_classes().has(k.get_slice(":", 1))):
+				continue
+			seen["_skill"] = true
+		elif not AFFIX.has(k) or (b.mods as Dictionary).has(k) or seen.has(k):
 			continue
 		seen[k] = true
 		out.append([k, clampi(int(e[1]), 0, 100)])
@@ -254,12 +356,15 @@ static func bases_of(slot: String) -> Array:
 
 ## 기반 + 등급 -> 아이템. 같은 rng 로 부르면 같은 id 가 나온다 (방장만 부른다).
 ## extra: null 이면 추가 옵션을 새로 굴리고, 배열이면 그것을 검사해 쓴다 (rebuild)
-static func make_item(base_id: String, tier: int, rng: RandomNumberGenerator, extra: Variant = null) -> Dictionary:
+## ilvl: 아이템 레벨(캐릭터 레벨), q: 기반 효과 품질 0~100 (-1 이면 새로 굴림), cls: 스킬 옵션을 고를 직업
+static func make_item(base_id: String, tier: int, rng: RandomNumberGenerator, extra: Variant = null, ilvl := 1, q := -1, cls := "") -> Dictionary:
 	var b := base_def(base_id)
 	if b.is_empty():
 		return {}
 	var t := clampi(maxi(tier, int(b.get("min_tier", 0))), 0, TIER_NAME.size() - 1)
-	var mult: float = TIER_MULT[t]
+	var il := clampi(ilvl, 1, ILVL_MAX)
+	var qq := clampi(q, 0, 100) if q >= 0 else rng.randi() % 101
+	var mult: float = TIER_MULT[t] * ilvl_mult(il) * (0.8 + 0.4 * qq / 100.0)
 	var mods := {}
 	for k: String in b.mods:
 		var v: float = float(b.mods[k])
@@ -269,12 +374,15 @@ static func make_item(base_id: String, tier: int, rng: RandomNumberGenerator, ex
 			mods[k] = snappedf(v * mult, 0.0005 if k == "regen" else (0.005 if k in ABS_KEYS else 0.01))
 		else:
 			mods[k] = snappedf(v * sqrt(mult), 0.005 if k in ABS_KEYS else 0.01)
-	var ex: Array = _valid_extra(b, t, extra) if extra != null else _roll_extra(b, t, rng)
+	var ex: Array = _valid_extra(b, t, extra) if extra != null else _roll_extra(b, t, rng, cls)
 	for e: Array in ex:
-		mods[e[0]] = affix_value(e[0], t, int(e[1]))
-	var price := int(snappedf(float(TIER_PRICE[t]) * float(b.get("pm", 1.0)) * (1.0 + 0.08 * ex.size()), 5.0))
+		mods[e[0]] = affix_value(e[0], t, int(e[1]), il)
+	var skill := ex.filter(func(e: Array) -> bool: return is_skill_key(str(e[0]))).size()
+	var price := int(snappedf(float(TIER_PRICE[t]) * float(b.get("pm", 1.0)) * (1.0 + 0.08 * ex.size() + 0.25 * skill) * sqrt(ilvl_mult(il)), 5.0))
 	return {
 		"extra": ex,
+		"ilvl": il,
+		"q": qq,
 		"id": "%s_%d_%d" % [b.id, t, rng.randi() % 1000000],
 		"base": b.id,
 		"slot": b.slot,
@@ -289,7 +397,8 @@ static func make_item(base_id: String, tier: int, rng: RandomNumberGenerator, ex
 
 ## 정비 화면 상품 n개. 종류 순서를 rng 로 섞고 앞의 n개는 종류마다 하나씩 보장하고 나머지는 아무 칸. 같은 기반은 한 번만.
 ## 순서는 rng 로 섞는다 (전역 난수를 쓰지 않으므로 같은 시드면 같은 결과)
-static func roll_offers(stage: int, rng: RandomNumberGenerator, n := 5) -> Array:
+## level: 사는 캐릭터 레벨 (등급 확률·아이템 레벨), cls: 스킬 옵션을 고를 직업
+static func roll_offers(stage: int, rng: RandomNumberGenerator, n := 5, level := 1, cls := "") -> Array:
 	var out: Array = []
 	var used := {}
 	# 종류가 상품 수보다 많으므로(7종) 순서를 섞어 매번 다른 종류가 보장되게 한다
@@ -301,7 +410,7 @@ static func roll_offers(stage: int, rng: RandomNumberGenerator, n := 5) -> Array
 		kinds[j] = t
 	for i in n:
 		var slot: String = kinds[i] if i < kinds.size() else kinds[rng.randi() % kinds.size()]
-		var tier := roll_tier(stage, rng)
+		var tier := roll_tier(stage, rng, level)
 		# 등급을 먼저 정하고, 그 등급에 나올 수 있는 기반만 고른다 (min_tier)
 		var ok := func(b: Dictionary) -> bool: return not used.has(b.id) and int(b.get("min_tier", 0)) <= tier
 		var pool := bases_of(slot).filter(ok)
@@ -313,7 +422,7 @@ static func roll_offers(stage: int, rng: RandomNumberGenerator, n := 5) -> Array
 			break
 		var b: Dictionary = pool[rng.randi() % pool.size()]
 		used[b.id] = true
-		out.append(make_item(b.id, tier, rng))
+		out.append(make_item(b.id, tier, rng, null, level, -1, cls))
 	# Fisher-Yates (rng 사용)
 	for i in range(out.size() - 1, 0, -1):
 		var j := rng.randi() % (i + 1)
@@ -331,7 +440,7 @@ static func rebuild(item: Variant) -> Dictionary:
 	var b := base_def(str(item.get("base", "")))
 	if b.is_empty():
 		return {}
-	var it := make_item(b.id, int(item.get("tier", 0)), RandomNumberGenerator.new(), item.get("extra", []))
+	var it := make_item(b.id, int(item.get("tier", 0)), RandomNumberGenerator.new(), item.get("extra", []), int(item.get("ilvl", 1)), int(item.get("q", 50)))
 	it.id = str(item.get("id", it.id))
 	return it
 
@@ -493,7 +602,7 @@ static func _describe_one(k: String, v: Variant) -> String:
 		var wid := k.get_slice(":", 1)
 		if WEAPON_MOD_NAME.has(kind):
 			var wn := _weapon_name(wid)
-			if kind == "amt":
+			if kind == "amt" or kind == "lvl":
 				return "%s %s %+d" % [wn, WEAPON_MOD_NAME[kind], int(round(f))]
 			return "%s %s %+d%%" % [wn, WEAPON_MOD_NAME[kind], pct]
 	return ""

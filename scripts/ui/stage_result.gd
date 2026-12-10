@@ -173,13 +173,12 @@ func _fill() -> void:
 	_row(rx, j, "주운 금화", "plus", float(_res.get("gold", 0)), 0.0, 0.5); j += 1
 	_row(rx, j, "클리어 보상", "plus", float(_res.get("bonus_gold", 0)), 0.0, 0.5); j += 1
 	_row(rx, j, "해골 금화", "coins", float(_res.get("coins", 0)), float(_res.get("coins_total", -1)), 0.5); j += 1
-	_row(rx, j, "직업 숙련", "plus", float(_res.get("xp", 0)), 0.0, 0.5); j += 1
 	var last_start := 0.0
 	for r: Dictionary in _rows:
 		last_start = maxf(last_start, r.start)
 	_tally_end = last_start + TALLY_DUR
 
-	# 직업 숙련 막대
+	# 캐릭터 경험치 막대
 	var cls := str(_res.get("class_name", ""))
 	_class_lab = null
 	_class_num = null
@@ -400,13 +399,13 @@ func _apply_class_bar() -> void:
 	_bar_fill.size.x = w * clampf(ratio, 0.0, 1.0)
 	_class_num.text = "%d / %d" % [int(roundf(clampf(ratio, 0.0, 1.0) * need)), int(need)]
 	if hit:
-		_class_lab.text = "%s  직업 Lv %d → %d!" % [cls, lv_from, lv]
+		_class_lab.text = "%s  Lv %d → %d!" % [cls, lv_from, lv]
 		var pulse := 0.5 + 0.5 * sin(_t * 6.0)
 		_class_lab.label_settings.font_color = GD.lerp(Color(1.0, 1.0, 0.8), pulse)
 		_class_lab.label_settings.outline_color = Color(0.5, 0.05, 0.35)
 		_bar_fill.color = GD
 	else:
-		_class_lab.text = "%s  직업 Lv %d" % [cls, shown_lv]
+		_class_lab.text = "%s  Lv %d" % [cls, shown_lv]
 		_class_lab.label_settings.font_color = Color(0.9, 0.87, 1.0)
 		_bar_fill.color = MG
 	_class_lab.modulate.a = clampf((_t - _bar_start + 0.2) / 0.2, 0.0, 1.0)

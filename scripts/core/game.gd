@@ -60,6 +60,11 @@ const CATCHUP_LEVEL := [1, 11, 17, 21, 25, 28, 30, 32, 34, 36]
 const CATCHUP_CHEST := [0, 7, 14, 22, 32, 36, 38, 40, 42, 44]
 ## 상자 몫으로 각성할 수 있는 무기 수 [1스테이지, ...]: 예전엔 상자마다 각성 먼저라 10스테이지 시작에 2~3개가 각성돼 있었다
 const CATCHUP_AWAKEN := [0, 0, 0, 0, 0, 0, 1, 1, 2, 2]
+## 사다리 칸 11~30(어려움·매우 어려움) 시작 레벨: 시험 실행(봇)과 AI 파티원이 쓴다 (실제 플레이는 키운 캐릭터 그대로).
+## 무적 봇(마법사)이 한 캐릭터로 보통 1~10 → 어려움 1~10 → 매우 어려움 1~10 을 이어 깬 레벨 (2026-12-10 새 경험치 곡선):
+## 보통 10 끝 64, 어려움 끝 68·72·75·78·81·83·86·89·91·94, 매우 어려움 끝 97·99·102·104·106·108·110·112·114·115.
+## 각 칸 시작 레벨 = 앞 칸 끝 레벨
+const LADDER_LEVEL := [64, 68, 72, 75, 78, 81, 83, 86, 89, 91, 94, 97, 99, 102, 104, 106, 108, 110, 112, 114]
 const STAGE_LEN := 300.0
 ## 경기장: 화면(640×360) 2×2. 가장자리는 벽
 const ARENA := Rect2(-640.0, -360.0, 1280.0, 720.0)
@@ -74,8 +79,10 @@ const BOSS_FIGHT_CAP := 0.35
 const DIFFS := [
 	{"name": "쉬움", "dmg": 0.7, "hp": 0.85, "rate": 0.85, "xp": 0.5, "gem": 0.75, "color": Color(0.49, 1.0, 0.77)},
 	{"name": "보통", "dmg": 1.2, "hp": 1.1, "rate": 1.0, "xp": 1.0, "gem": 1.0, "color": Color(1.0, 0.79, 0.29)}, # 2026-12-08 사용자 확정: 공격력 1.2, 피통 1.1
-	{"name": "어려움", "dmg": 1.6, "hp": 1.8, "rate": 1.25, "xp": 2.0, "gem": 1.35, "color": Color(1.0, 0.35, 0.5)}, # 2026-12-08 사용자 확정: 공격력 1.6, 피통 1.8
-	{"name": "매우 어려움", "dmg": 2.0, "hp": 2.0, "rate": 1.3, "xp": 3.0, "gem": 1.7, "color": Color(0.85, 0.3, 1.0)}, # 2026-12-08 사용자 확정: 공격력 2, 피통 2
+	# 2026-12-10 사다리: 어려움·매우 어려움의 세기는 칸(rung·vtime)이 정하므로 공격력·체력·출현은 보통과 같게 둔다
+	# (예전 사용자 확정 값: 어려움 공격력 1.6·체력 1.8·출현 1.25, 매우 어려움 2·2·1.3). 보상 배율(숙련·보석)은 그대로
+	{"name": "어려움", "dmg": 1.2, "hp": 1.1, "rate": 1.0, "xp": 2.0, "gem": 1.35, "color": Color(1.0, 0.35, 0.5)},
+	{"name": "매우 어려움", "dmg": 1.2, "hp": 1.1, "rate": 1.0, "xp": 3.0, "gem": 1.7, "color": Color(0.85, 0.3, 1.0)},
 ]
 
 const SPAWN_RX := 360.0
@@ -126,7 +133,6 @@ var projectiles: ProjectileManager
 var pickups: PickupManager
 var fx: Fx
 var hud: Hud
-var level_ui: LevelUpUi
 var camera: Camera2D
 
 var _floor: Sprite2D
@@ -150,7 +156,10 @@ var _overflow := 1.0  # 상한을 넘은 적 수 배율 (그만큼 체력을 올
 var _crowd_arg := -1.0  # 시험용: --crowd=배율 (적 수 배율을 강제로, 성능 측정용)
 var _quit_at := -1.0
 var _report_t := 0.0
-var _choosing: Player = null
+var skill_ui: SkillTreeUi
+var _tree_from_shop := false
+var _tree_paused := false
+var _auto_req_t := 0.0
 var _class_arg := ""
 var _smoke := false
 ## 시험용: --give=무기,무기 로 시작할 때 무기를 준다 (빠른 시작 레벨업 전에)
@@ -181,6 +190,7 @@ var _shop_at := -1.0 # 테스트: 방장이 이 시각에 정비 화면을 연�
 var _ult_at := -1.0 # 테스트: 이 시각에 내 궁극기 게이지를 가득 채운다 (--ult-at=초)
 var _pause_at := -1.0 # 테스트: 이 시각에 일시정지 (--pause-at=초), 다음 --shot-at 을 찍는다
 var _skills_at := -1.0 # 테스트: 이 시각에 내 스킬 화면을 연다 (--skills-at=초)
+var _tree_at := -1.0 # 테스트: 이 시각에 스킬 트리를 연다 (--tree-at=초), 다음 --shot-at 을 찍는다
 var _buff_at := -1.0 # 테스트: 이 시각에 사당 버프 셋을 건다 (--buff-at=초)
 var _spawn_test: Array = [] # 테스트: --spawn=초:종류:수 (예 3:wolf:4) 그 시각 둘레에 그 적을 부른다
 var _potion_test := -1.0 # 테스트(--potion-test=초): 체력 물약 마시기 (_potion_test_step)
@@ -193,7 +203,6 @@ var _rewarded := false # 판 보상은 한 번만
 var armory: ArmoryUi # 정비 중 가방
 ## 이번 판 꼬리표: 판 안 상점에서 산 장비 id 에 붙인다 (같은 시드로 다시 해도 가방 id 가 겹치지 않게)
 var _run_tag := "%x" % (randi() ^ Time.get_ticks_usec())
-var _meta_test := 0 # 시험(--meta=max): 첫 레벨업에서 다시 뽑기 → 지우기 → 고르기 순서로 한 번 돌려 본다
 var _over_ms := 0 # 끝난 시각. 이동하던 클릭이 곧바로 재시작으로 이어지지 않게 잠깐 막는다
 
 
@@ -262,6 +271,8 @@ func _ready() -> void:
 			_ult_at = float(a.get_slice("=", 1))
 		elif a.begins_with("--skills-at="):
 			_skills_at = float(a.get_slice("=", 1))
+		elif a.begins_with("--tree-at="):
+			_tree_at = float(a.get_slice("=", 1))
 		elif a.begins_with("--buff-at="):
 			_buff_at = float(a.get_slice("=", 1))
 		elif a.begins_with("--shot-dir="):
@@ -375,7 +386,7 @@ func party_xp() -> float:
 
 ## 적과 부딪혀 받는 피해는 시간이 갈수록 커진다 (방어·체력 패시브가 쌓여도 위협이 남게). 10분마다 +100%, 여기에 스테이지 배율.
 func contact_scale() -> float:
-	return (1.0 + time / 600.0) * stage_dmg()
+	return (1.0 + vtime() / 600.0) * stage_dmg()
 
 
 ## 스테이지 위협 배율 (2026-12-07, 사용자: "7·8스테이지가 1스테이지보다 쉽다, 폭발 스킬이 너무 세다").
@@ -393,16 +404,37 @@ const MOB_HP := 0.7
 const ELITE_HP := 0.85
 
 
+## ---------------------------------------------------------------- 사다리 (2026-12-10)
+## 사용자: "보통 10단계보다 어려움 1 단계가 더 어렵게 … 어려움 10단계 보다 매우 어려움 1단계가 더 어렵게", "쉬움·보통은 나란히".
+## 칸(rung) = 등급 × 10 + 스테이지. 등급: 쉬움·보통 0 (1~10), 어려움 1 (11~20), 매우 어려움 2 (21~30).
+## 적 세기는 칸과 '사다리 시각'(vtime = 판 시각 + 등급 × 50분) 하나로 정해서 칸이 오를수록 끊김 없이 세진다.
+## 적 구성(어떤 적이 나오는지)과 엘리트·보스 차례는 실제 스테이지를 따른다 (어려움 1 도 1스테이지 적이지만 보통 10 보다 세다).
+## 보상(정비 금화·상점 등급·보스 전리품·보스 금화)도 칸을 따른다. 쉬움은 보통과 같은 칸에서 적·보상 배율만 낮다.
+func ladder_rank() -> int:
+	return maxi(difficulty - 1, 0)
+
+
+func rung() -> int:
+	return ladder_rank() * MAX_STAGE + clampi(stage_no, 1, MAX_STAGE)
+
+
+func vtime() -> float:
+	return time + ladder_rank() * MAX_STAGE * STAGE_LEN
+
+
+## 10칸 뒤로는 칸마다 체력 ×1.03, 피해 ×1.02 (시각 몫 1 + vtime/300 이 따로 오른다)
 func stage_hp() -> float:
-	return STAGE_HP[clampi(stage_no, 1, MAX_STAGE) - 1]
+	var r := rung()
+	return STAGE_HP[mini(r, MAX_STAGE) - 1] * pow(1.03, maxi(r - MAX_STAGE, 0))
 
 
 func stage_dmg() -> float:
-	return STAGE_DMG[clampi(stage_no, 1, MAX_STAGE) - 1]
+	var r := rung()
+	return STAGE_DMG[mini(r, MAX_STAGE) - 1] * pow(1.02, maxi(r - MAX_STAGE, 0))
 
 
 func stage_speed() -> float:
-	return 1.0 + 0.025 * maxi(stage_no - 5, 0)
+	return 1.0 + 0.025 * maxi(mini(rung(), 14) - 5, 0)
 
 
 ## 온라인: 명단의 모든 플레이어를 만든다. 방장은 판정용, 참가자는 그리기용(꼭두각시).
@@ -429,7 +461,7 @@ func _start_online() -> void:
 		sync.sources = [enemies, projectiles, pickups, minions]
 		fx.sync = sync
 		ready_peers[1] = true
-		if time > 0.0:
+		if (time > 0.0 or ladder_rank() > 0) and catch_up_on():
 			for p in players:
 				_catch_up(p)
 		_mark_stage_base()
@@ -510,13 +542,6 @@ func on_remote_potion(id: int) -> void:
 		p.potion_request = true
 
 
-func on_remote_card(id: int, i: int) -> void:
-	var p := player_by_peer(id)
-	if p != null:
-		print("[game] peer %d picked card %d (lv %d)" % [id, i, p.level])
-		_pick_card(p, i)
-
-
 ## 참가자: 방장이 보낸 화면 상태
 func on_snapshot(s: Dictionary) -> void:
 	time = s.t
@@ -530,25 +555,9 @@ func on_snapshot(s: Dictionary) -> void:
 		shrines.apply_state(s.sh)
 
 
-func on_cards_offered(opts: Array, counts: Array) -> void:
-	if local_player != null and local_player.autoplay:
-		# 시험: 처음 받은 카드에서 다시 뽑기, 그다음 지우기를 방장에게 요청해 본다
-		if Save.test_meta.begins_with("max") and _meta_test < 2 and int(counts[_meta_test]) > 0:
-			if _meta_test == 0:
-				Net.req_reroll.rpc_id(1)
-			else:
-				Net.req_banish.rpc_id(1, 0)
-			_meta_test += 1
-			return
-		Net.pick_card.rpc_id(1, 0)
-		return
-	level_ui.open(opts, "", int(counts[0]), int(counts[1]))
-
-
 func on_game_over(title: String, body: String, color: Color) -> void:
 	state = State.OVER
 	_over_ms = Time.get_ticks_msec()
-	level_ui.close()
 	body = body.replace("{lv}", str(local_player.level))
 	Music.play("")
 	_grant_rewards(title == "완주!")
@@ -559,42 +568,16 @@ func on_game_over(title: String, body: String, color: Color) -> void:
 	print("[game] client sees game over: %s" % title)
 
 
-## 협동 레벨업: 게임을 멈추지 않는다. 고르는 동안 그 플레이어만 무적, 6초가 지나면 가운데 카드.
-func _coop_levelups(delta: float) -> void:
+## 협동 레벨업 (2026-12-10 스킬 트리): 게임을 멈추지 않는다. 포인트는 쌓이고 각자 K 로 트리를 열어 찍는다.
+## 봇·AI 동료는 바로 자동 배분. 출발 전에는 지정한 스킬 순서대로 (_auto_preset)
+func _coop_levelups(_delta: float) -> void:
 	for p in players:
-		if p.choose_t > 0.0:
-			p.choose_t -= delta
-			if p.choose_t <= 0.0:
-				p.choose_t = 0.01
-				_pick_card(p, mini(1, p.choosing_opts.size() - 1), true)
-			continue
 		if p.pending_levels <= 0 or not p.alive:
 			continue
 		if _auto_preset(p):
 			continue
-		var opts := Upgrades.roll(p, 3, GameRng.rng)
-		p.choosing_opts = opts
-		p.choose_t = 6.0
 		if p.autoplay:
-			_pick_card(p, 0)
-		elif p == local_player:
-			level_ui.open(opts, "", p.rerolls, p.banishes)
-		else:
-			Net.offer_cards.rpc_id(p.peer_id, opts, [p.rerolls, p.banishes])
-
-
-func _pick_card(p: Player, i: int, timeout := false) -> void:
-	if p.choose_t <= 0.0 or p.choosing_opts.is_empty():
-		return
-	var opts: Array = p.choosing_opts
-	_apply_choice(p, opts[clampi(i, 0, opts.size() - 1)])
-	p.choosing_opts = []
-	p.choose_t = 0.0
-	if timeout:
-		if p == local_player:
-			level_ui.close()
-		elif not p.autoplay:
-			Net.close_cards.rpc_id(p.peer_id)
+			_auto_spend(p)
 
 
 ## 직업을 고르면 판을 시작한다.
@@ -608,7 +591,8 @@ func start_run(cls: String) -> void:
 	for id in _give:
 		if Upgrades.WEAPONS.has(id) and not local_player.weapons.any(func(w: Weapon) -> bool: return w.id == id):
 			local_player.add_weapon(id)
-	if time > 0.0:
+	# 중간 시작 레벨 보정은 시험(--stage·--start, 저장 없는 실행)에서만. 실제로는 키워 온 캐릭터 그대로 (2026-12-10)
+	if (time > 0.0 or ladder_rank() > 0) and catch_up_on():
 		_catch_up(local_player)
 	_spawn_ai_party(cls)
 	state = State.RUNNING
@@ -714,11 +698,10 @@ func _build() -> void:
 	hud = Hud.new()
 	hud.game = self
 	add_child(hud)
-	level_ui = LevelUpUi.new()
-	level_ui.chosen.connect(_on_card_chosen)
-	level_ui.reroll.connect(_on_card_reroll)
-	level_ui.banish.connect(_on_card_banish)
-	add_child(level_ui)
+	skill_ui = SkillTreeUi.new()
+	skill_ui.spend.connect(_on_tree_spend)
+	skill_ui.closed.connect(_on_skill_tree_closed)
+	add_child(skill_ui)
 	class_ui = ClassSelectUi.new()
 	class_ui.chosen.connect(start_run)
 	class_ui.back.connect(_to_menu)
@@ -755,16 +738,24 @@ func _spawn_player(peer_id: int, cls: String) -> Player:
 	p.position = Vector2.ZERO
 	_world.add_child(p)
 	if not is_client(): # 참가자 쪽 무기는 쓰이지 않는다 (판정과 장식은 방장 것을 받아 그린다)
-		p.add_weapon(ClassDefs.DEFS[cls].skills[0])
-		# 판 밖 성장 (스킬트리·성소)
 		var lo := _loadout_for(peer_id, cls)
+		# 키워 온 캐릭터(레벨·무기·패시브·단련)가 있으면 그대로, 없으면 레벨 1·시작 무기
+		if p.load_hero(lo.get("hero", {})):
+			print("[hero] peer=%d class=%s lv=%d weapons=%s passives=%s train=%s pending=%d" % [peer_id, cls, p.level,
+				str(p.weapons.map(func(w: Weapon) -> String: return "%s%d" % [w.id, w.level])), str(p.passives), str(p.train), p.pending_levels])
+		else:
+			p.add_weapon(ClassDefs.DEFS[cls].skills[0])
+		# 판 밖 성장 (스킬트리·성소)
 		p.equip = Equipment.rebuild_equip(lo.get("equip", {})) # 가방에서 장착해 온 장비 (효과는 set_meta_mods 가 합친다)
-		p.set_meta_mods(Meta.mods_for(cls, lo))
+		p.talents = Array(lo.get("nodes", [])).duplicate() if Meta.valid_nodes(cls, Array(lo.get("nodes", [])), 999) else []
+		p.sanct_lo = Dictionary(lo.get("sanct", {})).duplicate()
+		p.set_meta_mods(Meta.mods_for(cls, {"nodes": p.talents, "sanct": p.sanct_lo}))
 		if not p.equip.is_empty():
 			print("[equip] peer=%d start equip=%s" % [peer_id, str(p.equip.values().map(func(it: Dictionary) -> String: return it.name))])
 		if not lo.get("nodes", []).is_empty() or not lo.get("sanct", {}).is_empty():
 			print("[meta] peer=%d class=%s nodes=%s sanct=%s" % [peer_id, cls, str(lo.get("nodes", [])), str(lo.get("sanct", {}))])
 	p.leveled_up.connect(func(_p: Player) -> void: fx.level_up_burst(_p.position))
+	p.leveled_up.connect(_on_level_class_xp)
 	p.died.connect(_on_player_died)
 	players.append(p)
 	if peer_id == multiplayer.get_unique_id() or (local_player == null and not _online):
@@ -787,7 +778,7 @@ func _spawn_ai_party(my_cls: String) -> void:
 		b.follow = local_player
 		b.display_name = "AI " + String(ClassDefs.DEFS[cls].name)
 		b.position = local_player.position + Vector2.RIGHT.rotated(TAU * (i + 0.5) / 3.0) * 40.0
-		if time > 0.0:
+		if time > 0.0 or ladder_rank() > 0:
 			_catch_up(b)
 	camera.position = local_player.position
 	camera.reset_smoothing()
@@ -799,24 +790,35 @@ func _loadout_for(peer_id: int, cls: String) -> Dictionary:
 		# AI 파티원: 그 직업의 스킬트리만 빌린다 (장비·성소는 내 것이라 나눠 쓰지 않는다)
 		return {"nodes": Save.loadout(cls).get("nodes", [])}
 	if not _online:
-		return Save.loadout(cls)
+		var l := Save.loadout(cls)
+		l.hero = Save.hero(cls)
+		return l
 	var r: Dictionary = Net.session.get("roster", {}).get(peer_id, {})
 	var lo: Variant = r.get("meta", {})
 	if not lo is Dictionary:
 		return {}
 	var nodes: Variant = lo.get("nodes", [])
 	var sanct: Variant = lo.get("sanct", {})
+	var hero: Dictionary = lo.get("hero", {}) if lo.get("hero", {}) is Dictionary else {}
 	if not nodes is Array or not sanct is Dictionary or not Meta.valid_nodes(cls, nodes) or not Meta.valid_sanct(sanct):
 		print("[meta] peer=%d sent invalid loadout, ignored" % peer_id)
-		return {"equip": Equipment.rebuild_equip(lo.get("equip", {}))}
-	return {"nodes": nodes, "sanct": sanct, "equip": Equipment.rebuild_equip(lo.get("equip", {}))}
+		return {"equip": Equipment.rebuild_equip(lo.get("equip", {})), "hero": hero}
+	return {"nodes": nodes, "sanct": sanct, "equip": Equipment.rebuild_equip(lo.get("equip", {})), "hero": hero}
+
+
+## 중간 시작 레벨 보정을 쓰는가: 실제 플레이는 키운 캐릭터로만 하므로 쓰지 않는다. 저장 없는 시험(봇 밸런스 측정)만
+func catch_up_on() -> bool:
+	return Save.disabled
 
 
 ## 중간 시작: 적 없이 쌓인 레벨업 카드부터 고르게 한다. 다 고르면 _stage_flow 가 정비를 연다
 func _begin_pre_start() -> void:
 	_pre_start = true
 	_stage_ending = true
-	hud.toast("%d스테이지부터 시작!  쌓인 레벨업 카드를 고르면 정비가 열립니다" % stage_no)
+	if local_player != null and local_player.pending_levels > 0:
+		hud.toast("%d스테이지부터 시작!  남은 스킬 포인트 %d · K 로 스킬 트리" % [stage_no, local_player.pending_levels])
+	else:
+		hud.toast("%d스테이지부터 시작!  정비부터 열립니다" % stage_no)
 
 
 ## 판 시계를 여기서부터 잰다: 건너뛴 스테이지 몫은 판 보상(해골 금화·숙련)과 생존 시간 기록에 넣지 않는다
@@ -847,11 +849,18 @@ static func catch_up_at(t: float) -> Array:
 	return [int(lv), int(ch)]
 
 
+## 지금 칸의 [레벨, 상자 강화 수]: 보통 이하는 판 시각으로, 어려움 이상은 LADDER_LEVEL (빌드는 다 찬 상태)
+func catch_up_now() -> Array:
+	if ladder_rank() == 0:
+		return catch_up_at(time)
+	return [LADDER_LEVEL[clampi(rung() - MAX_STAGE - 1, 0, LADDER_LEVEL.size() - 1)], int(CATCHUP_CHEST[MAX_STAGE - 1]) + 8]
+
+
 ## 중간 시작 보정 (방장·혼자): 그 시각의 레벨까지 올리고 오른 만큼 레벨업 카드를 쌓아 둔다 (스테이지가 시작되면 바로 고른다).
 ## 보물 상자 몫은 카드를 다 고른 뒤 상자처럼 무작위 강화로 준다 (먼저 주면 무기 칸이 아무 무기로 찬다).
 ## 금화는 건너뛴 스테이지 클리어 금화 (판 보상 계산에 넣지 않게 gold 만)
 func _catch_up(p: Player) -> void:
-	var cu := catch_up_at(time)
+	var cu := catch_up_now()
 	var lv0 := p.level
 	if int(cu[1]) > 0:
 		p.set_meta("catchup_chest", int(cu[1]))
@@ -860,6 +869,8 @@ func _catch_up(p: Player) -> void:
 		p.level = int(cu[0])
 	p.xp = 0
 	p.xp_next = Player.xp_for(p.level)
+	p.recalc() # 레벨 보너스 (체력·피해 +1%/레벨)
+	p.hp = p.max_hp
 	var g := _skipped_gold()
 	p.gold += g
 	print("[game] catch-up peer=%d stage=%d t=%.0f lv %d->%d cards=%d chest=%d gold=+%d" % [p.peer_id, stage_no, time, lv0, p.level, p.pending_levels, int(cu[1]), g])
@@ -874,7 +885,7 @@ func _catch_up_chests(p: Player) -> void:
 	var n := int(p.get_meta("catchup_chest"))
 	p.remove_meta("catchup_chest")
 	var aw := 0
-	var aw_max: int = CATCHUP_AWAKEN[clampi(int(time / STAGE_LEN) + 1, 1, MAX_STAGE) - 1] # stage_no 는 정비 앞이라 하나 작을 수 있다
+	var aw_max: int = 3 if ladder_rank() > 0 else CATCHUP_AWAKEN[clampi(int(time / STAGE_LEN) + 1, 1, MAX_STAGE) - 1] # stage_no 는 정비 앞이라 하나 작을 수 있다
 	for k in n:
 		# 상자와 같게: 각성할 무기가 있으면 각성(CATCHUP_AWAKEN 까지), 아니면 무작위 강화 1개 (다 찼으면 금화. 판 보상 계산에는 넣지 않는다)
 		var w := Upgrades.awaken_candidate(p) if aw < aw_max else null
@@ -884,7 +895,7 @@ func _catch_up_chests(p: Player) -> void:
 			continue
 		var order := _preset_order(p)
 		# 시작 스킬을 지정했으면 상자도 지정 밖 새 무기를 들이지 않는다
-		var o: Dictionary = Upgrades.pick_preset(p, order, GameRng.rng) if not order.is_empty() else Upgrades.roll(p, 1, GameRng.rng)[0]
+		var o: Dictionary = Upgrades.pick_preset(p, order, GameRng.rng) if not order.is_empty() else Upgrades.roll(p, 1, GameRng.rng, {}, false)[0]
 		if o.kind == "gold":
 			p.gold += 25
 		elif o.kind != "heal":
@@ -981,7 +992,7 @@ func _physics_process(delta: float) -> void:
 		_loot_at = -1.0
 		var lr := RandomNumberGenerator.new()
 		lr.seed = 7
-		on_boss_loot(Equipment.boss_loot(8, lr))
+		on_boss_loot(Equipment.boss_loot(8, lr, local_player.level if local_player != null else 1, local_player.class_id if local_player != null else ""))
 	if _ult_at > 0.0 and time >= _ult_at and local_player != null:
 		_ult_at = -1.0
 		local_player.ult_charge = 100.0
@@ -991,6 +1002,16 @@ func _physics_process(delta: float) -> void:
 		if not _shot_at.is_empty():
 			var t := float(_shot_at.pop_front())
 			get_tree().create_timer(0.3, true).timeout.connect(func() -> void: test_shot(_shot_name(t)))
+	if _tree_at > 0.0 and time >= _tree_at:
+		_tree_at = -1.0
+		open_tree()
+		if not _shot_at.is_empty():
+			var t := float(_shot_at.pop_front())
+			get_tree().create_timer(0.3, true).timeout.connect(func() -> void: test_shot("tree%d" % int(t)))
+			if not _shot_at.is_empty():
+				var t2 := float(_shot_at.pop_front())
+				get_tree().create_timer(0.6, true).timeout.connect(func() -> void: skill_ui._set_tab(1))
+				get_tree().create_timer(0.9, true).timeout.connect(func() -> void: test_shot("tree%d" % int(t2)))
 	if _skills_at > 0.0 and time >= _skills_at:
 		_skills_at = -1.0
 		show_skills()
@@ -1058,8 +1079,12 @@ func _physics_process(delta: float) -> void:
 func _process(delta: float) -> void:
 	if is_client():
 		sync.client_step()
-	if _online and level_ui.is_open() and local_player != null:
-		level_ui.set_countdown(local_player.choose_t)
+		# 자동 플레이 참가자: 쌓인 스킬 포인트를 방장에게 자동 배분해 달라고 한다
+		if local_player != null and local_player.autoplay and local_player.pending_levels > 0:
+			_auto_req_t -= delta
+			if _auto_req_t <= 0.0:
+				_auto_req_t = 1.0
+				Net.req_spend.rpc_id(1, "")
 	if local_player != null:
 		hud.refresh(delta)
 	# 배경음악: 판 중에는 일반 곡, 보스가 나오면 보스 곡 (참가자는 보스 체력바로 안다)
@@ -1175,8 +1200,10 @@ var _boss_up := false
 
 ## 보스 체력 배율: 4스테이지(예전 20분 판의 보스 시각)를 1로, 앞은 낮게 뒤는 높게
 func boss_hp_scale(sn: int) -> float:
-	# 마지막(10) 스테이지 최종 보스는 25% 더 단단하게
-	return pow(sn / 4.0, 1.8) * (1.25 if sn >= MAX_STAGE else 1.0) # 1스테이지 0.08, 2: 0.29, 3: 0.6, 4: 1, 5: 1.5, 10: 6.5
+	# sn = 칸(rung). 마지막(10) 스테이지 최종 보스는 25% 더 단단하게. 사다리: 어려움 이상은 등급마다 ×1.25 더
+	# (보통 10 최종 보스 6.5 < 어려움 1 보스 7.7, 어려움 10 28 < 매우 어려움 1 31)
+	var sb := (maxi(sn, 1) - 1) % MAX_STAGE + 1 # 그 칸의 실제 스테이지
+	return pow(sn / 4.0, 1.8) * (1.25 if sb >= MAX_STAGE else 1.0) * pow(1.25, (sn - 1) / MAX_STAGE) # 1스테이지 0.08, 2: 0.29, 3: 0.6, 4: 1, 5: 1.5, 10: 6.5
 
 
 ## 이번 스테이지 보스 (시험: --boss=종류)
@@ -1190,7 +1217,7 @@ func boss_kind() -> String:
 ## (2026-12-08, 사용자: "보스의 공격력이 너무 약하다. 맞아도 체력이 많이 안닳아" → ×1.6)
 const BOSS_HIT := 1.6
 func boss_dmg_scale() -> float:
-	return minf(0.25 + 0.25 * stage_no, 1.0) * BOSS_HIT
+	return minf(0.25 + 0.25 * rung(), 1.0) * BOSS_HIT
 
 
 ## 판 시각 t 가 속한 스테이지로 맞춘다 (판 시작, --start 시험)
@@ -1212,18 +1239,28 @@ func clamp_arena(pos: Vector2, r := 0.0) -> Vector2:
 	return Vector2(clampf(pos.x, ARENA.position.x + r, ARENA.end.x - r), clampf(pos.y, ARENA.position.y + r, ARENA.end.y - r))
 
 
+const EARLY_RATE := 4.0
+const EARLY_ALIVE := 40.0
+
+
 func _director(delta: float) -> void:
 	if _stage_ending or alive_count() == 0:
 		return
 	var crowd := party_crowd()
 	var dr: float = DIFFS[difficulty].rate
-	var rate := (0.7 + time / 45.0 + maxf(time - 180.0, 0.0) / 60.0) * crowd * dr
+	# 1스테이지 덧붙임 (2026-12-10, 사용자: "1 단계는 몹이 너무 안나오는데"): 측정 살아 있는 적 20~35마리,
+	# 상한보다 나오는 속도(초당 0.7~3)가 모자랐다. 판 처음에 초당 +2.0, 상한 +40 을 주고 1스테이지 끝까지 0 으로 줄인다
+	var early := clampf(1.0 - time / STAGE_LEN, 0.0, 1.0)
+	if ladder_rank() > 0:
+		early = 0.0
+	var vt := vtime()
+	var rate := (0.7 + EARLY_RATE * early + vt / 45.0 + maxf(vt - 180.0, 0.0) / 60.0) * crowd * dr
 	# 살아 있는 적은 ALIVE_CAP 까지만. 넘는 몫은 체력·보상으로 옮긴다 (맨 위 설명)
-	var want := minf(40.0 + time * 0.8, 550.0) * crowd * dr
+	var want := minf(40.0 + EARLY_ALIVE * early + vt * 0.8, 550.0) * crowd * dr
 	_overflow = maxf(want / ALIVE_CAP, 1.0)
 	rate /= _overflow
 	# 스테이지 처음 90초는 상한이 40% → 100% 로 오른다 (정비 뒤 숨 돌릴 틈)
-	var ramp := clampf(0.4 + stage_t() / 150.0, 0.4, 1.0)
+	var ramp := clampf((0.75 if stage_no == 1 else 0.4) + stage_t() / 150.0, 0.4, 1.0) # 1스테이지는 정비 뒤가 아니라 처음부터 붐빈다
 	var max_alive := int(minf(want, ALIVE_CAP) * ramp * (BOSS_FIGHT_CAP if _boss_up else 1.0))
 	_spawn_acc += rate * delta
 	while _spawn_acc >= 1.0:
@@ -1235,7 +1272,7 @@ func _director(delta: float) -> void:
 	var st := stage_t()
 	if time >= _next_ring:
 		_next_ring += 60.0
-		var count := mini(8 + 2 * stage_no, int(ALIVE_CAP) + 10 - enemies.active.size())
+		var count := mini(8 + 2 * mini(rung(), 15), int(ALIVE_CAP) + 10 - enemies.active.size())
 		if count >= 4:
 			for k in count:
 				_spawn_one(stage.ring_kind, _ring_pos(TAU * k / count, 0.85))
@@ -1245,7 +1282,7 @@ func _director(delta: float) -> void:
 		var kind: String = ELITES[_event_i][1]
 		if stage_no == 1 and kind == "knight_elite":
 			kind = "gargoyle_alpha" # 암흑 기사 대장은 2스테이지부터 (예전 판에서도 10분에 처음)
-		var count := 1 + mini((stage_no - 1) / 3, 2)
+		var count := 1 + mini((rung() - 1) / 3, 2)
 		_event_i += 1
 		for k in count:
 			var at := _ring_pos(GameRng.rng.randf() * TAU, 0.7)
@@ -1281,26 +1318,28 @@ var hp_grow := 300.0 # 적 체력이 1배씩 더 느는 데 걸리는 초 (시�
 
 
 func _hp_mult() -> float:
-	return (1.0 + time / hp_grow) * party_tough() * DIFFS[difficulty].hp * pow(_overflow, OVERFLOW_HP) * stage_hp() * MOB_HP
+	return (1.0 + vtime() / hp_grow) * party_tough() * DIFFS[difficulty].hp * pow(_overflow, OVERFLOW_HP) * stage_hp() * MOB_HP
 
 
 func _spawn_one(kind: String, pos: Vector2) -> void:
 	var m := _hp_mult()
 	var def: Dictionary = EnemyDefs.DEFS[kind]
 	if def.get("boss", false):
-		m = party_size() * DIFFS[difficulty].hp * boss_hp_scale(stage_no)
+		m = party_size() * DIFFS[difficulty].hp * boss_hp_scale(rung())
 	elif def.get("elite", false):
-		m = party_size() * DIFFS[difficulty].hp * (0.6 + time / 600.0) * stage_hp() * ELITE_HP
+		m = party_size() * DIFFS[difficulty].hp * (0.6 + vtime() / 600.0) * stage_hp() * ELITE_HP
 	enemies.spawn(kind, clamp_arena(pos, 8.0), m)
 
 
 ## 적 구성: 1~4스테이지는 예전 20분 표를 5분씩 따라가고, 5스테이지부터는 마지막 구간(15~20분) 구성
 func _pick_kind() -> String:
-	var mt := minf(stage_no - 1, 3) * STAGE_LEN + minf(stage_t(), STAGE_LEN - 1.0)
+	# 사다리: 어려움 이상은 늘 마지막 구성(암흑 기사 분대 등). 측정(기사 Lv 39, 짝 시드): 실제 스테이지 구성을 따르면
+	# 어려움 1 이 박쥐·그림자라 받는 피해가 보통 10 의 절반(1150 vs 2000/분)이었다
+	var mt := minf(rung() - 1, 3) * STAGE_LEN + minf(stage_t(), STAGE_LEN - 1.0)
 	var total := 0.0
 	var cand: Array = []
 	# 6스테이지부터 원거리 적 몫을 늘린다 (스테이지마다 +25%: 10스테이지 2.25배)
-	var rk := 1.0 + 0.25 * maxi(stage_no - 5, 0)
+	var rk := 1.0 + 0.25 * maxi(mini(rung(), MAX_STAGE) - 5, 0)
 	for s: Array in stage.spawns:
 		if mt >= s[0] and mt < s[1]:
 			var w: float = s[3] * (rk if EnemyDefs.DEFS[s[2]].has("ranged") else 1.0)
@@ -1369,10 +1408,8 @@ func _stage_flow() -> void:
 	if state != State.RUNNING or is_client() or _smoke:
 		return
 	if _pre_start:
-		if level_ui.is_open():
-			return
 		for p in players:
-			if p.pending_levels > 0 or p.choose_t > 0.0:
+			if p.autoplay and p.pending_levels > 0 and p.alive: # 사람은 포인트를 남겨도 된다 (스킬 트리는 언제든 K)
 				return
 		# 정비를 거쳐 이 스테이지로 들어간다 (_next_stage 가 stage_no 를 하나 올린다)
 		_pre_start = false
@@ -1394,10 +1431,11 @@ func _stage_flow() -> void:
 		# 새 별 (이 스테이지를 처음 이 난이도로 깸)
 		if not Save.disabled and difficulty + 1 > Save.stage_stars(stage_no):
 			sub += ("  ·  " if sub != "" else "") + "%s %s 깸" % ["★".repeat(difficulty + 1), DIFFS[difficulty].name]
-			if difficulty == 0 or difficulty == 1:
-				sub += " · 어려움 열림" if Save.stage_stars(stage_no) == 0 else ""
-			elif difficulty == 2:
-				sub += " · 매우 어려움 열림"
+			# 사다리: 보통 10 → 어려움 1, 어려움 n → 어려움 n+1 (마지막이면 매우 어려움 1), 매우 어려움 n → n+1
+			if difficulty >= 1 and stage_no >= MAX_STAGE and difficulty + 1 < DIFFS.size():
+				sub += " · %s 1스테이지 열림" % DIFFS[difficulty + 1].name
+			elif difficulty >= 2 and stage_no < MAX_STAGE:
+				sub += " · %s %d스테이지 열림" % [DIFFS[difficulty].name, stage_no + 1]
 		var head := ("%d스테이지 완주!" % stage_no) if stage_no >= MAX_STAGE else ("스테이지 %d 클리어!" % stage_no)
 		if hud.has_method("stage_banner"):
 			hud.stage_banner(head, sub)
@@ -1414,16 +1452,13 @@ func _stage_flow() -> void:
 		return
 	if stage_no >= MAX_STAGE:
 		# 마지막 스테이지: 정비 대신 완주 (남은 레벨업은 고를 필요 없다)
-		if level_ui.is_open():
-			level_ui.close()
-			get_tree().paused = false
 		_end(true)
 		return
-	if level_ui.is_open():
-		return
 	for p in players:
-		if p.pending_levels > 0 or p.choose_t > 0.0:
+		if p.autoplay and p.pending_levels > 0 and p.alive:
 			return
+	if skill_ui.is_open():
+		skill_ui.close()
 	_open_shop()
 
 
@@ -1431,10 +1466,10 @@ func _stage_flow() -> void:
 func _open_shop(pre := false) -> void:
 	state = State.SHOP
 	_stage_ending = false
-	var bonus := 0 if pre else Equipment.stage_clear_gold(stage_no, party_size())
+	var bonus := 0 if pre else Equipment.stage_clear_gold(rung(), party_size())
 	for p in players:
 		p.add_gold(bonus)
-		_shop[p.peer_id] = {"offers": Equipment.roll_offers(stage_no + 1, GameRng.rng), "rerolls": 0, "ready": false,
+		_shop[p.peer_id] = {"offers": Equipment.roll_offers(rung() + 1, GameRng.rng, 5, p.level, p.class_id), "rerolls": 0, "ready": false,
 			"msg": "클리어 보상 금화 +%d" % bonus, "result": {} if pre else _stage_result_for(p, bonus)}
 	var line := "" if pre else _grant_stage_rewards()
 	if pre:
@@ -1488,10 +1523,10 @@ func _shop_state_for(p: Player) -> Dictionary:
 		"stage": stage_no, "next_stage": stage_no + 1, "gold": p.gold, "earned": p.gold_earned,
 		"offers": sh.get("offers", []), "equip": p.equip.duplicate(),
 		"bought": sh.get("bought", []), "sold": sh.get("sold", []), "result": sh.get("result", {}),
-		"reroll_cost": Equipment.reroll_cost(stage_no, sh.get("rerolls", 0)),
-		"potions": p.potions, "potion_max": Player.POTION_MAX, "potion_cost": Equipment.potion_cost(stage_no),
+		"reroll_cost": Equipment.reroll_cost(rung(), sh.get("rerolls", 0)),
+		"potions": p.potions, "potion_max": Player.POTION_MAX, "potion_cost": Equipment.potion_cost(rung()),
 		"stats_text": _stats_text(p), "party": party, "my_ready": sh.get("ready", false), "msg": sh.get("msg", ""),
-		"pre": sh.get("pre", false),
+		"pre": sh.get("pre", false), "hero": p.to_hero(),
 	}
 
 
@@ -1561,17 +1596,17 @@ func _do_shop(p: Player, kind: String, arg: Variant) -> void:
 				p.equip.erase(slot)
 				p.refresh_mods()
 		"reroll":
-			var cost := Equipment.reroll_cost(stage_no, sh.rerolls)
+			var cost := Equipment.reroll_cost(rung(), sh.rerolls)
 			if p.gold < cost:
 				sh.msg = "금화가 모자랍니다"
 			else:
 				p.gold -= cost
 				sh.rerolls += 1
-				sh.offers = Equipment.roll_offers(stage_no + 1, GameRng.rng)
+				sh.offers = Equipment.roll_offers(rung() + 1, GameRng.rng, 5, p.level, p.class_id)
 				sh.msg = ""
 		"potion":
 			# 체력 물약: 판 동안 들고 다니다 전투 중에 마신다 (다음 스테이지 시작에 체력이 다 차므로 바로 회복은 쓸모없다)
-			var cost := Equipment.potion_cost(stage_no)
+			var cost := Equipment.potion_cost(rung())
 			if p.potions >= Player.POTION_MAX:
 				sh.msg = "체력 물약은 %d개까지 들 수 있습니다" % Player.POTION_MAX
 			elif p.gold < cost:
@@ -1585,7 +1620,13 @@ func _do_shop(p: Player, kind: String, arg: Variant) -> void:
 			if arg is Dictionary:
 				var nodes: Variant = arg.get("nodes", [])
 				var sanct: Variant = arg.get("sanct", {})
-				if nodes is Array and sanct is Dictionary and Meta.valid_nodes(p.class_id, nodes) and Meta.valid_sanct(sanct):
+				# 성장 트리는 스킬 포인트로 산다: 남은 포인트 + 노드 값이 그대로여야 받는다 (포인트를 부풀리지 못하게)
+				var np := int(arg.get("pending", p.pending_levels))
+				var keep := np >= 0 and nodes is Array and np + Meta.spent(p.class_id, nodes) == p.pending_levels + Meta.spent(p.class_id, p.talents)
+				if keep and sanct is Dictionary and Meta.valid_nodes(p.class_id, nodes, 999) and Meta.valid_sanct(sanct):
+					p.talents = Array(nodes).duplicate()
+					p.sanct_lo = Dictionary(sanct).duplicate()
+					p.pending_levels = np
 					p.refresh_mods(Meta.mods_for(p.class_id, {"nodes": nodes, "sanct": sanct}))
 					sh.msg = "스킬트리를 적용했습니다"
 					print("[meta] peer=%d loadout updated nodes=%s" % [p.peer_id, str(nodes)])
@@ -1713,6 +1754,8 @@ func on_shop_state(st: Dictionary) -> void:
 		local_player.gold = int(st.get("gold", local_player.gold))
 		local_player.gold_earned = int(st.get("earned", local_player.gold_earned))
 		local_player.potions = int(st.get("potions", local_player.potions))
+	if st.get("hero", {}) is Dictionary:
+		on_hero_sync(st.get("hero", {}))
 	if st.get("pre", false):
 		# 중간 시작 첫 정비: 건너뛴 스테이지는 보상이 없다 (보정으로 받은 금화도 판 보상 계산에서 뺀다)
 		_granted_gold = int(st.get("earned", _granted_gold))
@@ -1778,14 +1821,25 @@ func _close_bag() -> void:
 		armory.close_ui()
 
 
-## 정비 중 스킬트리 (메뉴의 '성장' 화면). 닫으면 바뀐 노드를 이번 판에 바로 적용한다
+## 정비 중 스킬트리: 판 안 K 스킬 트리와 같은 화면 (스킬·특성 탭)
 func _open_tree() -> void:
+	open_tree()
+
+
+## (예전) 정비 중 메뉴 '성장' 화면. 지금은 쓰지 않는다
+func _open_meta_tree() -> void:
 	if tree_ui == null:
 		tree_ui = MetaUi.new()
 		add_child(tree_ui)
 		tree_ui.closed.connect(_on_tree_closed)
 	_close_bag()
 	shop_ui.close()
+	# 성장 트리는 캐릭터 스킬 포인트를 쓰므로 지금 캐릭터를 저장에 먼저 적어 둔다 (참가자는 방장이 보낸 것)
+	if is_client():
+		if _shop_state.get("hero") is Dictionary:
+			Save.put_hero(local_player.class_id, _shop_state.hero)
+	else:
+		_save_hero()
 	tree_ui.open_ui(1 + maxi(ClassDefs.ORDER.find(local_player.class_id), 0))
 
 
@@ -1812,12 +1866,8 @@ func _show_growth() -> void:
 	var d := Equipment.describe_mods(md)
 	if d != "":
 		sp.append(d)
-	for k: String in ["revive", "reroll", "banish"]:
-		var n := int(md.get(k, 0))
-		if n > 0:
-			sp.append({"revive": "부활 %d번", "reroll": "다시 뽑기 +%d", "banish": "카드 지우기 +%d"}[k] % n)
-	if int(md.get("start_pick", 0)) > 0:
-		sp.append("시작 카드 +1")
+	if int(md.get("revive", 0)) > 0:
+		sp.append("부활 %d번" % int(md.revive))
 	var parts: Array[String] = []
 	if not sp.is_empty():
 		parts.append("성소: " + "  ".join(sp))
@@ -1845,7 +1895,7 @@ func _mark_stage_base() -> void:
 	_boss_t0 = -1.0
 	_stage_base.clear()
 	for p in players:
-		_stage_base[p.peer_id] = {"gold": p.gold_earned, "level": p.level, "dmg": p.dmg_taken, "downs": p.downs}
+		_stage_base[p.peer_id] = {"gold": p.gold_earned, "level": p.level, "dmg": p.dmg_taken, "downs": p.downs, "xp": p.xp}
 
 
 static func _mmss(t: float) -> String:
@@ -1867,6 +1917,8 @@ func _stage_result_for(p: Player, bonus: int) -> Dictionary:
 		"kills": kills - _stage_kills0, "gold": p.gold_earned - int(b.gold), "bonus_gold": bonus,
 		"level": p.level, "levels_gained": p.level - int(b.level), "dmg_taken": int(p.dmg_taken - float(b.dmg)),
 		"downs": p.downs - int(b.downs), "class_name": p.cdef.name, "party": party,
+		# 캐릭터 경험치 막대 (2026-12-10: 예전 직업 숙련 막대 대신)
+		"hxp0": int(b.get("xp", 0)), "hxp": p.xp, "hxp_need": p.xp_next,
 	}
 
 
@@ -1890,15 +1942,15 @@ func _maybe_show_result(st: Dictionary) -> void:
 		result_ui.done.connect(func() -> void: shop_ui.input_enabled = true)
 	var res: Dictionary = (r as Dictionary).duplicate(true)
 	if not Save.disabled:
-		var c := Save.cls(local_player.class_id)
 		res.coins = _stage_grant[0]
-		res.xp = _stage_grant[1]
 		res.coins_total = int(Save.data.coins)
-		res.class_lv = int(c.level)
-		res.class_xp = int(c.xp)
-		res.class_need = Meta.class_xp_need(int(c.level))
-		res.class_lv_from = _stage_grant[2]
 		res.best_stage_new = _stage_best_new
+	# 아래 막대 = 캐릭터 레벨·경험치 (예전 직업 숙련 대신, 2026-12-10)
+	res.class_lv = int(res.get("level", local_player.level))
+	res.class_lv_from = res.class_lv - int(res.get("levels_gained", 0))
+	res.class_xp = int(res.get("hxp", local_player.xp))
+	res.class_need = int(res.get("hxp_need", local_player.xp_next))
+	res.xp = maxi(res.class_xp - int(res.get("hxp0", 0)), 0) if res.class_lv_from == res.class_lv else 0
 	shop_ui.input_enabled = false
 	result_ui.open(res)
 
@@ -1927,12 +1979,10 @@ func _reward_summary() -> String:
 	if Save.disabled or local_player == null:
 		return ""
 	var id := local_player.class_id
-	var c := Save.cls(id)
-	var lv: int = c.level
-	var s := "── 이번 판 보상 (저장됨) ──\n해골 금화 +%d   (보유 %d)\n%s 숙련 +%d   직업 Lv %d  (%d / %d)" % [
-		_run_coins, int(Save.data.coins), ClassDefs.DEFS[id].name, _run_xp, lv, int(c.xp), Meta.class_xp_need(lv)]
-	if _run_lv0 >= 0 and lv > _run_lv0:
-		s += "\n직업 레벨 %d → %d!  메뉴의 '성장'에서 스킬트리를 찍으세요" % [_run_lv0, lv]
+	var s := "── 이번 판 보상 (저장됨) ──\n해골 금화 +%d   (보유 %d)\n%s  Lv %d  (%d / %d)" % [
+		_run_coins, int(Save.data.coins), ClassDefs.DEFS[id].name, local_player.level, local_player.xp, local_player.xp_next]
+	if local_player.pending_levels > 0:
+		s += "\n남은 스킬 포인트 %d · 메뉴 '성장'이나 게임 중 K 스킬 트리에서 찍으세요" % local_player.pending_levels
 	return s
 
 
@@ -1952,6 +2002,7 @@ func _grant_stage_rewards(st_no := -1) -> String:
 		_run_lv0 = int(Save.cls(local_player.class_id).level)
 	var lv_from := int(Save.cls(local_player.class_id).level)
 	_stage_best_new = not Save.disabled and st_no > int(Save.data.stats.get("best_stage", 0))
+	_save_hero()
 	var line := _add_run_reward(Save.grant(local_player.class_id, dt, dk, dg, false, false, time - _run_t0, st_no, DIFFS[difficulty].xp))
 	_stage_grant = [int(Save.last_grant[0]), int(Save.last_grant[1]), lv_from] if line != "" else [0, 0, lv_from]
 	return line
@@ -1970,7 +2021,7 @@ func _on_enemy_killed(pos: Vector2, kind: String, xp: int, elite: bool) -> void:
 		boss_spawned = false
 		hud.toast("%s 처치!" % def.name)
 		for p in players:
-			p.add_gold(50 + 10 * stage_no)
+			p.add_gold(50 + 10 * rung())
 			# 보스 전리품: 사람마다 영웅 이상 장비 하나 (AI 동료는 받지 않음)
 			# 판 난수(GameRng)를 건드리지 않게 따로 굴린다 (협동 동기화·시드 재현 유지)
 			var remote := _online and not p.has_meta("leave_t") and p.peer_id in multiplayer.get_peers()
@@ -1978,7 +2029,7 @@ func _on_enemy_killed(pos: Vector2, kind: String, xp: int, elite: bool) -> void:
 				continue
 			var lr := RandomNumberGenerator.new()
 			lr.seed = hash([GameRng.run_seed, stage_no, p.peer_id, kills])
-			var loot := Equipment.boss_loot(stage_no, lr)
+			var loot := Equipment.boss_loot(rung(), lr, p.level, p.class_id)
 			if loot.is_empty():
 				continue
 			if p == local_player:
@@ -2040,15 +2091,11 @@ func open_chest(p: Player) -> void:
 		hud.awaken_show(aw_w.id)
 		print("[game] awaken %s t=%.0f" % [aw_w.id, time])
 		return
-	var n := 1 + (1 if GameRng.rng.randf() < 0.5 else 0) + (1 if GameRng.rng.randf() < 0.2 else 0)
-	var got: Array[String] = []
-	for k in n:
-		var opts := Upgrades.roll(p, 1, GameRng.rng)
-		p.apply_upgrade(opts[0])
-		got.append(opts[0].name)
+	# 스킬 트리 (2026-12-10): 무작위 강화 대신 스킬 포인트 +1 (각성은 그대로)
+	p.pending_levels += 1
 	p.add_gold(20)
 	fx.level_up_burst(p.position)
-	hud.toast("보물 상자: " + ", ".join(got))
+	p._tell("보물 상자: 스킬 포인트 +1 · 금화 +20  [K 스킬 트리]")
 
 
 # ---------------------------------------------------------------- 레벨업
@@ -2059,9 +2106,10 @@ func open_chest(p: Player) -> void:
 func _preset_for(p: Player) -> Array:
 	if p != local_player:
 		return []
-	if not _preset_arg.is_empty():
-		return Array(_preset_arg)
-	return Save.preset(p.class_id)
+	# 시작 스킬 지정은 없앴다 (2026-12-10, 사용자: "이제 게임 시작할때 시작 스킬 지정도 필요 없는거 아냐?"):
+	# 캐릭터가 판이 끝나도 남고 포인트는 스킬 트리에서 직접 찍으므로, 저장된 지정으로 포인트를 대신 쓰지 않는다.
+	# 시험용 --preset= 만 남긴다
+	return Array(_preset_arg)
 
 
 ## [시작 무기, 지정한 무기...]. 지정이 없으면 빈 배열
@@ -2096,117 +2144,125 @@ func _auto_preset(p: Player) -> bool:
 
 
 func _check_levelups() -> void:
-	# AI 파티원은 멈추지 않고 바로 고른다 (내 카드 고르기 창이 열려 있어도)
+	# 스킬 트리 (2026-12-10): 레벨업으로 멈추지 않는다. 포인트가 쌓이고 K(또는 화면 버튼)로 트리를 열어 찍는다.
+	# AI 파티원·자동 플레이는 바로 자동 배분
 	for q in players:
-		if q != local_player and q.autoplay and q.alive:
-			while q.pending_levels > 0:
-				_apply_choice(q, Upgrades.roll(q, 3, GameRng.rng)[0])
-	if level_ui.is_open():
+		if q.pending_levels <= 0 or not q.alive:
+			continue
+		if q == local_player:
+			if _auto_preset(q):
+				continue
+			if _autoplay and not _manual_cards:
+				_auto_spend(q)
+		elif q.autoplay:
+			_auto_spend(q)
+
+
+## 자동 배분 (봇·AI 동료·자동 플레이): 트리 규칙 안에서 가중치로 하나씩. 찍을 데가 없으면 포인트를 남긴다
+func _auto_spend(p: Player) -> void:
+	var guard := 0
+	while p.pending_levels > 0 and guard < 200:
+		guard += 1
+		var o: Dictionary = Upgrades.roll(p, 1, GameRng.rng)[0]
+		if not o.kind in ["weapon", "passive", "train"]:
+			break
+		if o.kind == "train" and Upgrades.lock_reason(p, "train", o.id) != "":
+			break
+		_apply_choice(p, o)
+
+
+## 스킬 트리 열기 (K · 화면의 스킬 포인트 버튼). 혼자면 멈추고, 협동은 멈추지 않는다
+func open_tree() -> void:
+	if local_player == null or skill_ui.is_open():
 		return
-	var p := local_player
+	if state == State.SHOP:
+		# 정비 중에도 같은 스킬 트리 (예전 성장 트리 화면 대신, 2026-12-10 트리 합치기). 닫으면 정비 화면으로 돌아간다
+		_close_bag()
+		shop_ui.close()
+		_tree_from_shop = true
+	elif state != State.RUNNING or hud.overlay_visible():
+		return
+	if is_client():
+		Net.req_tree.rpc_id(1)
+		return
+	if not _online and not get_tree().paused:
+		get_tree().paused = true
+		_tree_paused = true
+	skill_ui.hero_lv = local_player.level
+	skill_ui.open(Upgrades.tree_nodes(local_player), local_player.pending_levels)
+
+
+func _on_skill_tree_closed() -> void:
+	if _tree_paused:
+		_tree_paused = false
+		get_tree().paused = false
+	if _tree_from_shop:
+		_tree_from_shop = false
+		if state == State.SHOP:
+			if is_client():
+				if not _shop_state.is_empty():
+					shop_ui.open(_shop_state)
+			else:
+				_push_shop()
+
+
+func _on_tree_spend(id: String) -> void:
+	if is_client():
+		Net.req_spend.rpc_id(1, id)
+		return
+	_spend_point(local_player, id)
+	skill_ui.refresh(Upgrades.tree_nodes(local_player), local_player.pending_levels)
+
+
+## 포인트 하나를 이 칸에 (방장이 검사: 포인트·잠금·칸 상한). 찍었으면 true
+func _spend_point(p: Player, id: String) -> bool:
 	if p == null or p.pending_levels <= 0 or not p.alive:
+		return false
+	# 특성 (성장 트리 노드): 비용만큼 포인트를 쓰고 효과를 다시 합친다
+	if not Meta.find_node(p.class_id, id).is_empty():
+		if Upgrades.talent_lock(p, id) != "":
+			return false
+		var f := Meta.find_node(p.class_id, id)
+		p.pending_levels -= int(Meta.COST[f[1]])
+		p.talents.append(id)
+		p.refresh_mods(Meta.mods_for(p.class_id, {"nodes": p.talents, "sanct": p.sanct_lo}))
+		fx.level_up_burst(p.position)
+		print("[tree] peer=%d talent %s -> sp=%d" % [p.peer_id, id, p.pending_levels])
+		return true
+	var o := Upgrades.spend_option(p, id)
+	if o.is_empty():
+		return false
+	_apply_choice(p, o)
+	fx.level_up_burst(p.position)
+	print("[tree] peer=%d spend %s -> sp=%d" % [p.peer_id, id, p.pending_levels])
+	return true
+
+
+func on_remote_tree(peer: int) -> void:
+	var p := player_by_peer(peer)
+	if p != null:
+		Net.tree_state.rpc_id(peer, Upgrades.tree_nodes(p), p.pending_levels)
+
+
+func on_remote_spend(peer: int, id: String) -> void:
+	var p := player_by_peer(peer)
+	if p == null:
 		return
-	if _auto_preset(p):
+	if id == "":
+		_auto_spend(p)
 		return
-	_choosing = p
-	var opts := Upgrades.roll(p, 3, GameRng.rng)
-	if _autoplay and not _manual_cards:
-		if Save.test_meta.begins_with("max") and _meta_test == 0:
-			_meta_test = 1
-			level_ui.set_meta("opts", opts)
-			_reroll(p)
-			_banish(p, 0)
-			opts = level_ui.get_meta("opts")
-			level_ui.close()
-			print("[meta] solo reroll/banish ok rerolls=%d banishes=%d banned=%s" % [p.rerolls, p.banishes, str(p.banned.keys())])
-		_apply_choice(p, opts[0])
+	_spend_point(p, id)
+	Net.tree_state.rpc_id(peer, Upgrades.tree_nodes(p), p.pending_levels)
+
+
+## 참가자: 방장이 보낸 트리
+func on_tree_state(nodes: Array, sp: int) -> void:
+	if state != State.RUNNING and state != State.SHOP:
 		return
-	get_tree().paused = true
-	level_ui.open(opts, "", p.rerolls, p.banishes)
-	level_ui.set_meta("opts", opts)
-
-
-## 레벨업 카드 다시 뽑기 (성소). 협동 참가자는 방장에게 요청한다
-func _on_card_reroll() -> void:
-	if is_client():
-		Net.req_reroll.rpc_id(1)
-		return
-	_reroll(local_player if _online else _choosing)
-
-
-## 카드 지우기: 그 카드는 이 판에 다시 나오지 않고, 그 자리만 새로 뽑는다
-func _on_card_banish(i: int) -> void:
-	if is_client():
-		Net.req_banish.rpc_id(1, i)
-		return
-	_banish(local_player if _online else _choosing, i)
-
-
-func _cur_opts(p: Player) -> Array:
-	return p.choosing_opts if _online else level_ui.get_meta("opts", [])
-
-
-func _show_opts(p: Player, opts: Array) -> void:
-	if _online:
-		p.choosing_opts = opts
-		p.choose_t = 6.0
+	if skill_ui.is_open():
+		skill_ui.refresh(nodes, sp)
 	else:
-		level_ui.set_meta("opts", opts)
-	if p == local_player:
-		level_ui.open(opts, "", p.rerolls, p.banishes)
-	elif not p.autoplay:
-		Net.offer_cards.rpc_id(p.peer_id, opts, [p.rerolls, p.banishes])
-
-
-func _reroll(p: Player) -> void:
-	if p == null or p.rerolls <= 0 or _cur_opts(p).is_empty():
-		return
-	p.rerolls -= 1
-	print("[meta] reroll peer=%d left=%d" % [p.peer_id, p.rerolls])
-	_show_opts(p, Upgrades.roll(p, 3, GameRng.rng))
-
-
-func _banish(p: Player, i: int) -> void:
-	if p == null or p.banishes <= 0:
-		return
-	var opts: Array = _cur_opts(p).duplicate()
-	if i < 0 or i >= opts.size():
-		return
-	var o: Dictionary = opts[i]
-	if not o.kind in ["weapon", "passive"]:
-		return
-	p.banishes -= 1
-	p.banned[o.id] = true
-	var shown := {}
-	for k: Dictionary in opts:
-		shown[k.id] = true
-	opts[i] = Upgrades.roll(p, 1, GameRng.rng, shown)[0]
-	print("[meta] banish peer=%d id=%s left=%d" % [p.peer_id, o.id, p.banishes])
-	_show_opts(p, opts)
-
-
-func on_remote_reroll(id: int) -> void:
-	var p := player_by_peer(id)
-	if p != null and p.choose_t > 0.0:
-		_reroll(p)
-
-
-func on_remote_banish(id: int, i: int) -> void:
-	var p := player_by_peer(id)
-	if p != null and p.choose_t > 0.0:
-		_banish(p, i)
-
-
-func _on_card_chosen(i: int) -> void:
-	if is_client():
-		Net.pick_card.rpc_id(1, i)
-		return
-	if _online:
-		_pick_card(local_player, i)
-		return
-	var opts: Array = level_ui.get_meta("opts")
-	_apply_choice(_choosing, opts[i])
-	get_tree().paused = false
+		skill_ui.open(nodes, sp)
 
 
 func _apply_choice(p: Player, opt: Dictionary) -> void:
@@ -2239,6 +2295,11 @@ func _end(win: bool, reason := "") -> void:
 	var body := ("%d스테이지 완주%s   " % [MAX_STAGE, from] if win else "스테이지 %d 도달%s   " % [stage_no, from]) + "생존 시간 %s   레벨 {lv}   처치 %d{rw}" % [t, kills]
 	var title := "완주!" if win else (reason if reason != "" else "쓰러졌습니다")
 	var col := GD_COLOR if win else Color(1.0, 0.35, 0.5)
+	if _online and not is_client():
+		# 참가자 캐릭터를 각자 저장하게 보낸다 (쩔: 강한 방장 판에 따라가 얻은 레벨도 남는다)
+		for q in players:
+			if q != local_player and q.peer_id in multiplayer.get_peers():
+				Net.hero_sync.rpc_id(q.peer_id, q.to_hero())
 	if _online:
 		Net.game_over.rpc(title, body + "\n방장이 다시 시작하면 함께 시작합니다 · 방으로를 누르면 방에서 기다립니다", col)
 	Music.play("")
@@ -2263,6 +2324,43 @@ func bank_progress() -> String:
 	return ""
 
 
+## 내 캐릭터를 저장 (정비·판 끝). 참가자 쪽 캐릭터는 무기가 없는 꼭두각시라 방장이 보내 준 것으로 따로 (협동 단계에서)
+func _save_hero() -> void:
+	# 참가자는 방장이 끊기면 is_client() 가 거짓이 되므로 peer_id 로도 본다 (방장은 늘 1)
+	if local_player == null or is_client() or _smoke or (_online and local_player.peer_id != 1):
+		return
+	Save.put_hero(local_player.class_id, local_player.to_hero())
+
+
+## 참가자: 방장이 보내 준 내 캐릭터를 저장하고, 오른 레벨만큼 직업 숙련을 받는다 (방장 쪽은 레벨업 때 바로 받는다)
+func on_hero_sync(h: Dictionary) -> void:
+	if local_player == null or h.is_empty() or (not is_client() and local_player.peer_id == 1):
+		return
+	var cls := local_player.class_id
+	var lv0 := Save.hero_level(cls) if not Save.hero(cls).is_empty() else 1
+	var lv1 := int(h.get("level", lv0))
+	var up := 0
+	for lv in range(lv0 + 1, lv1 + 1):
+		up += Save.add_class_xp(cls, level_class_xp(lv))
+	Save.put_hero(cls, h)
+	print("[hero] client sync class=%s lv %d->%d weapons=%d class_up=%d" % [cls, lv0, lv1, Array(h.get("weapons", [])).size(), up])
+
+
+
+## 판 중 레벨업마다 직업 숙련 (2026-12-10, 사용자: "게임 중에 레벨이 오르면 찍은 스킬이 성장 트리에 반영" → 판 중에 트리 포인트).
+## 오른 레벨이 높을수록 조금 더. 난이도 숙련 배율을 곱한다. 직업 레벨이 오르면 정비에서 바로 찍을 수 있다
+func level_class_xp(lv: int) -> int:
+	return int(round((8.0 + 1.5 * lv) * float(DIFFS[difficulty].xp)))
+
+
+func _on_level_class_xp(p: Player) -> void:
+	if p != local_player or _smoke:
+		return
+	var up := Save.add_class_xp(p.class_id, level_class_xp(p.level))
+	if up > 0:
+		pass # 직업 숙련은 이제 포인트를 주지 않는다 (2026-12-10 트리 합치기: 포인트는 캐릭터 레벨업)
+
+
 ## 판 보상 (해골 금화, 직업 숙련). 방장·참가자 모두 자기 컴퓨터에서 한 번만 받는다.
 func _grant_rewards(win: bool) -> String:
 	if _rewarded or local_player == null or _smoke:
@@ -2270,6 +2368,7 @@ func _grant_rewards(win: bool) -> String:
 	_rewarded = true
 	if _run_lv0 < 0:
 		_run_lv0 = int(Save.cls(local_player.class_id).level)
+	_save_hero()
 	return _add_run_reward(Save.grant(local_player.class_id, time - _granted_t, kills - _granted_kills,
 		local_player.gold_earned - _granted_gold, win, true, time - _run_t0, stage_no, DIFFS[difficulty].xp))
 
@@ -2298,16 +2397,21 @@ func _unhandled_input(ev: InputEvent) -> void:
 		_to_menu()
 		return
 	# 혼자 할 때 일시정지 중 R: 처음부터 다시
-	if not _online and get_tree().paused and not level_ui.is_open() and ev is InputEventKey and ev.pressed and ev.physical_keycode == KEY_R:
+	if not _online and get_tree().paused and ev is InputEventKey and ev.pressed and ev.physical_keycode == KEY_R:
 		restart()
 		return
 	if hud.skills_visible():
 		# 내 스킬 화면: Esc·K 로 돌아가고, 다른 입력(클릭으로 계속하기 등)은 막는다
-		if ev.is_action_pressed("pause") or (ev is InputEventKey and ev.pressed and ev.keycode == KEY_K):
+		if ev.is_action_pressed("pause") or (ev is InputEventKey and ev.pressed and ev.keycode == KEY_J):
 			hud.skills_back()
 			get_viewport().set_input_as_handled()
 		return
+	if skill_ui.is_open():
+		return # 스킬 트리가 입력을 받는다
 	if ev is InputEventKey and ev.pressed and not ev.echo and ev.keycode == KEY_K and state == State.RUNNING:
+		open_tree()
+		return
+	if ev is InputEventKey and ev.pressed and not ev.echo and ev.keycode == KEY_J and state == State.RUNNING:
 		show_skills()
 		return
 	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
@@ -2316,7 +2420,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 			return
 		if get_tree().paused:
 			mouse_move = false
-			if left_click and not level_ui.is_open():
+			if left_click:
 				toggle_pause()
 			return
 		# 터치를 흉내 낸 마우스는 이동에 쓰지 않는다 (터치는 조이스틱으로 움직인다)
@@ -2406,7 +2510,6 @@ func show_skills() -> void:
 		return
 	if not _online and not get_tree().paused:
 		toggle_pause() # 멈추고 (일시정지 화면은 아래에서 내 스킬로 바뀐다)
-	level_ui.visible = false
 	var back := func() -> void:
 		if _online:
 			toggle_pause() # 도움말 다시
@@ -2419,37 +2522,32 @@ func show_skills() -> void:
 		hud.show_skills(Upgrades.skill_sheet(local_player), back)
 
 
-## 협동 도움말 닫기 (숨겨 둔 레벨업 카드를 다시 보인다)
+## 협동 도움말 닫기
 func _close_help() -> void:
 	hud.hide_overlay()
-	level_ui.visible = true
 
 
 func toggle_pause() -> void:
 	if _online:
-		# 온라인은 멈추지 않는다. 도움말만 켜고 끈다. (레벨업 카드가 떠 있으면 잠깐 숨긴다)
+		# 온라인은 멈추지 않는다. 도움말만 켜고 끈다
 		if hud.overlay_visible():
 			hud.hide_overlay()
-			level_ui.visible = true
 		else:
-			level_ui.visible = false
 			var btns: Array = [["닫기", CY_COLOR, _close_help], ["내 스킬", GD_COLOR, show_skills]]
 			if Net.is_authority():
 				btns.append(["처음부터 다시 (모두)", GD_COLOR, restart])
 			btns.append(["소리 끄기" if Sfx.enabled else "소리 켜기", MENU_COLOR, _toggle_sound])
 			btns.append(["메뉴로 나가기", MENU_COLOR, _to_menu])
-			hud.show_overlay("도움말 (게임은 계속 진행 중)", "Esc: 닫기   M: 메뉴로 나가기\n\n키보드  이동 WASD / 방향키   궁극기 Q   순간이동 Space   카드 1·2·3\n마우스  왼쪽 버튼을 누른 채로 이동   궁극기 오른쪽 클릭   카드 클릭\n쓰러진 동료 곁에 3초 서 있으면 일으킵니다 (사제는 1.5초)", GD_COLOR, btns)
+			hud.show_overlay("도움말 (게임은 계속 진행 중)", "Esc: 닫기   M: 메뉴로 나가기\n\n키보드  이동 WASD / 방향키   궁극기 Q   순간이동 Space   물약 H   스킬 트리 K   내 스킬 J\n마우스  왼쪽 버튼을 누른 채로 이동   궁극기 오른쪽 클릭\n쓰러진 동료 곁에 3초 서 있으면 일으킵니다 (사제는 1.5초)", GD_COLOR, btns)
 		return
 	if state != State.RUNNING:
 		return
 	var on := not get_tree().paused
-	# 레벨업 카드 중에도 일시정지할 수 있다: 카드는 잠깐 숨겼다가 계속하면 다시 보인다
-	level_ui.visible = not on
 	get_tree().paused = on
 	Music.set_paused_duck(on)
 	mouse_move = false
 	if on:
-		hud.show_overlay("일시정지", "Esc: 계속하기   R: 처음부터 다시   M: 메뉴로\n\n키보드  이동 WASD / 방향키   궁극기 Q   순간이동 Space   카드 1·2·3\n마우스  왼쪽 버튼을 누른 채로 이동   궁극기 오른쪽 클릭   카드 클릭", GD_COLOR, [
+		hud.show_overlay("일시정지", "Esc: 계속하기   R: 처음부터 다시   M: 메뉴로\n\n키보드  이동 WASD / 방향키   궁극기 Q   순간이동 Space   물약 H   스킬 트리 K   내 스킬 J\n마우스  왼쪽 버튼을 누른 채로 이동   궁극기 오른쪽 클릭", GD_COLOR, [
 			["계속하기", CY_COLOR, toggle_pause], ["내 스킬", GD_COLOR, show_skills], ["처음부터 다시", GD_COLOR, restart],
 			["소리 끄기" if Sfx.enabled else "소리 켜기", MENU_COLOR, _toggle_sound], ["메뉴로", MENU_COLOR, _to_menu]])
 	else:
