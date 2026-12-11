@@ -6,7 +6,7 @@ config_version=5
 [application]
 
 config/name="KOKO"
-config/version="0.5.0-dev9"
+config/version="0.5.0-dev10"
 config/description="KOKO: 온라인 협동 호드 서바이벌 로그라이트"
 run/main_scene="res://scenes/menu/menu.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")

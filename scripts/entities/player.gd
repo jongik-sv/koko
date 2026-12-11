@@ -369,8 +369,16 @@ func cooldown_mult() -> float:
 	return pow(0.94, _p("wisdom")) / (1.0 + buff("haste") + buff("all") * 0.5 + m("haste"))
 
 
+## 범위는 +50% 넘는 몫을 절반만 친다 (2026-12-11, 사용자: "강령술사의 범위가 너무 넓은것 같은데 화면의 거의 다 차지한다").
+## Lv 74 강령술사: 패시브 +50%, 단련 +30%, 장비 +60% = +140% → 죽음의 장막 반경 282px (화면 640×360 을 거의 덮음)
+const AREA_SOFT := 0.5
+
+
 func area() -> float:
-	return 1.0 + 0.1 * _p("area") + buff("area") + buff("all") * 0.5 + m("area")
+	var b := 0.1 * _p("area") + buff("area") + buff("all") * 0.5 + m("area")
+	if b > AREA_SOFT:
+		b = AREA_SOFT + (b - AREA_SOFT) * 0.5
+	return 1.0 + b
 
 
 func amount() -> int:
@@ -602,6 +610,10 @@ func take_damage(amount: float) -> void:
 			game.fx.react_text(position + Vector2(0, -34), "회피", Color(0.7, 1.0, 1.0))
 		return
 	var a: float = amount * game.difficulty_dmg() * (1.0 - armor())
+	# AI 동료는 장비·단련이 없어 등급 피해 배율(RANK_DMG)을 빼고, 등급마다 3배 더 덜 받는다 (사다리 시각 몫으로 피해가 더 오르므로)
+	# (2026-12-11, 사용자: "AI 파티원도 금방 죽어". 어려움 8 AI 기사: 등급 배율만 빼면 5분에 8번, ×1.5 더 빼도 5번 쓰러짐. 보통 8 은 0번)
+	if follow != null and game.has_method("rank_dmg"):
+		a /= game.rank_dmg() * (1.0 + 2.0 * game.ladder_rank())
 	a *= 1.0 + (0.1 if st_shock_t > 0.0 else 0.0) + (0.15 if st_vuln_t > 0.0 else 0.0)
 	if shield > 0.0:
 		var absorbed := minf(shield, a)
@@ -956,7 +968,18 @@ func _on_enemy_killed(pos: Vector2, _kind: String, _xp: int, _elite: bool) -> vo
 		return
 	if pos.distance_squared_to(position) < 160.0 * 160.0 and GameRng.rng.randf() < 0.04:
 		if game.minions.count_for(self) < 6 + minion_bonus() + _p("multi") * 2:
-			game.minions.summon(self, pos, 6.0 * duration(), 10.0 * might() * (1.0 + level * 0.05))
+			game.minions.summon(self, pos, 6.0 * duration(), 10.0 * might() * (1.0 + ult_lv() * 0.05))
+
+
+## 궁극기·하수인 피해에 쓰는 레벨 (2026-12-11). 캐릭터가 판이 끝나도 남아 Lv 100 까지 오르는데, 궁극기 공식은
+## 레벨에 비례하고 might() 에도 레벨 보너스가 있어 두 번 곱해졌다 (Lv 74 강령술사: 해골 기사 ×4, 뼈의 폭풍 ×2 → 어려움이 너무 쉬움).
+## 무기가 8레벨에서 멈추듯 공식 몫은 ULT_LV_CAP 에서 멈춘다. 그 뒤는 might() 의 레벨 보너스(+1%/Lv)만 오른다
+const ULT_LV_CAP := 40
+const LEGION_TIME := 6.0
+
+
+func ult_lv() -> int:
+	return mini(level, ULT_LV_CAP)
 
 
 func cast_ult() -> void:
@@ -1007,12 +1030,13 @@ func cast_ult() -> void:
 					p.heal(p.max_hp * 0.15 * (Game.AI_HEAL if follow != null else 1.0))
 			line = "2초 동안 빛기둥 %d개가 강한 적부터 내리꽂힘" % int(RADIANT_TIME / RADIANT_GAP)
 		"legion":
-			ult_total = 10.0
+			# 2026-12-11 사용자: "74 강령술사 어려움 하는데 너무 쉽게 … 궁극기도 너무 길어" → 10초 → 6초, 대신 피해 34 → 45.
+			# 해골 기사 수명도 궁극기 지속(성장 ult_time)을 따른다
+			ult_total = LEGION_TIME
 			for k in 10:
 				var at := position + Vector2.RIGHT.rotated(TAU * k / 10.0) * 40.0
-				# 2026-12-10 사용자: "강령술사는 올려야" → 해골 기사 피해 24 → 34
-				game.minions.summon(self, at, 10.0, 34.0 * might() * (1.0 + level * 0.04), true)
-			line = "강력한 해골 기사 10기가 10초 동안 싸웁니다"
+				game.minions.summon(self, at, LEGION_TIME * (1.0 + m("ult_time")), 45.0 * might() * (1.0 + ult_lv() * 0.04), true)
+			line = "강력한 해골 기사 10기가 %d초 동안 싸웁니다" % int(LEGION_TIME)
 	# 성장: 궁극기 지속 증가 (버프·무적 시간도 같이 늘린다)
 	var ext := m("ult_time")
 	if ext > 0.0:
@@ -1051,7 +1075,7 @@ func _cap_on_ult() -> void:
 			game.enemies.dmg_tag = "궁극:폭발"
 			game.enemies.in_radius(position, 170.0, near)
 			for e: EnemyManager.Enemy in near:
-				game.enemies.damage(e, (40.0 + 9.0 * level) * might(), position, 60.0, true, false, self, el, false)
+				game.enemies.damage(e, (40.0 + 9.0 * ult_lv()) * might(), position, 60.0, true, false, self, el, false)
 			game.fx.explosion(position, 170.0)
 			game.fx.ring(position, 170.0, col, 0.6)
 			game.fx.shake(5.0)
@@ -1079,7 +1103,7 @@ func _ult_tick(delta: float) -> void:
 				for k in 2:
 					var at := t.pos + Vector2(GameRng.rng.randf_range(-14.0, 14.0), 0.0)
 					game.projectiles.fire(BONE_TEX, at + Vector2(0, -BONE_DROP), Vector2(0, BONE_DROP / 0.2), {
-						"dmg": (12.0 + 3.0 * level) * might(), "radius": 7.0, "pierce": 0, "explode_r": 26.0 * (1.0 + m("area")),
+						"dmg": (12.0 + 3.0 * ult_lv()) * might(), "radius": 7.0, "pierce": 0, "explode_r": 26.0 * (1.0 + m("area")),
 						"life": 0.21, "scale": 0.5, "color": Color(2.0, 2.0, 1.7), "knock": 30.0,
 						"owner": self, "crit": crit_chance(), "elem": Elem.PHYS})
 				game.enemies.dmg_tag = "궁극기"
@@ -1087,7 +1111,7 @@ func _ult_tick(delta: float) -> void:
 				var pts: Array[Vector2] = [t.pos + Vector2(0, -70), t.pos]
 				game.fx.lightning(pts, Elem.COLOR.get(el, Color.WHITE) * 2.0)
 				game.enemies.dmg_tag = "궁극:폭풍"
-				game.enemies.damage(t, (12.0 + 3.0 * level) * might(), t.pos, 0.0, false, false, self, el)
+				game.enemies.damage(t, (12.0 + 3.0 * ult_lv()) * might(), t.pos, 0.0, false, false, self, el)
 				game.enemies.dmg_tag = "궁극기"
 	if cdef.ult == "radiant_fall":
 		_radiant_tick(delta)
@@ -1170,7 +1194,7 @@ func _citadel_tick(delta: float) -> void:
 	_guard_allies(false)
 	game.enemies.in_radius(position, CITADEL_SLAM_R, _tmp)
 	# 2026-12-10 사용자: "궁극기 자체가 너무 쎄더라. 궁극기 데미지를 좀 낮춰야" → (16 + 3×레벨) 에서 약 1/3 낮춤
-	var base := (10.0 + 2.0 * level) * might()
+	var base := (10.0 + 2.0 * ult_lv()) * might()
 	for e: EnemyManager.Enemy in _tmp.duplicate():
 		var crit: bool = GameRng.rng.randf() < crit_chance()
 		game.enemies.damage(e, base * (2.0 if crit else 1.0), position, 0.0, crit, false, self, Elem.PHYS)
@@ -1203,7 +1227,7 @@ func _radiant_tick(delta: float) -> void:
 	game.fx.play("rx_judgment", at, 1.7, gold, 16.0, true, 0.0, 34.0)
 	game.fx.play("ult2_sanctuary_pillar", at, 0.55, Color(2.1, 1.1, 0.4), 18.0, true, 0.0, 26.0)
 	game.fx.ring(at, RADIANT_R, Elem.COLOR[Elem.HOLY], 0.3)
-	var base := (42.0 + 2.5 * level) * might()
+	var base := (42.0 + 2.5 * ult_lv()) * might()
 	game.enemies.in_radius(at, RADIANT_R, _tmp)
 	if not _tmp.has(target):
 		_tmp.append(target)
@@ -1257,7 +1281,7 @@ func _doom_tick() -> void:
 
 
 func _doom_toll(last: bool) -> void:
-	var base := (34.0 + 2.0 * level) * might() * (2.5 if last else 1.0)
+	var base := (34.0 + 2.0 * ult_lv()) * might() * (2.5 if last else 1.0)
 	game.enemies.in_radius(position, DOOM_R, _tmp)
 	for e: EnemyManager.Enemy in _tmp.duplicate():
 		var crit: bool = GameRng.rng.randf() < crit_chance()

@@ -40,7 +40,8 @@ func summon(owner: Node2D, pos: Vector2, life: float, dmg: float, big := false) 
 	m.slot = GameRng.rng.randf() * TAU
 	m.sprite = _pool.pop_back() if not _pool.is_empty() else _new_sprite()
 	m.sprite.show()
-	m.sprite.scale = Vector2.ONE * (0.62 if big else 0.45)
+	# 2026-12-11 사용자: "하수인이 너무 작아서 보이지도 않아" → 0.45 → 0.75 (적 해골 0.55 보다 크게), 해골 기사 0.62 → 1.0
+	m.sprite.scale = Vector2.ONE * (1.0 if big else 0.75)
 	m.sprite.self_modulate = Color(0.8, 1.9, 0.9) if big else Color(0.6, 1.4, 0.7)
 	m.sprite.position = pos
 	active.append(m)

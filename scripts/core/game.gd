@@ -377,7 +377,19 @@ func party_dmg() -> float:
 
 
 func party_tough() -> float:
-	return party_size() * _party_step(0.1, 0.0)
+	return party_hp_n() * _party_step(0.1, 0.0)
+
+
+## 적 체력에 세는 인원. 어려움부터는 AI 동료를 AI_POWER 명으로 센다 (2026-12-11 측정: 적 체력 ×4 에 AI 3명을 한 사람씩 세면
+## 강령술사 혼자 거의 다 잡는데 적은 4배 더 단단해서, 어려움 8 보스가 2분에 12% 밖에 안 깎였다). 쉬움·보통은 예전 그대로
+## 보스는 AI 동료를 아예 안 센다 (AI 0.45명으로 세도 어려움 8 보스가 2분에 25% 만 깎여 6분 넘게 걸림)
+func party_hp_n(boss := false) -> float:
+	if ladder_rank() <= 0:
+		return float(party_size())
+	var n := 0.0
+	for p in players:
+		n += (0.0 if boss else AI_POWER) if p.follow != null else 1.0
+	return maxf(n, 1.0)
 
 
 func party_xp() -> float:
@@ -425,18 +437,30 @@ func vtime() -> float:
 ## 10칸 뒤로는 칸마다 체력 ×1.03, 피해 ×1.02 (시각 몫 1 + vtime/300 이 따로 오른다)
 ## 등급 계단 RANK_STEP (2026-12-10 측정): 칸만 이어 붙이면 보통 10 ↔ 어려움 1, 어려움 10 ↔ 매우 어려움 1 이 거의 같았다
 ## (무적 자동 1분에 깎이는 체력 / 최대 체력: 기사 5.3 → 6.4, 마법사 5.8 → 5.4 · 기사 11.7 → 12.2, 마법사 10.1 → 9.9).
-## 사용자는 윗 등급 1단계가 아랫 등급 10단계보다 '더 어렵게' 를 원해서 등급마다 체력·피해 ×1.1 을 한 번 더 곱한다
-const RANK_STEP := 1.1
+## 2026-12-11 다시 (사용자: "지금 74 강령술사 어려움 하는데 너무 쉽게"): 위 1.1 은 장비·단련·성장이 없는 봇으로 잰 값이라 틀렸다.
+## 실제 캐릭터(Lv 55, 장비·단련 카드)는 어려움 1 보스를 15초에 잡고 체력이 전혀 안 깎였다 → 등급마다 적 체력(보스 포함)·피해를 따로 크게 곱한다.
+## [쉬움·보통, 어려움, 매우 어려움]
+## 2026-12-11 사용자 (×4·×2.2 를 해 보고): "우와 지금은 너무 어려운데" → 어려움 체력 ×2.5·피해 ×1.6, 매우 어려움 ×6·×2.4
+const RANK_HP := [1.0, 2.5, 6.0]
+const RANK_DMG := [1.0, 1.6, 2.4]
+
+
+func rank_hp() -> float:
+	return RANK_HP[mini(ladder_rank(), RANK_HP.size() - 1)]
+
+
+func rank_dmg() -> float:
+	return RANK_DMG[mini(ladder_rank(), RANK_DMG.size() - 1)]
 
 
 func stage_hp() -> float:
 	var r := rung()
-	return STAGE_HP[mini(r, MAX_STAGE) - 1] * pow(1.03, maxi(r - MAX_STAGE, 0)) * pow(RANK_STEP, ladder_rank())
+	return STAGE_HP[mini(r, MAX_STAGE) - 1] * pow(1.03, maxi(r - MAX_STAGE, 0)) * rank_hp()
 
 
 func stage_dmg() -> float:
 	var r := rung()
-	return STAGE_DMG[mini(r, MAX_STAGE) - 1] * pow(1.02, maxi(r - MAX_STAGE, 0)) * pow(RANK_STEP, ladder_rank())
+	return STAGE_DMG[mini(r, MAX_STAGE) - 1] * pow(1.02, maxi(r - MAX_STAGE, 0)) * rank_dmg()
 
 
 func stage_speed() -> float:
@@ -1329,9 +1353,9 @@ func _spawn_one(kind: String, pos: Vector2) -> void:
 	var m := _hp_mult()
 	var def: Dictionary = EnemyDefs.DEFS[kind]
 	if def.get("boss", false):
-		m = party_size() * DIFFS[difficulty].hp * boss_hp_scale(rung())
+		m = party_hp_n(true) * DIFFS[difficulty].hp * boss_hp_scale(rung()) * rank_hp()
 	elif def.get("elite", false):
-		m = party_size() * DIFFS[difficulty].hp * (0.6 + vtime() / 600.0) * stage_hp() * ELITE_HP
+		m = party_hp_n() * DIFFS[difficulty].hp * (0.6 + vtime() / 600.0) * stage_hp() * ELITE_HP
 	enemies.spawn(kind, clamp_arena(pos, 8.0), m)
 
 

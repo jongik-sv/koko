@@ -11,8 +11,12 @@ func setup(p: Node2D, g: Node) -> void:
 		g.enemies.enemy_killed.connect(_on_killed)
 
 
+## 반경 상한 MAX_R: 장막은 늘 켜져 있어 넓으면 화면 전체가 장판이 된다 (2026-12-11 사용자 요청)
+const MAX_R := 200.0 # 2026-12-11 사용자: "max 200 까지 하자"
+
+
 func radius() -> float:
-	return (58.0 + level * 4.0) * area()
+	return minf((58.0 + level * 4.0) * area(), MAX_R)
 
 
 func _on_killed(pos: Vector2, _kind: String, _xp: int, _elite: bool) -> void:
