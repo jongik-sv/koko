@@ -11,6 +11,7 @@ var _pool: Array[Sprite2D] = []
 var _tmp: Array = []
 
 
+## 2026-12-11 사용자: "화염장판이랑 독구름은 효율이 많이 낮네". 측정: 역병 안개 38k/분 (+중독 14k), 철퇴 59k → 피해 ×1.4 (2.5 + 1.25×레벨 → 3.5 + 1.75×레벨)
 func base_cooldown() -> float:
 	return 1.3 - level * 0.05
 
@@ -53,12 +54,12 @@ func update(delta: float) -> void:
 			c[4] = 0.5
 			game.enemies.in_radius(c[1], c[3], _tmp)
 			for e: EnemyManager.Enemy in _tmp.duplicate():
-				game.enemies.damage(e, dmg(2.5 + level * 1.25), Vector2.INF, 0.0, false, true, player, Elem.POISON)
+				game.enemies.damage(e, dmg(3.5 + level * 1.75), Vector2.INF, 0.0, false, true, player, Elem.POISON)
 
 
 func stats() -> Array:
 	return [
-		["중독", dmg(2.5 + level * 1.25) / 0.5, "/초"],
+		["중독", dmg(3.5 + level * 1.75) / 0.5, "/초"],
 		["반경", (22.0 + level * 2.0) * area() * aw(1.0, 1.3), "px"],
 		["지속", (3.0 + level * 0.2) * player.duration(), "초"],
 		["재사용", base_cooldown() * cd_mult(), "초"],

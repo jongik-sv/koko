@@ -19,6 +19,7 @@ func setup(p: Node2D, g: Node) -> void:
 		_patch_tex.append(load(FX2 + "wp_fire_patch_%d.png" % i))
 
 
+## 2026-12-11 사용자: "화염장판이랑 독구름은 효율이 많이 낮네". 측정(보통 10, 봇 8판): 불씨 등잔 28k/분 (화상 5k 더해도 33k), 철퇴 59k, 비전 화살 80k → 피해 ×1.6 (3 + 1.4×레벨 → 5 + 2.2×레벨)
 func base_cooldown() -> float:
 	return 0.9 - level * 0.04
 
@@ -71,7 +72,7 @@ func update(delta: float) -> void:
 			c[4] = 0.5
 			game.enemies.in_radius(c[1], c[3], _tmp)
 			for e: EnemyManager.Enemy in _tmp.duplicate():
-				game.enemies.damage(e, dmg(3.0 + level * 1.4), Vector2.INF, 0.0, false, true, player, Elem.FIRE)
+				game.enemies.damage(e, dmg(5.0 + level * 2.2), Vector2.INF, 0.0, false, true, player, Elem.FIRE)
 
 
 func cleanup() -> void:
@@ -89,7 +90,7 @@ func cleanup() -> void:
 
 func stats() -> Array:
 	return [
-		["화상", dmg(3.0 + level * 1.4) / 0.5, "/초"],
+		["화상", dmg(5.0 + level * 2.2) / 0.5, "/초"],
 		["반경", (16.0 + level * 1.6) * area(), "px"],
 		["지속", (2.2 + level * 0.15) * player.duration(), "초"],
 		["재사용", base_cooldown() * cd_mult(), "초"],
