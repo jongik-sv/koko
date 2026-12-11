@@ -81,7 +81,7 @@ func collect_all() -> void:
 	for p: Pickup in active:
 		if not p.alive:
 			continue
-		var pl: Node2D = game.nearest_player(p.pos)
+		var pl: Node2D = game.nearest_player(p.pos, p.kind == "chest") # 상자는 AI 동료가 줍지 않는다
 		if pl == null:
 			p.alive = false
 			continue
@@ -119,7 +119,7 @@ func update(delta: float) -> void:
 			_pool.append(p)
 			continue
 		i += 1
-		var pl: Node2D = game.nearest_player(p.pos)
+		var pl: Node2D = game.nearest_player(p.pos, p.kind == "chest") # 상자는 AI 동료가 줍지 않는다
 		if p.to != null and is_instance_valid(p.to) and p.to.alive:
 			pl = p.to
 		if pl == null:
@@ -155,11 +155,11 @@ func _collect(p: Pickup, pl: Node2D) -> void:
 			game.fx.play("cel_coin", p.pos, 1.0, Color(1.4, 1.3, 1.0), 14.0, true, 0.0, 6.0)
 
 
-func nearest_gem(pos: Vector2, max_r: float) -> Variant:
+func nearest_gem(pos: Vector2, max_r: float, no_chest := false) -> Variant:
 	var best: Variant = null
 	var bd := max_r * max_r
 	for p: Pickup in active:
-		if p.alive:
+		if p.alive and not (no_chest and p.kind == "chest"):
 			var d := p.pos.distance_squared_to(pos)
 			if d < bd:
 				bd = d

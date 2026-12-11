@@ -280,6 +280,8 @@ static func unspend(player: Node2D, id: String) -> String:
 		if at < 0:
 			return "배우지 않은 칸"
 		var w: Weapon = player.weapons[at]
+		if w.awakened:
+			return "각성한 스킬은 내릴 수 없음 (각성이 사라짐)"
 		var sk: Array = ClassDefs.DEFS.get(player.class_id, {}).get("skills", [])
 		if w.lv <= 1 and (not sk.is_empty() and id == str(sk[0]) or player.weapons.size() <= 1):
 			return "시작 스킬은 1레벨 아래로 내릴 수 없음"

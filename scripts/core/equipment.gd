@@ -514,7 +514,8 @@ static func wear(equip: Dictionary, item: Dictionary, prefer := "") -> String:
 const COIN_BUY := 1.5
 const COIN_SELL := 0.3
 ## 가방 칸 수 (장착한 것 포함)
-const BAG_MAX := 24
+## 2026-12-10 사용자: "가방크기가 너무 적다. 24 * 4 정도는 있어야" → 24칸씩 4쪽 (Inv 가 쪽 단추로 넘긴다)
+const BAG_MAX := 96
 
 
 static func coin_price(item: Variant) -> int:

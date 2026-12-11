@@ -9,7 +9,7 @@ signal spend(id: String)
 signal closed
 ## 메뉴에서만: 찍은 포인트를 모두 돌려받기 (2026-12-10, 사용자: "스킬 초기화 해줘")
 signal reset
-## 메뉴에서만: 오른쪽 클릭(또는 X·Backspace)으로 1 내리기
+## 오른쪽 클릭(또는 X·Backspace)으로 1 내리기. 메뉴, 그리고 게임 중에도 (2026-12-10, 사용자: "6개 유지 + 게임 중 빼기")
 signal unspend(id: String)
 
 const COLORS := {
@@ -135,7 +135,7 @@ func _ready() -> void:
 	_go.pressed.connect(func() -> void: _spend_sel())
 	var hint := _label(_root, 9, Color(0.62, 0.6, 0.72), 2)
 	_hint = hint
-	hint.text = "레벨업마다 스킬 포인트 1 · 보물 상자 +1 · 칸을 누르고 한 번 더 누르면 찍기 · Tab 스킬/특성 · 스킬은 자동으로 나갑니다"
+	hint.text = "레벨업마다 스킬 포인트 1 · 보물 상자 +1 · 두 번 누르면 찍기 · 오른쪽 클릭(X) 1 내리기 · Tab 스킬/특성"
 	_place(hint, Control.PRESET_BOTTOM_LEFT, Vector2(LEFT, -26), Vector2(420, 14))
 	var close_b := _btn(_root, "닫기 [K · Esc]", Color(0.85, 0.82, 0.95))
 	_place(close_b, Control.PRESET_BOTTOM_RIGHT, Vector2(-130, -32), Vector2(116, 22))
@@ -269,7 +269,7 @@ func _node_btn(i: int, o: Dictionary, p: Vector2) -> Button:
 		else:
 			_select(i))
 	b.gui_input.connect(func(ev: InputEvent) -> void:
-		if embedded and ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
 			_select(i)
 			unspend.emit(str(_nodes[i].id))
 			b.accept_event())
@@ -444,7 +444,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				return
 			KEY_X, KEY_BACKSPACE, KEY_DELETE:
-				if embedded and _sel >= 0 and _sel < _nodes.size():
+				if _sel >= 0 and _sel < _nodes.size():
 					unspend.emit(str(_nodes[_sel].id))
 					get_viewport().set_input_as_handled()
 					return

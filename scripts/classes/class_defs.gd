@@ -9,7 +9,8 @@ const DEFS := {
 	"knight": {
 		"name": "보루 기사", "role": "방어계", "color": Color(0.56, 0.7, 1.0),
 		"dir": "res://assets/sprites/knight/", "prefix": "knight",
-		"hp": 150.0, "speed": 68.0, "armor": 0.2, "crit": 0.03,
+		# power 0.8 (2026-12-10, 사용자: "기사가 너무 쎄다고 방어도 좋은데 피해도 너무 많아"): 모든 피해 ×0.8
+		"hp": 150.0, "speed": 68.0, "armor": 0.2, "crit": 0.03, "power": 0.8,
 		"skills": ["chain_anchor", "taunt_shout", "thorn_mail", "shield_rush"],
 		"ult": "iron_citadel", "ult_name": "철의 성채",
 		"passive": "불굴: 받는 피해 20% 감소, 체력 30% 이하에서 방어 2배",
@@ -30,9 +31,11 @@ const DEFS := {
 		"name": "그림자 사냥꾼", "role": "딜러계", "color": Color(1.0, 0.31, 0.72),
 		"dir": "res://assets/sprites/hunter/", "prefix": "hunter",
 		"hp": 80.0, "speed": 92.0, "armor": 0.0, "crit": 0.15,
+		# 2026-12-10 측정: 보스전 3분에 보스 체력을 41% 밖에 못 깎음 (마법사 66%, 강령술사 85%). "강한 적 하나를 가장 빨리" 인데 꼴찌라 보스·엘리트 피해 +40%
+		"boss": 0.4,
 		"skills": ["spin_scythe", "return_blade", "shadow_clones", "death_mark"],
 		"ult": "execution_dance", "ult_name": "처형의 춤",
-		"passive": "사냥꾼의 눈: 치명타 +15%, 체력 20% 이하 적에게 피해 2배",
+		"passive": "사냥꾼의 눈: 치명타 +15%, 체력 20% 이하 적에게 피해 2배, 보스·엘리트 피해 +40%",
 		"desc": "강한 적 하나를 가장 빨리 쓰러뜨립니다.",
 		"stats": [45, 35, 95, 90, 15],
 	},

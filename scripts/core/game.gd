@@ -423,14 +423,20 @@ func vtime() -> float:
 
 
 ## 10칸 뒤로는 칸마다 체력 ×1.03, 피해 ×1.02 (시각 몫 1 + vtime/300 이 따로 오른다)
+## 등급 계단 RANK_STEP (2026-12-10 측정): 칸만 이어 붙이면 보통 10 ↔ 어려움 1, 어려움 10 ↔ 매우 어려움 1 이 거의 같았다
+## (무적 자동 1분에 깎이는 체력 / 최대 체력: 기사 5.3 → 6.4, 마법사 5.8 → 5.4 · 기사 11.7 → 12.2, 마법사 10.1 → 9.9).
+## 사용자는 윗 등급 1단계가 아랫 등급 10단계보다 '더 어렵게' 를 원해서 등급마다 체력·피해 ×1.1 을 한 번 더 곱한다
+const RANK_STEP := 1.1
+
+
 func stage_hp() -> float:
 	var r := rung()
-	return STAGE_HP[mini(r, MAX_STAGE) - 1] * pow(1.03, maxi(r - MAX_STAGE, 0))
+	return STAGE_HP[mini(r, MAX_STAGE) - 1] * pow(1.03, maxi(r - MAX_STAGE, 0)) * pow(RANK_STEP, ladder_rank())
 
 
 func stage_dmg() -> float:
 	var r := rung()
-	return STAGE_DMG[mini(r, MAX_STAGE) - 1] * pow(1.02, maxi(r - MAX_STAGE, 0))
+	return STAGE_DMG[mini(r, MAX_STAGE) - 1] * pow(1.02, maxi(r - MAX_STAGE, 0)) * pow(RANK_STEP, ladder_rank())
 
 
 func stage_speed() -> float:
@@ -700,6 +706,7 @@ func _build() -> void:
 	add_child(hud)
 	skill_ui = SkillTreeUi.new()
 	skill_ui.spend.connect(_on_tree_spend)
+	skill_ui.unspend.connect(_on_tree_unspend)
 	skill_ui.closed.connect(_on_skill_tree_closed)
 	add_child(skill_ui)
 	class_ui = ClassSelectUi.new()
@@ -707,11 +714,7 @@ func _build() -> void:
 	class_ui.back.connect(_to_menu)
 	add_child(class_ui)
 	shop_ui = ShopUi.new()
-	shop_ui.buy.connect(func(i: int) -> void: _shop_action("buy", i))
 	shop_ui.leave_pressed.connect(_to_menu)
-	shop_ui.sell.connect(func(slot: String) -> void: _shop_action("sell", slot))
-	shop_ui.reroll.connect(func() -> void: _shop_action("reroll", 0))
-	shop_ui.buy_potion.connect(func() -> void: _shop_action("potion", 0))
 	shop_ui.ready_pressed.connect(func() -> void: _shop_action("ready", 0))
 	shop_ui.open_tree.connect(_open_tree)
 	shop_ui.bag_pressed.connect(_open_bag)
@@ -905,11 +908,12 @@ func _catch_up_chests(p: Player) -> void:
 		hud.toast("건너뛴 스테이지의 보물 상자: 강화 %d개" % n)
 
 
-func nearest_player(pos: Vector2) -> Player:
+## no_ai: AI 동료는 빼고 (상자는 사람만 연다, 2026-12-10 사용자: "AI 동료들은 상자를 안먹게")
+func nearest_player(pos: Vector2, no_ai := false) -> Player:
 	var best: Player = null
 	var bd := INF
 	for p in players:
-		if p.alive:
+		if p.alive and not (no_ai and p.follow != null):
 			var d := p.position.distance_squared_to(pos)
 			if d < bd:
 				bd = d
@@ -1469,12 +1473,17 @@ func _open_shop(pre := false) -> void:
 	var bonus := 0 if pre else Equipment.stage_clear_gold(rung(), party_size())
 	for p in players:
 		p.add_gold(bonus)
-		_shop[p.peer_id] = {"offers": Equipment.roll_offers(rung() + 1, GameRng.rng, 5, p.level, p.class_id), "rerolls": 0, "ready": false,
-			"msg": "클리어 보상 금화 +%d" % bonus, "result": {} if pre else _stage_result_for(p, bonus)}
+		# 판 안 상점 없음 (2026-12-10, 사용자: "판 안의 상점은 필요 없다"). 체력 물약은 스테이지를 깨면 +1
+		var pot := ""
+		if not pre and p.potions < Player.POTION_MAX:
+			p.potions += 1
+			pot = "체력 물약 +1 (%d/%d)" % [p.potions, Player.POTION_MAX]
+		_shop[p.peer_id] = {"offers": [], "rerolls": 0, "ready": false,
+			"msg": pot, "result": {} if pre else _stage_result_for(p, bonus)}
 	var line := "" if pre else _grant_stage_rewards()
 	if pre:
 		for p in players:
-			_shop[p.peer_id].msg = "%d스테이지부터 시작: 건너뛴 스테이지의 클리어 금화로 장비를 고르세요" % (stage_no + 1)
+			_shop[p.peer_id].msg = "%d스테이지부터 시작: 장비와 스킬을 정비하세요" % (stage_no + 1)
 			_shop[p.peer_id].pre = true
 	if line != "" and _shop.has(local_player.peer_id):
 		_shop[local_player.peer_id].msg += "   " + line
@@ -1523,8 +1532,7 @@ func _shop_state_for(p: Player) -> Dictionary:
 		"stage": stage_no, "next_stage": stage_no + 1, "gold": p.gold, "earned": p.gold_earned,
 		"offers": sh.get("offers", []), "equip": p.equip.duplicate(),
 		"bought": sh.get("bought", []), "sold": sh.get("sold", []), "result": sh.get("result", {}),
-		"reroll_cost": Equipment.reroll_cost(rung(), sh.get("rerolls", 0)),
-		"potions": p.potions, "potion_max": Player.POTION_MAX, "potion_cost": Equipment.potion_cost(rung()),
+		"potions": p.potions, "potion_max": Player.POTION_MAX,
 		"stats_text": _stats_text(p), "party": party, "my_ready": sh.get("ready", false), "msg": sh.get("msg", ""),
 		"pre": sh.get("pre", false), "hero": p.to_hero(),
 	}
@@ -1554,33 +1562,7 @@ func _do_shop(p: Player, kind: String, arg: Variant) -> void:
 	if state != State.SHOP or not _shop.has(p.peer_id):
 		return
 	var sh: Dictionary = _shop[p.peer_id]
-	var offers: Array = sh.offers
 	match kind:
-		"buy":
-			var i := int(arg)
-			if i < 0 or i >= offers.size():
-				return
-			var it: Dictionary = offers[i]
-			if it.is_empty() or it.get("sold", false):
-				return
-			var old: Variant = p.equip.get(Equipment.target_slot(p.equip, it))
-			if p.gold < int(it.price):
-				sh.msg = "금화가 모자랍니다"
-			else:
-				_buy_offer(p, i)
-				sh.msg = "%s 장착 · 가방에 보관%s" % [it.name, (" (%s 는 가방으로)" % old.name) if old is Dictionary else ""]
-		"sell":
-			var slot := String(arg)
-			if p.equip.has(slot):
-				var old: Dictionary = p.equip[slot]
-				var v := Equipment.sell_price(old)
-				p.gold += v
-				p.equip.erase(slot)
-				p.refresh_mods()
-				if not sh.has("sold"):
-					sh.sold = []
-				sh.sold.append(str(old.id))
-				sh.msg = "%s 판매 +%d (가방에서도 뺐습니다)" % [old.name, v]
 		"wear":
 			# 가방에 있던 장비로 갈아입기 (참가자 가방은 그 사람 컴퓨터에 있으므로 아이템을 받아 기반+등급으로 다시 만든다)
 			# arg 에 "_to" (칸 이름)가 있으면 그 칸에 (반지 1·2 고르기)
@@ -1595,27 +1577,6 @@ func _do_shop(p: Player, kind: String, arg: Variant) -> void:
 				sh.msg = "%s 벗음 (가방에 있음)" % p.equip[slot].name
 				p.equip.erase(slot)
 				p.refresh_mods()
-		"reroll":
-			var cost := Equipment.reroll_cost(rung(), sh.rerolls)
-			if p.gold < cost:
-				sh.msg = "금화가 모자랍니다"
-			else:
-				p.gold -= cost
-				sh.rerolls += 1
-				sh.offers = Equipment.roll_offers(rung() + 1, GameRng.rng, 5, p.level, p.class_id)
-				sh.msg = ""
-		"potion":
-			# 체력 물약: 판 동안 들고 다니다 전투 중에 마신다 (다음 스테이지 시작에 체력이 다 차므로 바로 회복은 쓸모없다)
-			var cost := Equipment.potion_cost(rung())
-			if p.potions >= Player.POTION_MAX:
-				sh.msg = "체력 물약은 %d개까지 들 수 있습니다" % Player.POTION_MAX
-			elif p.gold < cost:
-				sh.msg = "금화가 모자랍니다"
-			else:
-				p.gold -= cost
-				p.potions += 1
-				sh.msg = "체력 물약 구입 (%d/%d) · 전투 중 H 키나 물약 버튼으로 마시면 최대 체력 40%% 회복" % [p.potions, Player.POTION_MAX]
-				print("[shop] peer=%d potion %d/%d cost=%d gold=%d" % [p.peer_id, p.potions, Player.POTION_MAX, cost, p.gold])
 		"loadout":
 			if arg is Dictionary:
 				var nodes: Variant = arg.get("nodes", [])
@@ -1638,47 +1599,9 @@ func _do_shop(p: Player, kind: String, arg: Variant) -> void:
 	_check_shop_ready()
 
 
-## 자동 조작(시험·나간 사람): 살 수 있는 가장 비싼 장비부터 사고 바로 준비
+## 자동 조작(시험·나간 사람): 바로 준비 (판 안 상점은 없다)
 func _bot_shop(p: Player) -> void:
-	var sh: Dictionary = _shop[p.peer_id]
-	var bought := true
-	while bought:
-		bought = false
-		var best := -1
-		for i in sh.offers.size():
-			var it: Dictionary = sh.offers[i]
-			if it.is_empty() or it.get("sold", false):
-				continue
-			var old: Variant = p.equip.get(Equipment.target_slot(p.equip, it))
-			if old is Dictionary and int(old.tier) >= int(it.tier):
-				continue
-			if p.gold >= int(it.price) and (best < 0 or int(it.price) > int(sh.offers[best].price)):
-				best = i
-		if best >= 0:
-			var name: String = sh.offers[best].name
-			sh.ready = false
-			_do_shop_quiet(p, best)
-			print("[shop] bot peer=%d bought %s gold=%d" % [p.peer_id, name, p.gold])
-			bought = true
-	sh.ready = true
-
-
-func _do_shop_quiet(p: Player, i: int) -> void:
-	_buy_offer(p, i)
-
-
-## 사기: 금화를 내고 장착. 전에 있던 장비는 팔지 않는다 (가방에 남는다). 산 것은 그 사람 가방에 들어가도록 기록
-func _buy_offer(p: Player, i: int) -> void:
-	var sh: Dictionary = _shop[p.peer_id]
-	var it: Dictionary = sh.offers[i].duplicate(true)
-	it.id = "%s_%s" % [it.id, _run_tag]
-	p.gold -= int(it.price)
-	Equipment.wear(p.equip, it)
-	sh.offers[i] = {"sold": true} # 자리는 그대로 (번호 키·늦게 온 클릭이 다른 상품을 사지 않게)
-	if not sh.has("bought"):
-		sh.bought = []
-	sh.bought.append(it)
-	p.refresh_mods()
+	_shop[p.peer_id].ready = true
 
 
 ## 정비 상태를 내 가방(저장)에 맞춘다: 산 것은 넣고, 판 것은 빼고, 장착은 지금 판 그대로
@@ -2242,6 +2165,51 @@ func on_remote_tree(peer: int) -> void:
 	var p := player_by_peer(peer)
 	if p != null:
 		Net.tree_state.rpc_id(peer, Upgrades.tree_nodes(p), p.pending_levels)
+
+
+## 오른쪽 클릭으로 1 내리기 (2026-12-10, 사용자: 스킬 칸 6개가 차서 금서를 못 배움 → "6개 유지 + 게임 중 빼기")
+func _on_tree_unspend(id: String) -> void:
+	if is_client():
+		Net.req_unspend.rpc_id(1, id)
+		return
+	var err := _unspend_point(local_player, id)
+	if err != "":
+		skill_ui.show_msg(err)
+		return
+	Sfx.play("select")
+	skill_ui.refresh(Upgrades.tree_nodes(local_player), local_player.pending_levels)
+
+
+## 한 칸 1 내리고 포인트를 돌려준다 (방장이 검사: 선행 칸·트리 포인트 조건·시작 스킬·각성). 못 내리면 까닭
+func _unspend_point(p: Player, id: String) -> String:
+	if p == null or not p.alive:
+		return "쓰러져 있을 때는 못 내림"
+	var before: Array = p.weapons.duplicate()
+	var err := Upgrades.unspend(p, id)
+	if err != "":
+		return err
+	for w: Weapon in before:
+		if not p.weapons.has(w):
+			w.cleanup() # 칸에서 빠진 스킬이 만든 구슬·원반 등을 치운다
+	p.refresh_mods(Meta.mods_for(p.class_id, {"nodes": p.talents, "sanct": p.sanct_lo}))
+	print("[tree] peer=%d unspend %s -> sp=%d" % [p.peer_id, id, p.pending_levels])
+	return ""
+
+
+func on_remote_unspend(peer: int, id: String) -> void:
+	var p := player_by_peer(peer)
+	if p == null:
+		return
+	var err := _unspend_point(p, id)
+	Net.tree_state.rpc_id(peer, Upgrades.tree_nodes(p), p.pending_levels)
+	if err != "":
+		Net.tree_msg.rpc_id(peer, err) # 트리를 다시 그린 뒤에 까닭을 띄운다
+
+
+## 참가자: 방장이 못 내린다고 알려 온 까닭
+func on_tree_msg(msg: String) -> void:
+	if skill_ui != null and skill_ui.is_open():
+		skill_ui.show_msg(msg)
 
 
 func on_remote_spend(peer: int, id: String) -> void:

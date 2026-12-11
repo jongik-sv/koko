@@ -553,6 +553,18 @@ func tree_state(nodes: Array, sp: int) -> void:
 		game.on_tree_state(nodes, sp)
 
 
+@rpc("any_peer", "call_remote", "reliable")
+func req_unspend(id: String) -> void:
+	if game != null:
+		game.on_remote_unspend(multiplayer.get_remote_sender_id(), id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func tree_msg(msg: String) -> void:
+	if game != null:
+		game.on_tree_msg(msg)
+
+
 
 
 @rpc("authority", "call_remote", "reliable")

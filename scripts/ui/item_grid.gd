@@ -552,6 +552,12 @@ class Inv extends Control:
 	var head: Label
 	var _scroll: ScrollContainer
 	var _grid: GridContainer
+	## 가방 쪽 (24칸씩). 쪽 단추로 넘긴다
+	const PAGE := 24
+	var page := 0
+	var _bag_all: Array = []
+	var _cap := 0
+	var _page_btns: Array = [] # Button
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -579,7 +585,7 @@ class Inv extends Control:
 			add_child(c)
 			slot_cells[slot] = c
 		head = U.label(self, 8, MUTE)
-		U.place(head, Vector2(10, 116), Vector2(W - 20, 11))
+		U.place(head, Vector2(10, 116), Vector2(W - 20 - 4 * 22, 11))
 		_scroll = ScrollContainer.new()
 		_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		_scroll.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -613,8 +619,39 @@ class Inv extends Control:
 			var it: Variant = worn.get(slot)
 			var c: Cell = slot_cells[slot]
 			c.set_item(it if it is Dictionary else {}, Equipment.kind_of(slot))
-		var cells := maxi(BAG_COLS * BAG_ROWS, bag.size())
-		cells = int(ceil(float(cells) / BAG_COLS)) * BAG_COLS
+		_bag_all = bag
+		_cap = cap
+		_render_page()
+
+	func pages() -> int:
+		return maxi(int(ceil(float(maxi(Equipment.BAG_MAX, _bag_all.size())) / PAGE)), 1)
+
+	func set_page(k: int) -> void:
+		k = clampi(k, 0, pages() - 1)
+		if k != page:
+			page = k
+			_render_page()
+
+	## 쪽 단추 (1·2·3·4): 오른쪽 위 '가방' 글 줄. 쪽마다 든 수가 있으면 밝게
+	func _refresh_page_btns() -> void:
+		var n := pages()
+		while _page_btns.size() < n:
+			var k := _page_btns.size()
+			var b := U.button(self, str(k + 1), CY, func() -> void: set_page(k), 8)
+			_page_btns.append(b)
+		for k in _page_btns.size():
+			var b: Button = _page_btns[k]
+			b.visible = k < n
+			U.place(b, Vector2(W - 10 - (n - k) * 22, 114), Vector2(20, 14))
+			var has := _bag_all.size() > k * PAGE
+			U.set_btn_color(b, GD if k == page else (CY if has else MUTE))
+
+	func _render_page() -> void:
+		page = clampi(page, 0, pages() - 1)
+		_refresh_page_btns()
+		var bag: Array = _bag_all.slice(page * PAGE, page * PAGE + PAGE)
+		var base := page * PAGE
+		var cells := PAGE
 		while bag_cells.size() < cells:
 			var c := _new_cell("bag", "")
 			c.custom_minimum_size = Vector2(BAG_CELL, BAG_CELL)
@@ -626,8 +663,9 @@ class Inv extends Control:
 		for i in bag_cells.size():
 			var c: Cell = bag_cells[i]
 			var it: Dictionary = bag[i] if i < bag.size() and bag[i] is Dictionary else {}
-			c.key = str(it.get("id", "")) if not it.is_empty() else "#%d" % i
-			c.locked = it.is_empty() and i >= cap
+			c.key = str(it.get("id", "")) if not it.is_empty() else "#%d" % (base + i)
+			c.locked = it.is_empty() and base + i >= _cap
+			c.selected = false # 쪽이 바뀌면 고른 표시는 Ctl 이 다시 그린다
 			c.set_item(it)
 			c.refresh()
 
@@ -663,6 +701,10 @@ class Inv extends Control:
 		return -1
 
 	func ensure_visible(id: String) -> void:
+		for k in _bag_all.size():
+			if _bag_all[k] is Dictionary and str(_bag_all[k].get("id", "")) == id:
+				set_page(k / PAGE)
+				break
 		var i := bag_index(id)
 		if i >= 0:
 			_scroll.ensure_control_visible(bag_cells[i])

@@ -966,7 +966,8 @@ func damage(e: Enemy, amount: float, from_pos := Vector2.INF, knock := 0.0, crit
 		if (src as Player).follow != null:
 			amount *= Game.AI_POWER
 		# 장비 추가 옵션 '보스·엘리트 피해'
-		var bm: float = (src as Player).m("boss")
+		# 사냥꾼은 직업 자체에 보스·엘리트 피해가 있다 (class_defs "boss")
+		var bm: float = (src as Player).m("boss") + float((src as Player).cdef.get("boss", 0.0))
 		if bm > 0.0 and (e.champ or e.def.get("boss", false)):
 			amount *= 1.0 + bm
 	_damage(e, amount, from_pos, knock, crit, dot, src, elem, proc)

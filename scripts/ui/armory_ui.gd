@@ -430,7 +430,7 @@ func _redraw() -> void:
 	else:
 		_fill_sum(worn)
 		_note.text = ("판 안에서 산 장비도 판이 끝나면 가방에 남습니다 · 팔기는 정비 화면의 입은 장비에서" if _run
-			else "가방은 저장됩니다 · 판을 시작하면 장착한 장비를 입고 들어갑니다 · 판 안 정비 화면에서 산 장비도 여기로 들어옵니다")
+			else "가방은 저장됩니다 (24칸씩 4쪽, 쪽 단추 1-4) · 판을 시작하면 장착한 장비를 입고 들어갑니다")
 		IG.U.place(_note, Vector2(0, TOP + BODY_H + 19), Vector2(FW, 28))
 	if _sell_armed_id != "" and _item_at("bag", _sell_armed_id).is_empty() and _worn_slot(_sell_armed_id) == "":
 		_sell_armed_id = ""
@@ -450,6 +450,10 @@ func _fill_sum(worn: Dictionary) -> void:
 	for r: Array in rows:
 		var l := IG.U.label(_sum, 9, IG.GOOD_MOD if bool(r[1]) else IG.BAD_MOD)
 		l.text = str(r[0])
+	_sum.clip_contents = true
+	# 효과 줄이 많으면 조작 안내는 뺀다 (칸 밖으로 넘쳐 아래 안내와 겹치지 않게)
+	if rows.size() > 14:
+		return
 	var g := Control.new()
 	g.custom_minimum_size = Vector2(1, 8)
 	_sum.add_child(g)

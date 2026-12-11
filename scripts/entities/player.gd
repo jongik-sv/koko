@@ -15,6 +15,9 @@ const BLINK_CD := 7.0
 const BLINK_DIST := 84.0
 ## 체력 물약: 판을 시작할 때 3개를 갖고 시작, 정비 상점에서 더 사서 판 내내 들고 다니다 전투 중에 마신다 (H 키, HUD·터치 버튼)
 const POTION_MAX := 3
+## 뼈의 폭풍(강령술사 궁극 노드): 떨어지는 뼈 창 그림·떨어지는 높이
+const BONE_TEX := preload("res://assets/sprites/fx/ice_shard_1.png")
+const BONE_DROP := 110.0
 const POTION_HEAL := 0.4 # 최대 체력의 40%
 const POTION_CD := 1.0
 
@@ -270,7 +273,7 @@ const BUFF_SHOW := {
 	"shrine_might": ["용맹의 사당", "피해 +25%", "res://assets/sprites/icons/status_physical_s.png", false],
 	"shrine_swift": ["질주의 사당", "이동 속도 +25%", "res://assets/sprites/icons/status_stagger_s.png", false],
 	"ult": ["궁극기", "재사용 대기 절반, 투사체 +2", "res://assets/sprites/icons/stat_crit.png", false],
-	"citadel": ["철의 성채", "받는 피해 -50% (기사 궁극기)", "res://assets/sprites/icons/stat_armor.png", false],
+	"citadel": ["성채의 가호", "받는 피해 -50%, 보호막 (기사 궁극기 곁)", "res://assets/sprites/icons/stat_armor.png", false],
 	"doom_toll": ["종말의 종", "공격 속도 +20% (종지기 궁극기)", "res://assets/sprites/icons/status_shock_s.png", false],
 	"taunt": ["도발 외침", "받는 피해 감소", "res://assets/sprites/icons/stat_armor.png", false],
 	"element": ["원소 공명", "다른 스킬을 3초 안에 이어 쓸 때마다 한 단씩 쌓임. 단마다 피해 +4% (최대 5단)", "res://assets/sprites/icons/stat_might.png", false],
@@ -971,12 +974,10 @@ func cast_ult() -> void:
 			invuln_t = CITADEL_TIME
 			taunt_t = CITADEL_TIME
 			taunt_r = 400.0
-			for p: Player in game.players:
-				if p != self and p.alive and p.position.distance_to(position) < 140.0:
-					p.apply_buff("citadel", CITADEL_TIME, {"armor": 0.5})
+			_guard_allies(true)
 			_ult_seq = CITADEL_GAP * 0.5
 			_ult_hits = 0
-			line = "%d초 무적 · 주변 적을 끌어모아 내려찍음" % int(CITADEL_TIME)
+			line = "%d초 무적 · 적을 끌어모아 내려찍음 · 곁의 동료 받는 피해 -50%%·보호막" % int(CITADEL_TIME)
 		"execution_dance":
 			# 2026-12-09 사용자: "궁극기 쓸때 막 돌아다니니까 힘드네. 회피 100%되면서 몬스터를 당기면서 움직이자"
 			# 예전: 1.8초 동안 적에게 순간이동하며 20번. 이제: 직접 움직이고, 주변 적을 끌어당기며 약한 적부터 20번 (무적 = 회피 100%)
@@ -984,7 +985,7 @@ func cast_ult() -> void:
 			invuln_t = EXEC_TIME + 0.2
 			_ult_seq = 0.0
 			_ult_hits = 0
-			line = "%d초 동안 회피 100%% · 적을 끌어당기며 약한 적부터 20번 벱니다" % int(EXEC_TIME)
+			line = "%d초 동안 회피 100%% · 적을 끌어당기며 20번 벱니다 (보스·엘리트는 두 번에 한 번)" % int(EXEC_TIME)
 		"doom_toll":
 			# 종말의 종소리: 종이 DOOM_GAP 마다 울려 반경 DOOM_R 안의 적을 모두 때린다 (마지막이 가장 크다).
 			# 곁의 동료는 덤으로 5초 공격 속도 +20%
@@ -1009,7 +1010,8 @@ func cast_ult() -> void:
 			ult_total = 10.0
 			for k in 10:
 				var at := position + Vector2.RIGHT.rotated(TAU * k / 10.0) * 40.0
-				game.minions.summon(self, at, 10.0, 24.0 * might() * (1.0 + level * 0.04), true)
+				# 2026-12-10 사용자: "강령술사는 올려야" → 해골 기사 피해 24 → 34
+				game.minions.summon(self, at, 10.0, 34.0 * might() * (1.0 + level * 0.04), true)
 			line = "강력한 해골 기사 10기가 10초 동안 싸웁니다"
 	# 성장: 궁극기 지속 증가 (버프·무적 시간도 같이 늘린다)
 	var ext := m("ult_time")
@@ -1070,7 +1072,18 @@ func _ult_tick(delta: float) -> void:
 			_storm_t = 0.22
 			var el := cap.get_slice(":", 1)
 			var t: EnemyManager.Enemy = game.enemies.random_in_range(position, 230.0)
-			if t != null:
+			if t != null and el == Elem.PHYS:
+				# 뼈의 폭풍 (강령술사): 번개 대신 뼈 창이 하늘에서 떨어져 꽂히고 둘레를 친다
+				# (2026-12-10, 사용자: "뼈 폭풍을 배웠는데 … 제대로 동작도 안하고")
+				game.enemies.dmg_tag = "궁극:폭풍"
+				for k in 2:
+					var at := t.pos + Vector2(GameRng.rng.randf_range(-14.0, 14.0), 0.0)
+					game.projectiles.fire(BONE_TEX, at + Vector2(0, -BONE_DROP), Vector2(0, BONE_DROP / 0.2), {
+						"dmg": (12.0 + 3.0 * level) * might(), "radius": 7.0, "pierce": 0, "explode_r": 26.0 * (1.0 + m("area")),
+						"life": 0.21, "scale": 0.5, "color": Color(2.0, 2.0, 1.7), "knock": 30.0,
+						"owner": self, "crit": crit_chance(), "elem": Elem.PHYS})
+				game.enemies.dmg_tag = "궁극기"
+			elif t != null:
 				var pts: Array[Vector2] = [t.pos + Vector2(0, -70), t.pos]
 				game.fx.lightning(pts, Elem.COLOR.get(el, Color.WHITE) * 2.0)
 				game.enemies.dmg_tag = "궁극:폭풍"
@@ -1093,6 +1106,13 @@ func _ult_tick(delta: float) -> void:
 	if _ult_seq > 0.0 or _ult_hits >= 20:
 		return
 	_ult_seq = (ult_total - 0.25) / 20.0
+	# 보스·엘리트가 곁에 있으면 두 번에 한 번은 그 적을 1.5배로 벤다 (예전엔 약한 적만 골라 보스전에선 쓸모가 없었다)
+	var big: EnemyManager.Enemy = game.enemies.toughest_in_range(position, EXEC_PULL_R) if _ult_hits % 2 == 1 else null
+	if big != null and (big.champ or big.def.get("boss", false)):
+		_ult_hits += 1
+		game.fx.ult_dash(position, big.pos, cdef.color, peer_id)
+		game.enemies.damage(big, 90.0 * might(), position, 0.0, true, false, self, Elem.BLADE)
+		return
 	var target: EnemyManager.Enemy = game.enemies.weakest_in_range(position, 110.0)
 	if target == null:
 		target = game.enemies.weakest_in_range(position, EXEC_PULL_R)
@@ -1117,6 +1137,29 @@ const CITADEL_GAP := 0.5
 const CITADEL_SLAM_R := 64.0
 
 
+## 성채의 가호 (2026-12-10, 사용자: "기사는 궁극기 쓸때 근처에 있는 팀원들의 생존성을 높여줘야해"):
+## 반경 CITADEL_GUARD_R 안의 동료는 받는 피해 -50% 와 최대 체력 CITADEL_SHIELD 만큼 보호막.
+## 궁극기가 끝난 뒤에도 CITADEL_AFTER 초 남는다. 내려찍을 때마다 곁에 들어온 동료에게도 다시 건다 (보호막은 시전 때 한 번)
+const CITADEL_GUARD_R := 200.0
+const CITADEL_SHIELD := 0.3
+const CITADEL_AFTER := 3.0
+
+
+func _guard_allies(first: bool) -> void:
+	var left := maxf(ult_t, ult_total) + CITADEL_AFTER if first else ult_t + CITADEL_AFTER
+	for p: Player in game.players:
+		if p == self or not p.alive or p.downed or p.position.distance_to(position) > CITADEL_GUARD_R:
+			continue
+		var b: Variant = p.buffs.get("citadel")
+		if b is Dictionary and float(b.t) >= left - 0.05:
+			continue
+		var got := not b is Dictionary
+		p.apply_buff("citadel", left, {"armor": 0.5})
+		if first or got:
+			p.add_shield(p.max_hp * CITADEL_SHIELD, left)
+			game.fx.ring(p.position, 22.0, cdef.color, 0.4)
+
+
 func _citadel_tick(delta: float) -> void:
 	game.enemies.pull_to(position, CITADEL_PULL_R, CITADEL_PULL_SPD, delta, 20.0)
 	_ult_seq -= delta
@@ -1124,8 +1167,10 @@ func _citadel_tick(delta: float) -> void:
 		return
 	_ult_seq = CITADEL_GAP
 	_ult_hits += 1
+	_guard_allies(false)
 	game.enemies.in_radius(position, CITADEL_SLAM_R, _tmp)
-	var base := (16.0 + 3.0 * level) * might()
+	# 2026-12-10 사용자: "궁극기 자체가 너무 쎄더라. 궁극기 데미지를 좀 낮춰야" → (16 + 3×레벨) 에서 약 1/3 낮춤
+	var base := (10.0 + 2.0 * level) * might()
 	for e: EnemyManager.Enemy in _tmp.duplicate():
 		var crit: bool = GameRng.rng.randf() < crit_chance()
 		game.enemies.damage(e, base * (2.0 if crit else 1.0), position, 0.0, crit, false, self, Elem.PHYS)
@@ -1643,7 +1688,7 @@ func _bot_input(delta: float) -> Vector2:
 		if _tmp.size() >= (7 if ai else 5) and blink_cd <= 0.0:
 			blink(away.normalized() * BLINK_DIST)
 		return (away.normalized() + away.normalized().orthogonal() * 0.6 + _bot_dir * 0.2 + lead * 1.2).limit_length(1.0)
-	var gem: Variant = game.pickups.nearest_gem(position, 300.0)
+	var gem: Variant = game.pickups.nearest_gem(position, 300.0, follow != null) # AI 동료는 상자를 찾아가지 않는다
 	if follow != null and is_instance_valid(follow):
 		# AI 파티원: 보석은 따라다니는 사람 근처 것만 줍고, 할 일이 없으면 그 사람 곁(자리 하나씩)으로
 		if gem != null and (gem as Vector2).distance_to(follow.position) > FOLLOW_FAR * 0.8:
