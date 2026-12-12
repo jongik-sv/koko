@@ -74,17 +74,17 @@ class K:
 		if c.nodes.has(nid):
 			return {"st": "have", "why": ""}
 		if i > 0 and not c.nodes.has(Meta.node_id(bd.id, i - 1)):
-			return {"st": "order", "why": "앞 노드 「%s」부터 배우세요" % bd.nodes[i - 1][0]}
+			return {"st": "order", "why": Loc.f("앞 노드 「%s」부터 배우세요", bd.nodes[i - 1][0])}
 		var old := ""
 		if Meta.is_cap(bd, i):
 			old = held_cap(cls)
 		var left := Save.points_left(cls) + (int(Meta.COST[4]) if old != "" else 0)
 		var cost: int = Meta.COST[i]
 		if left < cost:
-			return {"st": "poor", "why": "포인트가 모자랍니다 (필요 %d, 남음 %d)" % [cost, Save.points_left(cls)]}
+			return {"st": "poor", "why": Loc.f("포인트가 모자랍니다 (필요 %d, 남음 %d)", [cost, Save.points_left(cls)])}
 		if old != "":
 			var f := Meta.find_node(cls, old)
-			return {"st": "swap", "why": "궁극은 하나만: 「%s」와 바꿉니다" % f[0].nodes[f[1]][0]}
+			return {"st": "swap", "why": Loc.f("궁극은 하나만: 「%s」와 바꿉니다", f[0].nodes[f[1]][0])}
 		return {"st": "can", "why": ""}
 
 	## 지금 배운 궁극 노드 id (없으면 "")
@@ -141,14 +141,14 @@ class K:
 		for k: String in mods:
 			if k.begins_with("start:"):
 				var w: Dictionary = Upgrades.WEAPONS.get(k.get_slice(":", 1), {})
-				out.append(["판을 「%s」 들고 시작" % str(w.get("name", "?")), OK])
+				out.append([Loc.f("판을 「%s」 들고 시작", str(w.get("name", "?"))), OK])
 		if mods.has("cap"):
 			var cap := str(mods.cap)
 			var en: String = ELEM_NAME.get(cap.get_slice(":", 1), "")
 			match cap.get_slice(":", 0):
-				"blast": out.append(["%s: %s 폭발" % [ult_name, en], GD])
-				"storm": out.append(["%s 동안: %s 낙하 공격" % [ult_name, en], GD])
-				"freeze": out.append(["%s: 주변 적 2초 묶기 (%s)" % [ult_name, en], GD])
+				"blast": out.append([Loc.f("%s: %s 폭발", [ult_name, en]), GD])
+				"storm": out.append([Loc.f("%s 동안: %s 낙하 공격", [ult_name, en]), GD])
+				"freeze": out.append([Loc.f("%s: 주변 적 2초 묶기 (%s)", [ult_name, en]), GD])
 		for r: Array in IG.U.mod_rows(mods):
 			out.append([r[0], IG.GOOD_MOD if r[1] else IG.BAD_MOD])
 		return out
@@ -360,8 +360,8 @@ class K:
 		var ha: HorizontalAlignment = [HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_CENTER, HORIZONTAL_ALIGNMENT_RIGHT][align]
 		var base := pos + Vector2(0, f.get_ascent(sz))
 		if outline > 0:
-			ci.draw_string_outline(f, base, t, ha, w, sz, outline, INK)
-		ci.draw_string(f, base, t, ha, w, sz, col)
+			ci.draw_string_outline(f, base, Loc.t(t), ha, w, sz, outline, INK)
+		ci.draw_string(f, base, Loc.t(t), ha, w, sz, col)
 
 	## 빛 퍼짐 (배울 때·살 때): 고리 + 사방으로 튀는 불티
 	static func burst_draw(ci: CanvasItem, bursts: Array) -> void:
@@ -555,7 +555,7 @@ class Header extends Control:
 		draw_circle(Vector2(26, h * 0.5), 19.0, Color(col.r, col.g, col.b, 0.1))
 		draw_arc(Vector2(26, h * 0.5), 19.0, 0.0, TAU, 28, Color(col.r, col.g, col.b, 0.35), 1.0)
 		K.text(self, Vector2(54, 5), str(d.name), 14, col)
-		K.text(self, Vector2(54, 25), "%s · 궁극 %s" % [d.role, d.ult_name], 9, MUTE, -1, 0, 2)
+		K.text(self, Vector2(54, 25), Loc.f("%s · 궁극 %s", [d.role, d.ult_name]), 9, MUTE, -1, 0, 2)
 		# 레벨 배지 (육각형)
 		var bc := Vector2(206, h * 0.5)
 		var hx := K.hex(bc, 17.0)
@@ -565,13 +565,13 @@ class Header extends Control:
 		draw_polyline(hx2, GD, 2.0)
 		draw_polyline(K.hex(bc, 13.5) + PackedVector2Array([K.hex(bc, 13.5)[0]]), GD.darkened(0.5), 1.0)
 		K.text(self, bc + Vector2(-17, -10), str(lv), 14, Color(1, 0.95, 0.8), 34, 1)
-		K.text(self, bc + Vector2(-17, 9), "레벨", 7, GD, 34, 1, 2)
+		K.text(self, bc + Vector2(-17, 9), Loc.t("레벨"), 7, GD, 34, 1, 2)
 		# 숙련 막대
 		var bx := 232.0
 		var bw := 150.0
 		var need := Player.xp_for(lv)
 		var frac := clampf(float(hxp) / float(maxi(need, 1)), 0.0, 1.0)
-		K.text(self, Vector2(bx, 6), "캐릭터 경험치", 9, MUTE, -1, 0, 2)
+		K.text(self, Vector2(bx, 6), Loc.t("캐릭터 경험치"), 9, MUTE, -1, 0, 2)
 		K.text(self, Vector2(bx, 6), "%d / %d" % [hxp, need], 9, CY, bw, 2, 2)
 		var br := Rect2(bx, 22, bw, 9)
 		draw_rect(br, Color(0.03, 0.03, 0.05))
@@ -590,7 +590,7 @@ class Header extends Control:
 		var left := Save.points_left(cls)
 		var tot := clampi(left, 1, 30)
 		var gx0 := 396.0
-		K.text(self, Vector2(gx0, 6), "스킬 포인트", 9, MUTE, -1, 0, 2)
+		K.text(self, Vector2(gx0, 6), Loc.t("스킬 포인트"), 9, MUTE, -1, 0, 2)
 		K.text(self, Vector2(gx0, 6), "%d" % left, 9, GD if left > 0 else MUTE, 128, 2, 2)
 		var two := tot > 12 # 많으면 두 줄 (최대 레벨 30 = 30개 -> 15개씩, 간격을 좁힌다)
 		var per := maxi(10, ceili(tot / 2.0))
@@ -609,9 +609,9 @@ class Header extends Control:
 		draw_circle(Vector2(26, h * 0.5), 19.0, Color(GD.r, GD.g, GD.b, 0.1))
 		var fl := 0.88 + 0.12 * sin(_t * 8.0)
 		K.altar_icon(self, Vector2(26, h * 0.5), 32.0, Color(fl, fl, fl))
-		K.text(self, Vector2(54, 5), "성소", 14, GD)
-		K.text(self, Vector2(54, 25), "모든 직업이 함께 쓰는 제단 · 해골 금화로 올립니다", 9, MUTE, -1, 0, 2)
-		var note := ["해골 금화: 판이 끝날 때 생존 시간·주운 금화만큼 (이기면 1.5배)", "체력·피해 제단은 협동 균형 때문에 각 +25% 까지"]
+		K.text(self, Vector2(54, 5), Loc.t("성소"), 14, GD)
+		K.text(self, Vector2(54, 25), Loc.t("모든 직업이 함께 쓰는 제단 · 해골 금화로 올립니다"), 9, MUTE, -1, 0, 2)
+		var note := [Loc.t("해골 금화: 판이 끝날 때 생존 시간·주운 금화만큼 (이기면 1.5배)"), Loc.t("체력·피해 제단은 협동 균형 때문에 각 +25% 까지")]
 		for k in 2:
 			K.text(self, Vector2(size.x - 300, 7 + k * 14), note[k], 8, MUTE.darkened(0.1), 292, 2, 2)
 
@@ -736,7 +736,7 @@ class SkillTree extends Control:
 		draw_circle(ec, 8.5, Color(0.04, 0.03, 0.05))
 		draw_arc(ec, 8.5, 0.0, TAU, 20, bc, 1.0)
 		K.draw_icon(self, {"tex": K.branch_emblem(bd)}, Rect2(ec - Vector2(6.5, 6.5), Vector2(13, 13)))
-		K.text(self, Vector2(x0 + 28, 7), "%s 갈래" % bd.name, 11, bc)
+		K.text(self, Vector2(x0 + 28, 7), Loc.f("%s 갈래", bd.name), 11, bc)
 		K.text(self, Vector2(x0 + 2, 8), "%d/5" % have_n, 9, bc if have_n > 0 else DIM, _colw() - 10, 2, 2)
 		# 선 (머리 -> 노드 0 -> ... -> 노드 4)
 		var top := Vector2(node_pos(b, 0).x, hr.end.y)
@@ -869,7 +869,7 @@ class SkillTree extends Control:
 		var tw := 4.0 + b * _colw() + _colw() - tx - 2.0
 		var nm: String = nd[0]
 		if ult:
-			nm = nm.trim_prefix("궁극 · ")
+			nm = nm.trim_prefix(Loc.t("궁극 · "))
 		var tc := Color(0.5, 0.48, 0.55)
 		match s:
 			"have":
@@ -885,7 +885,7 @@ class SkillTree extends Control:
 		K.text(self, Vector2(tx, p.y - 12), nm, fs, tc, tw)
 		var px := tx + 3.0
 		if ult:
-			K.text(self, Vector2(tx, p.y + 2), "궁극", 8, GD if s != "order" else DIM, -1, 0, 2)
+			K.text(self, Vector2(tx, p.y + 2), Loc.t("궁극"), 8, GD if s != "order" else DIM, -1, 0, 2)
 			px += 22.0
 		var cost: int = Meta.COST[i]
 		for k in cost:
@@ -965,7 +965,7 @@ class Altars extends Control:
 		draw_rect(r, Color(0.04, 0.035, 0.05, 0.9))
 		draw_rect(r.grow(-0.5), Color(0.2, 0.18, 0.16), false, 1.0)
 		K.draw_icon(self, {"tex": "items/coin.png"}, Rect2(r.get_center() + Vector2(-12, -38), Vector2(24, 24)))
-		K.text(self, r.position + Vector2(4, r.size.y * 0.5 - 8), "가진 해골 금화", 9, MUTE, r.size.x - 8, 1, 2)
+		K.text(self, r.position + Vector2(4, r.size.y * 0.5 - 8), Loc.t("가진 해골 금화"), 9, MUTE, r.size.x - 8, 1, 2)
 		K.text(self, r.position + Vector2(4, r.size.y * 0.5 + 6), str(int(Save.data.coins)), 14, GD, r.size.x - 8, 1)
 		K.burst_draw(self, _bursts)
 
@@ -1024,7 +1024,7 @@ class Altars extends Control:
 		K.text(self, Vector2(r.position.x + 2, r.position.y + 81), str(ALTAR_SHORT.get(d.id, "")), 8, MUTE.darkened(0.05) if lit else DIM.lightened(0.1), r.size.x - 4, 1, 2)
 		var py := r.end.y - 20.0
 		if full:
-			K.text(self, Vector2(r.position.x + 2, py), "최대 등급", 10, CY, r.size.x - 4, 1)
+			K.text(self, Vector2(r.position.x + 2, py), Loc.t("최대 등급"), 10, CY, r.size.x - 4, 1)
 		else:
 			var t := str(cost)
 			var tw := IG.U.text_w(t, 11) + 14.0
@@ -1109,7 +1109,7 @@ class Info extends Control:
 		var eff: Array = d.get("effects", [])
 		if not eff.is_empty():
 			y += 5.0
-			y = _add(y, ["효과"], 9, MUTE, w)
+			y = _add(y, [Loc.t("효과")], 9, MUTE, w)
 			for e: Array in eff:
 				y = _add(y, IG.U.fit_lines("· " + str(e[0]), 9, w), 9, e[1], w)
 		var extra: Array = d.get("extra", [])

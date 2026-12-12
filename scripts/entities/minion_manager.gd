@@ -50,7 +50,7 @@ func summon(owner: Node2D, pos: Vector2, life: float, dmg: float, big := false) 
 		# 땅을 뚫고 나오며 둘레를 친다
 		_tmp.clear()
 		game.enemies.in_radius(pos, LAND_R, _tmp)
-		game.enemies.dmg_tag = "궁극기"
+		game.enemies.dmg_tag = Loc.t("궁극기")
 		for o: EnemyManager.Enemy in _tmp:
 			game.enemies.damage(o, dmg * LAND_MULT, pos, 90.0, false, false, owner, Elem.PHYS)
 		game.enemies.dmg_tag = ""
@@ -88,7 +88,7 @@ func update(delta: float) -> void:
 				goal = m.pos
 				if m.atk <= 0.0:
 					m.atk = 0.6
-					game.enemies.dmg_tag = "궁극기" if m.big else "소환수" # 망자의 군단 해골 기사는 궁극기 몫
+					game.enemies.dmg_tag = Loc.t("궁극기") if m.big else Loc.t("소환수") # 망자의 군단 해골 기사는 궁극기 몫
 					if m.big:
 						# 해골 기사: 내려치면 둘레의 적도 같이 벤다 (2026-12-10, 사용자: "강령술사 궁극기가 좀 안좋아")
 						_tmp.clear()

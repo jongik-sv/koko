@@ -106,8 +106,8 @@ func _draw() -> void:
 	var ss := int(clampf(fs * 0.2, 10.0, 14.0))
 	var sw := font.get_string_size(SUBTITLE, HORIZONTAL_ALIGNMENT_LEFT, -1, ss).x
 	var spos := Vector2(cx - sw * 0.5, sy + 8.0 + ss).round()
-	draw_string_outline(font, spos, SUBTITLE, HORIZONTAL_ALIGNMENT_LEFT, -1, ss, 4, Color(0.03, 0.02, 0.06, a))
-	draw_string(font, spos, SUBTITLE, HORIZONTAL_ALIGNMENT_LEFT, -1, ss, Color(0.78, 0.74, 0.92, a))
+	draw_string_outline(font, spos, Loc.t(SUBTITLE), HORIZONTAL_ALIGNMENT_LEFT, -1, ss, 4, Color(0.03, 0.02, 0.06, a))
+	draw_string(font, spos, Loc.t(SUBTITLE), HORIZONTAL_ALIGNMENT_LEFT, -1, ss, Color(0.78, 0.74, 0.92, a))
 	for side in [-1.0, 1.0]:
 		var dx: float = cx + side * (sw * 0.5 + 12.0)
 		var dy := spos.y - ss * 0.35

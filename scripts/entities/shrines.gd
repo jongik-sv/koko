@@ -139,7 +139,7 @@ func _activate(s: Dictionary, who: Player) -> void:
 		_:
 			for p in got:
 				p.apply_buff("shrine_" + String(s.kind), BUFF_T, k.buff)
-			text += " (%d초)" % int(BUFF_T)
+			text += Loc.f(" (%d초)", int(BUFF_T))
 	for p in got:
 		_toast_to(p, text)
 	var bright := Color(col.r * 1.6, col.g * 1.6, col.b * 1.6)
@@ -211,7 +211,7 @@ func _process(delta: float) -> void:
 				label.text = KINDS[s.kind].name
 				label.modulate = Color(1, 1, 1, 1)
 			else:
-				label.text = "%s · %d초" % [KINDS[s.kind].name, ceili(s.cd)]
+				label.text = Loc.f("%s · %d초", [KINDS[s.kind].name, ceili(s.cd)])
 				label.modulate = Color(0.8, 0.8, 0.85, 0.85)
 		elif on:
 			pillar.self_modulate = Color.WHITE.lerp(col, 0.4) * (1.25 + 0.2 * glow)
@@ -223,7 +223,7 @@ func _process(delta: float) -> void:
 			pillar.self_modulate = Color(1.05, 1.05, 1.15) # 꺼져도 어두운 바닥에서 보이게
 			icon.self_modulate = Color(0.85, 0.85, 0.9, 0.9)
 			icon.position.y = -62.0
-			label.text = "%s · %d초" % [KINDS[s.kind].name, ceili(s.cd)]
+			label.text = Loc.f("%s · %d초", [KINDS[s.kind].name, ceili(s.cd)])
 			label.modulate = Color(0.8, 0.8, 0.85, 0.85)
 		v.get_node("Ground").queue_redraw()
 	_edge.queue_redraw()

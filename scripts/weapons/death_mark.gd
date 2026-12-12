@@ -26,14 +26,14 @@ func fire() -> void:
 
 func stats() -> Array:
 	return [
-		["약화", 0.15 + level * 0.03, "%"],
-		["지속", 6.0 * player.duration(), "초"],
-		["대상", 1 + level / 3, "명"],
-		["재사용", base_cooldown() * cd_mult(), "초"],
+		[Loc.t("약화"), 0.15 + level * 0.03, "%"],
+		[Loc.t("지속"), 6.0 * player.duration(), Loc.t("초")],
+		[Loc.t("대상"), 1 + level / 3, Loc.t("명")],
+		[Loc.t("재사용"), base_cooldown() * cd_mult(), Loc.t("초")],
 	]
 
 
 func next_desc() -> String:
 	if level == 0:
-		return "가장 강한 적에게 표식. 표식 대상은 피해를 15% 더 받습니다."
-	return "받는 피해 +3%, 재사용 대기 감소" + (", 표식 대상 +1" if (level + 1) % 3 == 0 else "")
+		return Loc.t("가장 강한 적에게 표식. 표식 대상은 피해를 15% 더 받습니다.")
+	return Loc.t("받는 피해 +3%, 재사용 대기 감소") + (Loc.t(", 표식 대상 +1") if (level + 1) % 3 == 0 else "")

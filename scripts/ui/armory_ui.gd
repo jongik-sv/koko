@@ -23,7 +23,10 @@ const FH := 360.0
 const COL_L := 170.0
 const COL_M := 190.0
 const TOP := 31.0
-const BODY_H := 268.0
+## 2026-12-12 다시 뽑기를 상인 칸 안으로 옮기고 세 칸을 아래까지 늘림 (사용자 요청). 아래는 알림 줄·안내 줄만
+const BODY_H := 297.0
+const MSG_Y := TOP + BODY_H + 2
+const NOTE_Y := MSG_Y + 14
 ## 장착한 장비를 팔 때 두 번째 누름을 기다리는 시간(ms)
 const SELL_CONFIRM_MS := 3000
 
@@ -105,9 +108,9 @@ class SellBox extends Control:
 			draw_line(Vector2(size.x - 0.5, y), Vector2(size.x - 0.5, minf(y + 3.0, size.y)), c, 1.0)
 			y += step
 		var f := IG.U.font()
-		var t := "여기로 끌어 놓으면 팔기"
-		draw_string_outline(f, Vector2(0, size.y * 0.5 + 4), t, HORIZONTAL_ALIGNMENT_CENTER, size.x, 9, 2, Color(0.03, 0.02, 0.05))
-		draw_string(f, Vector2(0, size.y * 0.5 + 4), t, HORIZONTAL_ALIGNMENT_CENTER, size.x, 9, c)
+		var t := Loc.t("여기로 끌어 놓으면 팔기")
+		draw_string_outline(f, Vector2(0, size.y * 0.5 + 4), Loc.t(t), HORIZONTAL_ALIGNMENT_CENTER, size.x, 9, 2, Color(0.03, 0.02, 0.05))
+		draw_string(f, Vector2(0, size.y * 0.5 + 4), Loc.t(t), HORIZONTAL_ALIGNMENT_CENTER, size.x, 9, c)
 
 
 func _ready() -> void:
@@ -188,7 +191,7 @@ func _build() -> void:
 	_root.add_child(_frame)
 
 	# 위 줄: 닫기 · 제목(판 모드) 또는 탭(메뉴) · 해골 금화
-	var close := IG.U.button(_frame, "← 닫기 [Esc]", MUTE, close_ui, 9)
+	var close := IG.U.button(_frame, Loc.t("← 닫기 [Esc]"), MUTE, close_ui, 9)
 	IG.U.place(close, Vector2(0, 4), Vector2(96, 20))
 	_title = IG.U.label(_frame, 14, GD, 4)
 	_title.label_settings.outline_color = Color(0.4, 0.05, 0.05)
@@ -205,7 +208,7 @@ func _build() -> void:
 	# 왼쪽 (가방 탭): 장비 효과 합계
 	_left_bag = IG.U.panel(_frame, Vector2(0, TOP), Vector2(COL_L, BODY_H))
 	var sh := IG.U.label(_left_bag, 10, GD)
-	sh.text = "장비 효과 합계"
+	sh.text = Loc.t("장비 효과 합계")
 	IG.U.place(sh, Vector2(8, 4), Vector2(COL_L - 16, 13))
 	_sum = VBoxContainer.new()
 	_sum.add_theme_constant_override("separation", 0)
@@ -217,7 +220,7 @@ func _build() -> void:
 	# 왼쪽 (상점 탭): 상인
 	_left_shop = IG.U.panel(_frame, Vector2(0, TOP), Vector2(COL_L, BODY_H))
 	var vh := IG.U.label(_left_shop, 10, GD)
-	vh.text = "상인 (해골 금화)"
+	vh.text = Loc.t("상인 (해골 금화)")
 	IG.U.place(vh, Vector2(8, 4), Vector2(COL_L - 16, 13))
 	_vendor_head = vh
 	_vendor = IG.Vendor.new()
@@ -225,21 +228,23 @@ func _build() -> void:
 	_left_shop.add_child(_vendor)
 	var sep := ColorRect.new()
 	sep.color = IG.FRAME.darkened(0.2)
-	IG.U.place(sep, Vector2(8, 138), Vector2(COL_L - 16, 1))
+	_reroll_btn = IG.U.button(_left_shop, "", CY, _on_reroll, 9)
+	IG.U.place(_reroll_btn, Vector2(8, 137), Vector2(COL_L - 16, 22))
+	IG.U.place(sep, Vector2(8, 164), Vector2(COL_L - 16, 1))
 	_left_shop.add_child(sep)
 	_vendor_sep = sep
 	_shop_info = IG.U.label(_left_shop, 8, MUTE)
 	_shop_info.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	IG.U.place(_shop_info, Vector2(8, 142), Vector2(COL_L - 16, 34))
+	IG.U.place(_shop_info, Vector2(8, 168), Vector2(COL_L - 16, 34))
 	# 판매대 + 한꺼번에 팔기
 	_sellbox = SellBox.new()
 	_sellbox.ok_fn = func(s: String, k: String) -> bool: return _drop_ok(s, k, "sell", "")
 	_sellbox.do_fn = func(s: String, k: String) -> void: _drop_do(s, k, "sell", "")
-	IG.U.place(_sellbox, Vector2(8, 178), Vector2(COL_L - 16, 28))
+	IG.U.place(_sellbox, Vector2(8, 204), Vector2(COL_L - 16, 28))
 	_left_shop.add_child(_sellbox)
 	for i in BULK_TIER.size():
 		var bb := IG.U.button(_left_shop, "", GD, _on_bulk.bind(i), 8)
-		IG.U.place(bb, Vector2(8, 210 + i * 26), Vector2(COL_L - 16, 23))
+		IG.U.place(bb, Vector2(8, 238 + i * 27), Vector2(COL_L - 16, 24))
 		_bulk_btns.append(bb)
 
 	# 가운데 / 오른쪽
@@ -250,6 +255,7 @@ func _build() -> void:
 	_inv = IG.Inv.new()
 	_inv.position = Vector2(COL_L + COL_M + 12, TOP)
 	_frame.add_child(_inv)
+	_inv.set_height(BODY_H)
 
 	_ctl = IG.Ctl.new()
 	_ctl.item_at = _item_at
@@ -270,13 +276,12 @@ func _build() -> void:
 	_msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_msg.clip_text = true
 	_msg.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	IG.U.place(_msg, Vector2(0, TOP + BODY_H + 3), Vector2(FW, 13))
-	var by := TOP + BODY_H + 19
-	_reroll_btn = IG.U.button(_frame, "", CY, _on_reroll, 10)
-	IG.U.place(_reroll_btn, Vector2(0, by), Vector2(COL_L, 28))
+	IG.U.place(_msg, Vector2(0, MSG_Y), Vector2(FW, 13))
 	_note = IG.U.label(_frame, 8, MUTE.darkened(0.15))
 	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_note.clip_text = true
+	_note.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_root.hide()
 
 
@@ -362,23 +367,23 @@ func _redraw() -> void:
 		return
 	var worn := _worn()
 	_title.visible = _run
-	_title.text = "가방"
+	_title.text = Loc.t("가방")
 	_coins.visible = not _run
-	_coins.text = "해골 금화 %d" % int(Save.data.coins)
+	_coins.text = Loc.f("해골 금화 %d", int(Save.data.coins))
 	var n := Save.bag_items().size()
 	for i in _tabs.size():
 		_tabs[i].visible = not _run
 		_tabs[i].modulate = Color.WHITE if i == _tab else Color(0.55, 0.55, 0.62)
-	_tabs[0].text = "가방  %d / %d" % [n, Equipment.BAG_MAX]
-	_tabs[1].text = "상점"
+	_tabs[0].text = Loc.f("가방  %d / %d", [n, Equipment.BAG_MAX])
+	_tabs[1].text = Loc.t("상점")
 	var mn := Save.mail_items().size()
-	_tabs[2].text = "우편함 %d" % mn if mn > 0 else "우편함"
+	_tabs[2].text = Loc.f("우편함 %d", mn) if mn > 0 else Loc.t("우편함")
 	if mn > 0 and _tab != 2:
 		_tabs[2].modulate = Color(1.0, 0.75, 0.9)
 	_left_bag.visible = _tab == 0
 	_left_shop.visible = _tab >= 1
 	_reroll_btn.visible = _tab == 1
-	_vendor_head.text = "우편함 (가방이 가득 찼을 때 받은 것)" if _tab == 2 else "상인 (해골 금화)"
+	_vendor_head.text = Loc.t("우편함 (가방이 가득 찼을 때 받은 것)") if _tab == 2 else Loc.t("상인 (해골 금화)")
 	_vendor_sep.visible = _tab == 1
 	_sellbox.visible = _tab == 1
 	for bb in _bulk_btns:
@@ -388,7 +393,7 @@ func _redraw() -> void:
 	var cap := maxi(Equipment.BAG_MAX - worn.size(), 0)
 	_inv.set_data(worn, bag, cap)
 	_inv.refresh_char()
-	_inv.head.text = "가방 %d / %d칸   (입은 것 %d개 빼고)" % [bag.size(), cap, worn.size()]
+	_inv.head.text = Loc.f("가방 %d / %d칸   (입은 것 %d개 빼고)", [bag.size(), cap, worn.size()])
 	_inv.head.label_settings.font_color = BAD if bag.size() >= cap else MUTE
 
 	if _tab == 1:
@@ -397,41 +402,41 @@ func _redraw() -> void:
 			func(it: Dictionary) -> Array: return ["%d" % Equipment.coin_price(it), GD if int(Save.data.coins) >= Equipment.coin_price(it) else BAD],
 			_can_buy)
 		var rc := Save.stock_reroll_cost()
-		_reroll_btn.text = "다시 뽑기 %d 해골 금화 [R]" % rc
+		_reroll_btn.text = Loc.f("다시 뽑기 %d 해골 금화 [R]", rc)
 		_reroll_btn.modulate = Color.WHITE if int(Save.data.coins) >= rc else Color(0.6, 0.6, 0.66)
 		var full := Save.bag_full()
-		_shop_info.text = "\n".join(IG.U.fit_lines("가방 %d / %d%s" % [n, Equipment.BAG_MAX,
-			" · 가득 참. 아래에서 팔아 비우세요." if full else ""], 8, COL_L - 18)
-			+ IG.U.fit_lines("1-%d 키로 삽니다 · 가방 장비 Shift+누르기 = 바로 팔기" % st.size(), 8, COL_L - 18))
+		_shop_info.text = "\n".join(IG.U.fit_lines(Loc.f("가방 %d / %d%s", [n, Equipment.BAG_MAX,
+			Loc.t(" · 가득 참. 아래에서 팔아 비우세요.") if full else ""]), 8, COL_L - 18)
+			+ IG.U.fit_lines(Loc.f("1-%d 키로 삽니다 · 가방 장비 Shift+누르기 = 바로 팔기", st.size()), 8, COL_L - 18))
 		_fill_bulk()
 		_shop_info.label_settings.font_color = BAD if full else MUTE
-		_note.text = "해골 금화는 판이 끝날 때 받습니다 · 물건을 가방이나 장착 칸으로 끌어 놓아도 삽니다"
-		IG.U.place(_shop_info, Vector2(8, 142), Vector2(COL_L - 16, 34))
-		IG.U.place(_note, Vector2(COL_L + 6, TOP + BODY_H + 19), Vector2(FW - COL_L - 6, 28))
+		_note.text = Loc.t("해골 금화는 판이 끝날 때 받습니다 · 물건을 가방이나 장착 칸으로 끌어 놓아도 삽니다")
+		IG.U.place(_shop_info, Vector2(8, 168), Vector2(COL_L - 16, 34))
+		IG.U.place(_note, Vector2(0, NOTE_Y), Vector2(FW, 13))
 	elif _tab == 2:
 		var mail := Save.mail_items()
 		var full := Save.bag_full()
 		_vendor.set_offers(mail.slice(0, MAIL_VIEW),
-			func(_it: Dictionary) -> Array: return ["받기", BAD if full else OK],
+			func(_it: Dictionary) -> Array: return [Loc.t("받기"), BAD if full else OK],
 			func(_it: Dictionary) -> bool: return not full)
 		var lines: Array = []
 		if mail.is_empty():
-			lines = IG.U.fit_lines("비어 있습니다. 보스 전리품을 받을 때 가방이 가득 차 있으면 여기로 옵니다.", 8, COL_L - 18)
+			lines = IG.U.fit_lines(Loc.t("비어 있습니다. 보스 전리품을 받을 때 가방이 가득 차 있으면 여기로 옵니다."), 8, COL_L - 18)
 		else:
 			if mail.size() > MAIL_VIEW:
-				lines += IG.U.fit_lines("외 %d개 더 (받으면 다음 것이 보입니다)" % (mail.size() - MAIL_VIEW), 8, COL_L - 18)
-			lines += IG.U.fit_lines("가방이 가득 찼습니다. 상점 탭에서 팔아 비운 뒤 받으세요." if full
-				else "누르거나 숫자 키, 가방·장착 칸으로 끌어 놓으면 받습니다", 8, COL_L - 18)
+				lines += IG.U.fit_lines(Loc.f("외 %d개 더 (받으면 다음 것이 보입니다)", (mail.size() - MAIL_VIEW)), 8, COL_L - 18)
+			lines += IG.U.fit_lines(Loc.t("가방이 가득 찼습니다. 상점 탭에서 팔아 비운 뒤 받으세요.") if full
+				else Loc.t("누르거나 숫자 키, 가방·장착 칸으로 끌어 놓으면 받습니다"), 8, COL_L - 18)
 		_shop_info.text = "\n".join(lines)
 		_shop_info.label_settings.font_color = BAD if full and not mail.is_empty() else MUTE
-		IG.U.place(_shop_info, Vector2(8, 196), Vector2(COL_L - 16, 66))
-		_note.text = "우편함 장비는 사라지지 않습니다 · 받은 장비는 가방으로 들어가고 빈 장착 칸이 있으면 바로 입습니다"
-		IG.U.place(_note, Vector2(COL_L + 6, TOP + BODY_H + 19), Vector2(FW - COL_L - 6, 28))
+		IG.U.place(_shop_info, Vector2(8, 140), Vector2(COL_L - 16, 66))
+		_note.text = Loc.t("우편함 장비는 사라지지 않습니다 · 받은 장비는 가방으로 들어가고 빈 장착 칸이 있으면 바로 입습니다")
+		IG.U.place(_note, Vector2(0, NOTE_Y), Vector2(FW, 13))
 	else:
 		_fill_sum(worn)
-		_note.text = ("판 안에서 산 장비도 판이 끝나면 가방에 남습니다 · 팔기는 정비 화면의 입은 장비에서" if _run
-			else "가방은 저장됩니다 (24칸씩 4쪽, 쪽 단추 1-4) · 판을 시작하면 장착한 장비를 입고 들어갑니다")
-		IG.U.place(_note, Vector2(0, TOP + BODY_H + 19), Vector2(FW, 28))
+		_note.text = (Loc.t("판 안에서 산 장비도 판이 끝나면 가방에 남습니다 · 팔기는 정비 화면의 입은 장비에서") if _run
+			else Loc.t("가방은 저장됩니다 (24칸씩 4쪽, 쪽 단추 1-4) · 판을 시작하면 장착한 장비를 입고 들어갑니다"))
+		IG.U.place(_note, Vector2(0, NOTE_Y), Vector2(FW, 13))
 	if _sell_armed_id != "" and _item_at("bag", _sell_armed_id).is_empty() and _worn_slot(_sell_armed_id) == "":
 		_sell_armed_id = ""
 	_ctl.refresh()
@@ -446,7 +451,7 @@ func _fill_sum(worn: Dictionary) -> void:
 	var rows := IG.U.mod_rows(Equipment.mods_of(worn))
 	if rows.is_empty():
 		var l := IG.U.label(_sum, 9, MUTE)
-		l.text = "입은 장비가 없습니다"
+		l.text = Loc.t("입은 장비가 없습니다")
 	for r: Array in rows:
 		var l := IG.U.label(_sum, 9, IG.GOOD_MOD if bool(r[1]) else IG.BAD_MOD)
 		l.text = str(r[0])
@@ -458,14 +463,14 @@ func _fill_sum(worn: Dictionary) -> void:
 	g.custom_minimum_size = Vector2(1, 8)
 	_sum.add_child(g)
 	var hd := IG.U.label(_sum, 8, GD.darkened(0.15))
-	hd.text = "조작"
-	var help := ["누르기: 자세히 보기",
-		"한 번 더·오른쪽 누르기: 장착 / 벗기",
-		"끌어서 칸에 놓기: 그 칸에 장착",
-		"반지: 고른 뒤 초록 칸 누르기",
-		"E 장착·벗기" + ("" if _run else "   X 팔기"),
-		"" if _run else "Shift+누르기: 바로 팔기 (상점 탭에서 한꺼번에)",
-		"화살표: 고르기"]
+	hd.text = Loc.t("조작")
+	var help := [Loc.t("누르기: 자세히 보기"),
+		Loc.t("한 번 더·오른쪽 누르기: 장착 / 벗기"),
+		Loc.t("끌어서 칸에 놓기: 그 칸에 장착"),
+		Loc.t("반지: 고른 뒤 초록 칸 누르기"),
+		Loc.t("E 장착·벗기") + ("" if _run else Loc.t("   X 팔기")),
+		"" if _run else Loc.t("Shift+누르기: 바로 팔기 (상점 탭에서 한꺼번에)"),
+		Loc.t("화살표: 고르기")]
 	for t: String in help:
 		if t == "":
 			continue
@@ -482,41 +487,41 @@ func _opts_for(src: String, key: String, item: Dictionary) -> Dictionary:
 	match src:
 		"shop" when _tab == 2:
 			var i := int(key)
-			o.state = "우편함 [%d]" % (i + 1)
+			o.state = Loc.f("우편함 [%d]", (i + 1))
 			o.state_col = MG
 			if Save.bag_full():
-				o.note = "가방이 가득 찼습니다 (팔아서 비운 뒤 받기)"
+				o.note = Loc.t("가방이 가득 찼습니다 (팔아서 비운 뒤 받기)")
 				o.note_col = BAD
 			o.compare = _compare(item, worn)
-			o.primary = "가방으로 받기 [%d]" % (i + 1)
+			o.primary = Loc.f("가방으로 받기 [%d]", (i + 1))
 			o.primary_col = MUTE if Save.bag_full() else OK
 			o.primary_off = Save.bag_full()
 		"shop":
 			var i := int(key)
 			var price := Equipment.coin_price(item)
 			var ok := _can_buy(item)
-			o.state = "상점 물건 [%d]" % (i + 1)
+			o.state = Loc.f("상점 물건 [%d]", (i + 1))
 			o.state_col = GD.darkened(0.1)
-			o.value = "값 %d 해골 금화" % price
+			o.value = Loc.f("값 %d 해골 금화", price)
 			o.value_col = GD if int(Save.data.coins) >= price else BAD
 			if Save.bag_full():
-				o.note = "가방이 가득 찼습니다"
+				o.note = Loc.t("가방이 가득 찼습니다")
 				o.note_col = BAD
 			o.compare = _compare(item, worn)
-			o.primary = "사기 %d [%d]" % [price, i + 1]
+			o.primary = Loc.f("사기 %d [%d]", [price, i + 1])
 			o.primary_col = GD if ok else MUTE
 			o.primary_off = not ok
 		"slot":
-			o.state = "장착 중 · %s" % Equipment.slot_name(key)
-			o.primary = "벗기 [E]"
+			o.state = Loc.f("장착 중 · %s", Equipment.slot_name(key))
+			o.primary = Loc.t("벗기 [E]")
 			o.primary_col = MUTE
 			if not _run:
 				_sell_opts(o, item)
 		"bag":
-			o.state = "가방에 있음"
+			o.state = Loc.t("가방에 있음")
 			o.state_col = MUTE
 			o.compare = _compare(item, worn)
-			o.primary = "장착 [E] → %s" % Equipment.slot_name(Equipment.target_slot(worn, item))
+			o.primary = Loc.f("장착 [E] → %s", Equipment.slot_name(Equipment.target_slot(worn, item)))
 			o.primary_col = CY
 			if not _run:
 				_sell_opts(o, item)
@@ -526,10 +531,10 @@ func _opts_for(src: String, key: String, item: Dictionary) -> Dictionary:
 func _sell_opts(o: Dictionary, item: Dictionary) -> void:
 	var v := Equipment.coin_sell(item)
 	var id := str(item.get("id", ""))
-	o.value = "상점 값 %d · 팔면 +%d 해골 금화" % [Equipment.coin_price(item), v]
+	o.value = Loc.f("상점 값 %d · 팔면 +%d 해골 금화", [Equipment.coin_price(item), v])
 	o.value_col = GD.darkened(0.15)
 	var armed := _sell_armed_id == id and Time.get_ticks_msec() - _sell_armed_ms <= SELL_CONFIRM_MS
-	o.secondary = "한 번 더 누르면 팔기 [X]" if armed else "팔기 +%d 해골 금화 [X]" % v
+	o.secondary = Loc.t("한 번 더 누르면 팔기 [X]") if armed else Loc.f("팔기 +%d 해골 금화 [X]", v)
 	o.secondary_col = BAD if armed else GD
 
 
@@ -539,28 +544,28 @@ func _compare(item: Dictionary, worn: Dictionary) -> Array:
 	var slots := Equipment.slots_for(item)
 	for s: String in slots:
 		var cur: Variant = worn.get(s)
-		out.append({"label": "입은 것" if slots.size() == 1 else Equipment.slot_name(s), "item": cur if cur is Dictionary else {}})
+		out.append({"label": Loc.t("입은 것") if slots.size() == 1 else Equipment.slot_name(s), "item": cur if cur is Dictionary else {}})
 	return out
 
 
 func _empty_info(src: String, key: String) -> void:
 	if src == "slot" and key in Equipment.SLOTS:
 		var kind := Equipment.slot_name(Equipment.kind_of(key))
-		_info.show_text("%s 칸 · 비어 있음" % Equipment.slot_name(key), MUTE, [
-			["가방에서 %s를 고른 뒤 이 칸을 누르거나 끌어다 놓으면 장착합니다." % kind, MUTE, 8]])
+		_info.show_text(Loc.f("%s 칸 · 비어 있음", Equipment.slot_name(key)), MUTE, [
+			[Loc.f("가방에서 %s를 고른 뒤 이 칸을 누르거나 끌어다 놓으면 장착합니다.", kind), MUTE, 8]])
 		return
-	var rows: Array = [["장비를 누르면 여기에 자세히 보입니다. 마우스를 올려도 보입니다.", MUTE, 8], [],
-		["같은 장비를 한 번 더 누르면 장착하거나 벗습니다.", MUTE, 8]]
+	var rows: Array = [[Loc.t("장비를 누르면 여기에 자세히 보입니다. 마우스를 올려도 보입니다."), MUTE, 8], [],
+		[Loc.t("같은 장비를 한 번 더 누르면 장착하거나 벗습니다."), MUTE, 8]]
 	if _tab == 2:
-		rows = [["우편함 장비를 누르면 효과와 지금 입은 것과의 비교가 보입니다.", MUTE, 8], [],
-			["한 번 더 누르거나 [받기] 버튼, 숫자 키로 가방에 받습니다.", MUTE, 8]]
+		rows = [[Loc.t("우편함 장비를 누르면 효과와 지금 입은 것과의 비교가 보입니다."), MUTE, 8], [],
+			[Loc.t("한 번 더 누르거나 [받기] 버튼, 숫자 키로 가방에 받습니다."), MUTE, 8]]
 	elif _tab == 1:
-		rows = [["상인 물건을 누르면 값과 효과, 지금 입은 것과의 비교가 보입니다.", MUTE, 8], [],
-			["한 번 더 누르거나 [사기] 버튼, 숫자 키로 삽니다.", MUTE, 8]]
+		rows = [[Loc.t("상인 물건을 누르면 값과 효과, 지금 입은 것과의 비교가 보입니다."), MUTE, 8], [],
+			[Loc.t("한 번 더 누르거나 [사기] 버튼, 숫자 키로 삽니다."), MUTE, 8]]
 	elif not _run and Save.bag_items().is_empty():
 		rows.append([])
-		rows.append(["가방이 비었으면 '상점' 탭에서 사 오세요.", GD.darkened(0.1), 8])
-	_info.show_text("자세히 보기", MUTE, rows)
+		rows.append([Loc.t("가방이 비었으면 '상점' 탭에서 사 오세요."), GD.darkened(0.1), 8])
+	_info.show_text(Loc.t("자세히 보기"), MUTE, rows)
 
 
 # ---------------------------------------------------------------- 동작
@@ -579,7 +584,7 @@ func _primary(src: String, key: String) -> void:
 		"slot":
 			if _run:
 				unwear.emit(key)
-				_msg.text = "%s 벗기 요청" % str(it.get("name", ""))
+				_msg.text = Loc.f("%s 벗기 요청", str(it.get("name", "")))
 			else:
 				_msg.text = Save.unequip(key)
 		"bag":
@@ -587,7 +592,7 @@ func _primary(src: String, key: String) -> void:
 				var d := it.duplicate(true)
 				d["_to"] = ""
 				wear.emit(d)
-				_msg.text = "%s 입기 요청" % str(it.get("name", ""))
+				_msg.text = Loc.f("%s 입기 요청", str(it.get("name", "")))
 			else:
 				_msg.text = Save.equip(key)
 	_sfx()
@@ -638,13 +643,13 @@ func _drop_do(fs: String, fk: String, ts: String, tk: String) -> void:
 			var d := it.duplicate(true)
 			d["_to"] = tk
 			wear.emit(d)
-			_msg.text = "%s 입기 요청 (%s)" % [str(it.get("name", "")), Equipment.slot_name(tk)]
+			_msg.text = Loc.f("%s 입기 요청 (%s)", [str(it.get("name", "")), Equipment.slot_name(tk)])
 		else:
 			_msg.text = Save.equip(id, tk)
 	else:
 		if _run:
 			unwear.emit(fk)
-			_msg.text = "%s 벗기 요청" % str(it.get("name", ""))
+			_msg.text = Loc.f("%s 벗기 요청", str(it.get("name", "")))
 		else:
 			_msg.text = Save.unequip(fk)
 	_sfx()
@@ -663,7 +668,7 @@ func _sell(id: String) -> void:
 		_sfx()
 		_sell_armed_id = id
 		_sell_armed_ms = now
-		_msg.text = "장착 중인 장비입니다. 3초 안에 한 번 더 누르면 팝니다"
+		_msg.text = Loc.t("장착 중인 장비입니다. 3초 안에 한 번 더 누르면 팝니다")
 		_redraw_keep_msg()
 		get_tree().create_timer(SELL_CONFIRM_MS / 1000.0 + 0.05).timeout.connect(func() -> void:
 			if _open and _sell_armed_id == id and Time.get_ticks_msec() - _sell_armed_ms >= SELL_CONFIRM_MS:
@@ -681,16 +686,16 @@ func _sell(id: String) -> void:
 
 ## 한꺼번에 팔기 버튼 글 (개수·값, 확인 대기 중이면 빨갛게)
 func _fill_bulk() -> void:
-	var names := ["일반·희귀", "영웅까지"]
+	var names := [Loc.t("일반·희귀"), Loc.t("영웅까지")]
 	for i in _bulk_btns.size():
 		var pv: Array = Save.bulk_sell_preview(BULK_TIER[i])
 		var b := _bulk_btns[i]
 		var armed := _bulk_armed == i and Time.get_ticks_msec() - _bulk_ms <= SELL_CONFIRM_MS
 		if armed:
-			b.text = "한 번 더: %d개 팔기 +%d" % [pv[0], pv[1]]
+			b.text = Loc.f("한 번 더: %d개 팔기 +%d", [pv[0], pv[1]])
 			b.modulate = Color(1.0, 0.6, 0.6)
 		else:
-			b.text = "%s 모두 팔기 (%d개 +%d)" % [names[i], pv[0], pv[1]]
+			b.text = Loc.f("%s 모두 팔기 (%d개 +%d)", [names[i], pv[0], pv[1]])
 			b.modulate = Color.WHITE if int(pv[0]) > 0 else Color(0.55, 0.55, 0.62)
 
 
@@ -700,7 +705,7 @@ func _on_bulk(i: int) -> void:
 		return
 	var pv: Array = Save.bulk_sell_preview(BULK_TIER[i])
 	if int(pv[0]) == 0:
-		_msg.text = "팔 장비가 없습니다 (입은 장비·전설·신화는 한꺼번에 팔지 않습니다)"
+		_msg.text = Loc.t("팔 장비가 없습니다 (입은 장비·전설·신화는 한꺼번에 팔지 않습니다)")
 		_redraw_keep_msg()
 		return
 	var now := Time.get_ticks_msec()
@@ -708,7 +713,7 @@ func _on_bulk(i: int) -> void:
 		_bulk_armed = i
 		_bulk_ms = now
 		_sfx()
-		_msg.text = "입지 않은 %s 장비 %d개를 팝니다. 3초 안에 한 번 더 누르세요" % [["일반·희귀", "영웅 이하"][i], pv[0]]
+		_msg.text = Loc.f("입지 않은 %s 장비 %d개를 팝니다. 3초 안에 한 번 더 누르세요", [[Loc.t("일반·희귀"), Loc.t("영웅 이하")][i], pv[0]])
 		_redraw_keep_msg()
 		get_tree().create_timer(SELL_CONFIRM_MS / 1000.0 + 0.05).timeout.connect(func() -> void:
 			if _open and _bulk_armed == i and Time.get_ticks_msec() - _bulk_ms >= SELL_CONFIRM_MS:
@@ -730,7 +735,7 @@ func _on_card(i: int) -> void:
 		if m == "":
 			return
 		_msg.text = m
-		_sfx("chest" if m.contains("받았") else "select")
+		_sfx("chest" if m.contains(Loc.t("받았")) else "select")
 		_ctl.clear()
 		_redraw_keep_msg()
 		return

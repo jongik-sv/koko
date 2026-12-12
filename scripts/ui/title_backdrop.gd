@@ -381,7 +381,7 @@ func _draw_hero(c: Control, hd: Dictionary) -> void:
 		var hc: Color = hd.color
 		c.draw_rect(Rect2(tp.x - 6.0, tp.y - 10.0, tw + 12.0, 14.0), Color(0.03, 0.02, 0.06, 0.75))
 		c.draw_rect(Rect2(tp.x - 6.0, tp.y - 10.0, tw + 12.0, 14.0), Color(hc.r, hc.g, hc.b, 0.5), false, 1.0)
-		c.draw_string(c.get_theme_font("font", "Label"), tp, front_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, hc.lerp(Color.WHITE, 0.2))
+		c.draw_string(c.get_theme_font("font", "Label"), tp, Loc.t(front_tag), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, hc.lerp(Color.WHITE, 0.2))
 
 
 func _hero_frame(hd: Dictionary) -> Texture2D:

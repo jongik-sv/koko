@@ -90,14 +90,14 @@ func cleanup() -> void:
 
 func stats() -> Array:
 	return [
-		["화상", dmg(5.0 + level * 2.2) / 0.5, "/초"],
-		["반경", (16.0 + level * 1.6) * area(), "px"],
-		["지속", (2.2 + level * 0.15) * player.duration(), "초"],
-		["재사용", base_cooldown() * cd_mult(), "초"],
+		[Loc.t("화상"), dmg(5.0 + level * 2.2) / 0.5, Loc.t("/초")],
+		[Loc.t("반경"), (16.0 + level * 1.6) * area(), "px"],
+		[Loc.t("지속"), (2.2 + level * 0.15) * player.duration(), Loc.t("초")],
+		[Loc.t("재사용"), base_cooldown() * cd_mult(), Loc.t("초")],
 	]
 
 
 func next_desc() -> String:
 	if level == 0:
-		return "떠 있는 등잔이 지나간 자리에 불길을 남깁니다. 닿은 적은 화상."
-	return "불길 피해 증가, 더 크고 오래 남습니다"
+		return Loc.t("떠 있는 등잔이 지나간 자리에 불길을 남깁니다. 닿은 적은 화상.")
+	return Loc.t("불길 피해 증가, 더 크고 오래 남습니다")

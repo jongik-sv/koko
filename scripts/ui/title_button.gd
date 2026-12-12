@@ -186,18 +186,18 @@ func _draw() -> void:
 		var tw := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, ts).x
 		var cx := ox + (w - tw) * 0.5
 		var by := (h + font.get_ascent(ts) - font.get_descent(ts)) * 0.5
-		draw_string_outline(font, Vector2(cx, by), title, HORIZONTAL_ALIGNMENT_LEFT, -1, ts, 3, Color(0.02, 0.01, 0.04, mod))
-		draw_string(font, Vector2(cx, by), title, HORIZONTAL_ALIGNMENT_LEFT, -1, ts, tcol)
+		draw_string_outline(font, Vector2(cx, by), Loc.t(title), HORIZONTAL_ALIGNMENT_LEFT, -1, ts, 3, Color(0.02, 0.01, 0.04, mod))
+		draw_string(font, Vector2(cx, by), Loc.t(title), HORIZONTAL_ALIGNMENT_LEFT, -1, ts, tcol)
 		return
 	if sub != "":
 		var ty := h * 0.5 - 1.0
-		draw_string_outline(font, Vector2(tx, ty), title, HORIZONTAL_ALIGNMENT_LEFT, avail, ts, 3, Color(0.02, 0.01, 0.04, mod))
-		draw_string(font, Vector2(tx, ty), title, HORIZONTAL_ALIGNMENT_LEFT, avail, ts, tcol)
-		draw_string(font, Vector2(tx, ty + 12.0), sub, HORIZONTAL_ALIGNMENT_LEFT, avail, 9, scol)
+		draw_string_outline(font, Vector2(tx, ty), Loc.t(title), HORIZONTAL_ALIGNMENT_LEFT, avail, ts, 3, Color(0.02, 0.01, 0.04, mod))
+		draw_string(font, Vector2(tx, ty), Loc.t(title), HORIZONTAL_ALIGNMENT_LEFT, avail, ts, tcol)
+		draw_string(font, Vector2(tx, ty + 12.0), Loc.t(sub), HORIZONTAL_ALIGNMENT_LEFT, avail, 9, scol)
 	else:
 		var by := (h + font.get_ascent(ts) - font.get_descent(ts)) * 0.5
-		draw_string_outline(font, Vector2(tx, by), title, HORIZONTAL_ALIGNMENT_LEFT, avail, ts, 3, Color(0.02, 0.01, 0.04, mod))
-		draw_string(font, Vector2(tx, by), title, HORIZONTAL_ALIGNMENT_LEFT, avail, ts, tcol)
+		draw_string_outline(font, Vector2(tx, by), Loc.t(title), HORIZONTAL_ALIGNMENT_LEFT, avail, ts, 3, Color(0.02, 0.01, 0.04, mod))
+		draw_string(font, Vector2(tx, by), Loc.t(title), HORIZONTAL_ALIGNMENT_LEFT, avail, ts, tcol)
 	# 오른쪽 표 (금화 120 / 가방 3 / 24)
 	if badge != "":
 		var bx := ox + w - bw - 4.0
@@ -209,7 +209,7 @@ func _draw() -> void:
 		if badge_coin:
 			coin(self, Vector2(x + 5.0, h * 0.5), 5.0, mod)
 			x += 14.0
-		draw_string(font, Vector2(x, h * 0.5 + 4.0), badge, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, bcol)
+		draw_string(font, Vector2(x, h * 0.5 + 4.0), Loc.t(badge), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, bcol)
 
 
 ## 모서리를 깎은 명판 모양

@@ -62,14 +62,14 @@ func cleanup() -> void:
 
 func stats() -> Array:
 	return [
-		["피해", dmg(14.0 + level * 5.0), ""],
-		["벼락", 1 + level / 3 + amount(), "개"],
-		["사거리", 190.0 * area(), "px"],
-		["재사용", base_cooldown() * cd_mult(), "초"],
+		[Loc.t("피해"), dmg(14.0 + level * 5.0), ""],
+		[Loc.t("벼락"), 1 + level / 3 + amount(), Loc.t("개")],
+		[Loc.t("사거리"), 190.0 * area(), "px"],
+		[Loc.t("재사용"), base_cooldown() * cd_mult(), Loc.t("초")],
 	]
 
 
 func next_desc() -> String:
 	if level == 0:
-		return "머리 위 먹구름이 주변 적에게 벼락을 내리칩니다. 맞은 적은 감전."
-	return "벼락 피해 +5, 더 자주" + (", 벼락 +1" if (level + 1) % 3 == 0 else "")
+		return Loc.t("머리 위 먹구름이 주변 적에게 벼락을 내리칩니다. 맞은 적은 감전.")
+	return Loc.t("벼락 피해 +5, 더 자주") + (Loc.t(", 벼락 +1") if (level + 1) % 3 == 0 else "")

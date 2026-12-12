@@ -44,7 +44,7 @@ class U:
 	## 그래서 줄바꿈은 직접 한다: 너비를 넘으면 띄어쓰기(마침표 뒤 먼저)에서 나눈다. 한 줄에 한 글자만 남지 않는다
 	static func fit_lines(t: String, sz: int, w: float, regular := false) -> Array[String]:
 		var out: Array[String] = []
-		var rest := t.strip_edges()
+		var rest := Loc.t(t).strip_edges()
 		var guard := 0
 		while rest != "" and guard < 8:
 			guard += 1
@@ -75,7 +75,7 @@ class U:
 		var out: Array[String] = []
 		var cur := ""
 		for t: Variant in tokens:
-			var ts := str(t).strip_edges()
+			var ts := Loc.t(str(t)).strip_edges()
 			if ts == "":
 				continue
 			var nxt := ts if cur == "" else cur + sep + ts
@@ -558,6 +558,7 @@ class Inv extends Control:
 	var _bag_all: Array = []
 	var _cap := 0
 	var _page_btns: Array = [] # Button
+	var bag_cell := BAG_CELL
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -589,16 +590,30 @@ class Inv extends Control:
 		_scroll = ScrollContainer.new()
 		_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		_scroll.mouse_filter = Control.MOUSE_FILTER_PASS
-		var gw := BAG_COLS * BAG_CELL + (BAG_COLS - 1) * BAG_GAP
-		var gh := BAG_ROWS * BAG_CELL + (BAG_ROWS - 1) * BAG_GAP
-		U.place(_scroll, Vector2((W - gw) * 0.5, 128), Vector2(gw + 8, gh))
 		add_child(_scroll)
+		_place_grid()
 		_grid = GridContainer.new()
 		_grid.columns = BAG_COLS
 		_grid.add_theme_constant_override("h_separation", int(BAG_GAP))
 		_grid.add_theme_constant_override("v_separation", int(BAG_GAP))
 		_grid.mouse_filter = Control.MOUSE_FILTER_PASS
 		_scroll.add_child(_grid)
+
+	func _place_grid() -> void:
+		var gw := BAG_COLS * bag_cell + (BAG_COLS - 1) * BAG_GAP
+		var gh := BAG_ROWS * bag_cell + (BAG_ROWS - 1) * BAG_GAP
+		U.place(_scroll, Vector2((W - gw) * 0.5, 128), Vector2(gw + 8, gh))
+
+	## 높이를 바꾼다 (장비 화면은 아래까지 쓴다). 남는 높이만큼 가방 칸을 키운다
+	func set_height(h: float) -> void:
+		size = Vector2(W, h)
+		custom_minimum_size = size
+		(get_node("Bg") as Control).size = size
+		bag_cell = floorf(minf((h - 128.0 - 6.0 - (BAG_ROWS - 1) * BAG_GAP) / BAG_ROWS, (W - 20.0 - (BAG_COLS - 1) * BAG_GAP) / BAG_COLS))
+		bag_cell = maxf(bag_cell, BAG_CELL)
+		_place_grid()
+		for c in _grid.get_children():
+			(c as Control).custom_minimum_size = Vector2(bag_cell, bag_cell)
 
 	func _new_cell(src: String, key: String) -> Cell:
 		var c := Cell.new()
@@ -654,7 +669,7 @@ class Inv extends Control:
 		var cells := PAGE
 		while bag_cells.size() < cells:
 			var c := _new_cell("bag", "")
-			c.custom_minimum_size = Vector2(BAG_CELL, BAG_CELL)
+			c.custom_minimum_size = Vector2(bag_cell, bag_cell)
 			_grid.add_child(c)
 			bag_cells.append(c)
 		while bag_cells.size() > cells:
@@ -766,7 +781,7 @@ class Vendor extends Control:
 			if sold:
 				c.set_item({})
 				c.dim = false
-				p.text = "판매됨"
+				p.text = Loc.t("판매됨")
 				p.label_settings.font_color = MUTE.darkened(0.3)
 			else:
 				var pr: Array = price_of.call(it)
@@ -801,6 +816,7 @@ class Info extends Control:
 	var _tier: Label
 	var _state: Label
 	var _body: VBoxContainer
+	var _body_avail := 0.0 # 본문에 쓸 수 있는 높이 (VBox 는 내용만큼 늘어나 size 로는 넘침을 못 본다)
 	var _sep: ColorRect
 	var primary: Button
 	var secondary: Button
@@ -868,9 +884,32 @@ class Info extends Control:
 	func _mods(mods: Variant, sz: int, indent := "") -> void:
 		var rows := U.mod_rows(mods)
 		if rows.is_empty():
-			_line(indent + "효과 없음", sz, MUTE)
+			_line(indent + Loc.t("효과 없음"), sz, MUTE)
 		for r: Array in rows:
 			_line(indent + str(r[0]), sz, GOOD_MOD if bool(r[1]) else BAD_MOD)
+
+	## 효과를 줄마다 하나씩이 아니라 " · " 로 이어 몇 줄로 (본문이 넘칠 때. 반지 두 개 비교 등)
+	func _mods_packed(mods: Variant, sz: int, indent := "") -> void:
+		var rows := U.mod_rows(mods)
+		if rows.is_empty():
+			_line(indent + Loc.t("효과 없음"), sz, MUTE)
+		var good: Array = []
+		var bad: Array = []
+		for r: Array in rows:
+			(good if bool(r[1]) else bad).append(str(r[0]))
+		for grp: Array in [[good, GOOD_MOD], [bad, BAD_MOD]]:
+			if (grp[0] as Array).is_empty():
+				continue
+			for ln: String in U.pack(grp[0], sz, _body_w() - 2 - U.text_w(indent, sz)):
+				_line(indent + ln, sz, grp[1])
+
+	## 본문 내용 높이 (줄·틈 최소 높이 합)
+	func _body_need() -> float:
+		var h := 0.0
+		for c in _body.get_children():
+			if c is Control:
+				h += (c as Control).get_combined_minimum_size().y
+		return h
 
 	## 버튼 줄 수에 맞춰 버튼 자리와 본문 높이를 정한다. top = 본문 시작 y
 	func _layout_body(top: float) -> void:
@@ -886,12 +925,14 @@ class Info extends Control:
 		elif secondary.visible:
 			U.place(secondary, Vector2(PAD - 2, size.y - 26), Vector2(bw, 20))
 			bottom = size.y - 30.0
-		U.place(_body, Vector2(PAD, top), Vector2(_body_w(), maxf(10.0, bottom - top)))
+		_body_avail = maxf(10.0, bottom - top)
+		U.place(_body, Vector2(PAD, top), Vector2(_body_w(), _body_avail))
 
 	## 아이템 자세히.
 	## o: state(글), state_col, value(글), value_col, compare: [{"label": 글, "item": 아이템}], note(글), note_col,
 	##    primary(글, 비면 숨김), primary_col, primary_off(bool), secondary(글), secondary_col
-	func show_item(item: Dictionary, o: Dictionary) -> void:
+	## compact: 0 = 보통, 1 = 비교 효과를 이어 쓰기, 2 = 이 아이템 효과도 이어 쓰기 (본문이 넘치면 한 단계씩 올려 다시 그린다)
+	func show_item(item: Dictionary, o: Dictionary, compact := 0) -> void:
 		_clear_body()
 		var t := Equipment.tier_of(item)
 		var tc := Equipment.tier_color(t)
@@ -904,13 +945,16 @@ class Info extends Control:
 			n.visible = true
 		U.place(_name, Vector2(PAD + 38, PAD - 1), Vector2(size.x - PAD * 2 - 38, 14))
 		_sep.position = Vector2(PAD, PAD + 37)
-		_name.text = str(item.get("name", "?"))
+		_name.text = Loc.t(str(item.get("name", "?")))
 		_name.label_settings.font_color = tc
-		_tier.text = "%s · %s · 아이템 Lv %d" % [Equipment.tier_name(t), Equipment.slot_name(str(item.get("slot", ""))), int(item.get("ilvl", 1))]
+		_tier.text = Loc.f("%s · %s · 아이템 Lv %d", [Equipment.tier_name(t), Equipment.slot_name(str(item.get("slot", ""))), int(item.get("ilvl", 1))])
 		_tier.label_settings.font_color = tc.lerp(MUTE, 0.4)
 		_state.text = str(o.get("state", ""))
 		_state.label_settings.font_color = o.get("state_col", OK)
-		_mods(item.get("mods", {}), MOD_SZ)
+		if compact >= 2:
+			_mods_packed(item.get("mods", {}), MOD_SZ)
+		else:
+			_mods(item.get("mods", {}), MOD_SZ)
 		var desc := str(item.get("desc", ""))
 		if desc != "":
 			_gap(3)
@@ -938,13 +982,19 @@ class Info extends Control:
 			_gap(2)
 			var ci: Dictionary = cd.get("item", {})
 			if ci.is_empty():
-				_line("%s: 비어 있음" % str(cd.get("label", "")), SMALL, MUTE)
+				_line(Loc.f("%s: 비어 있음", str(cd.get("label", ""))), SMALL, MUTE)
 				continue
-			var hl := _line("%s: %s" % [str(cd.get("label", "")), str(ci.get("name", "?"))], SMALL, Equipment.tier_color(Equipment.tier_of(ci)))
+			var hl := _line("%s: %s" % [str(cd.get("label", "")), Loc.t(str(ci.get("name", "?")))], SMALL, Equipment.tier_color(Equipment.tier_of(ci)))
 			hl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-			_mods(ci.get("mods", {}), SMALL, "  ")
+			if compact >= 1:
+				_mods_packed(ci.get("mods", {}), SMALL, "  ")
+			else:
+				_mods(ci.get("mods", {}), SMALL, "  ")
 		_buttons(o)
 		_layout_body(PAD + 41.0)
+		# 2026-12-12 반지는 입은 것 둘을 비교해 본문이 넘쳐 잘렸다 (사용자 제보) → 넘치면 이어 쓰기로 다시
+		if compact < 2 and _body_need() > _body_avail + 0.5:
+			show_item(item, o, compact + 1)
 
 	## 아이템이 아닌 글 (안내, 장비 효과 합계 등). rows: [[글, 색, 크기?], ...]
 	func show_text(title: String, title_col: Color, rows: Array, o := {}) -> void:

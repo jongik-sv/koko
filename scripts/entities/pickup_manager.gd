@@ -14,6 +14,7 @@ class Pickup:
 	var to: Node2D = null # 자석으로 끌려가는 대상 (금화는 자석을 먹은 사람 몫). 없으면 가장 가까운 사람
 	var speed := 0.0
 	var sprite: Sprite2D
+	var beam: Node2D # 상자 빛기둥 (상자일 때만 보임)
 
 var game: Node
 var active: Array = []
@@ -73,6 +74,14 @@ func drop(kind: String, pos: Vector2, value := 1) -> void:
 	p.sprite.self_modulate = Color(1.7, 1.7, 1.7) if kind == "xp" else Color(1.3, 1.3, 1.3)
 	p.sprite.position = pos
 	p.sprite.show()
+	if kind == "chest":
+		if p.beam == null:
+			p.beam = _make_beam()
+			add_child(p.beam)
+		p.beam.position = p.pos
+		p.beam.show()
+	elif p.beam != null:
+		p.beam.hide()
 	active.append(p)
 
 
@@ -116,6 +125,8 @@ func update(delta: float) -> void:
 			active[i] = active[active.size() - 1]
 			active.pop_back()
 			p.sprite.hide()
+			if p.beam != null:
+				p.beam.hide()
 			_pool.append(p)
 			continue
 		i += 1
@@ -135,6 +146,9 @@ func update(delta: float) -> void:
 				_collect(p, pl)
 				continue
 		p.sprite.position = p.pos + Vector2(0, sin(_clock * 4.0 + p.pos.x) * 1.5)
+		if p.beam != null and p.kind == "chest":
+			p.beam.position = p.pos
+			p.beam.modulate.a = 0.75 + 0.25 * sin(_clock * 3.0 + p.pos.x)
 
 
 func _collect(p: Pickup, pl: Node2D) -> void:
@@ -147,12 +161,54 @@ func _collect(p: Pickup, pl: Node2D) -> void:
 			pl.heal(pl.max_hp * 0.3)
 		"magnet":
 			pull_all_loot(pl)
-			game.hud.toast("자석! 모든 보석과 금화를 끌어옵니다")
+			game.hud.toast(Loc.t("자석! 모든 보석과 금화를 끌어옵니다"))
 		"chest":
 			game.open_chest(pl)
 		"coin":
 			pl.add_gold(p.value)
 			game.fx.play("cel_coin", p.pos, 1.0, Color(1.4, 1.3, 1.0), 14.0, true, 0.0, 6.0)
+
+
+## 상자 빛기둥 (2026-12-12 사용자: "상자가 바닥에 떨어져있어도 어디 있는지 모르겠어. 빛기둥 같은것으로")
+## 그림 없이 꼭짓점 색 그라데이션 + 더하기 섞기. 적 위로 그려 무리 속에서도 보인다
+func _make_beam() -> Node2D:
+	var root := Node2D.new()
+	root.z_as_relative = false
+	root.z_index = 3
+	var mat := CanvasItemMaterial.new()
+	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	var gold := Color(1.0, 0.78, 0.3)
+	# 바깥 넓은 빛, 안쪽 가는 심 (아래가 밝고 위로 사라진다)
+	for layer: Array in [[13.0, 170.0, 0.32], [5.0, 150.0, 0.55]]:
+		var w: float = layer[0]
+		var h: float = layer[1]
+		var a: float = layer[2]
+		var poly := Polygon2D.new()
+		poly.material = mat
+		poly.polygon = PackedVector2Array([Vector2(-w, 0), Vector2(w, 0), Vector2(w * 0.55, -h), Vector2(-w * 0.55, -h)])
+		var bot := Color(gold, a)
+		var top := Color(gold, 0.0)
+		poly.vertex_colors = PackedColorArray([bot, bot, top, top])
+		root.add_child(poly)
+	# 바닥 고리
+	var ring := Polygon2D.new()
+	ring.material = mat
+	var pts := PackedVector2Array()
+	var cols := PackedColorArray()
+	pts.append(Vector2.ZERO)
+	cols.append(Color(gold, 0.45))
+	for k in 17:
+		var t := TAU * k / 16.0
+		pts.append(Vector2(cos(t) * 20.0, sin(t) * 8.0))
+		cols.append(Color(gold, 0.0))
+	var tris: Array = []
+	for k in 16:
+		tris.append(PackedInt32Array([0, k + 1, k + 2]))
+	ring.polygon = pts
+	ring.vertex_colors = cols
+	ring.polygons = tris
+	root.add_child(ring)
+	return root
 
 
 func nearest_gem(pos: Vector2, max_r: float, no_chest := false) -> Variant:

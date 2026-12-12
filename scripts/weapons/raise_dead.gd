@@ -19,14 +19,14 @@ func fire() -> void:
 
 func stats() -> Array:
 	return [
-		["피해", dmg(8.0 + level * 3.0), ""],
-		["수명", (9.0 + level) * player.duration(), "초"],
-		["최대", max_count(), "마리"],
-		["재사용", base_cooldown() * cd_mult(), "초"],
+		[Loc.t("피해"), dmg(8.0 + level * 3.0), ""],
+		[Loc.t("수명"), (9.0 + level) * player.duration(), Loc.t("초")],
+		[Loc.t("최대"), max_count(), Loc.t("마리")],
+		[Loc.t("재사용"), base_cooldown() * cd_mult(), Loc.t("초")],
 	]
 
 
 func next_desc() -> String:
 	if level == 0:
-		return "해골 하수인을 불러냅니다. 하수인은 가까운 적을 쫓아 벱니다."
-	return "하수인 피해 +3, 수명 +1초" + (", 최대 수 +1" if (level + 1) % 2 == 0 else "")
+		return Loc.t("해골 하수인을 불러냅니다. 하수인은 가까운 적을 쫓아 벱니다.")
+	return Loc.t("하수인 피해 +3, 수명 +1초") + (Loc.t(", 최대 수 +1") if (level + 1) % 2 == 0 else "")

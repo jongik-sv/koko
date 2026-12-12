@@ -59,14 +59,14 @@ func update(delta: float) -> void:
 
 func stats() -> Array:
 	return [
-		["피해", dmg(7.0 + level * 3.0), ""],
-		["분신", count(), "명"],
-		["지속", (3.0 + level * 0.3) * player.duration(), "초"],
-		["재사용", base_cooldown() * cd_mult(), "초"],
+		[Loc.t("피해"), dmg(7.0 + level * 3.0), ""],
+		[Loc.t("분신"), count(), Loc.t("명")],
+		[Loc.t("지속"), (3.0 + level * 0.3) * player.duration(), Loc.t("초")],
+		[Loc.t("재사용"), base_cooldown() * cd_mult(), Loc.t("초")],
 	]
 
 
 func next_desc() -> String:
 	if level == 0:
-		return "3초 동안 분신 2개가 곁에서 칼날을 던집니다."
-	return "분신 지속시간 +0.3초, 피해 +3" + (", 분신 +1" if level + 1 == 5 else "")
+		return Loc.t("3초 동안 분신 2개가 곁에서 칼날을 던집니다.")
+	return Loc.t("분신 지속시간 +0.3초, 피해 +3") + (Loc.t(", 분신 +1") if level + 1 == 5 else "")

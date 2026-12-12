@@ -22,8 +22,8 @@ func set_parts(parts: Array, note := "") -> void:
 func _seg_w(font: Font, p: Dictionary, fs: int) -> float:
 	var w := 14.0
 	if String(p.name) != "":
-		w += font.get_string_size(p.name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 4.0
-	return w + font.get_string_size(p.value, HORIZONTAL_ALIGNMENT_LEFT, -1, fs + 1).x
+		w += font.get_string_size(Loc.t(p.name), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 4.0
+	return w + font.get_string_size(Loc.t(p.value), HORIZONTAL_ALIGNMENT_LEFT, -1, fs + 1).x
 
 
 func _draw() -> void:
@@ -41,7 +41,7 @@ func _draw() -> void:
 		for i in shown:
 			total += _seg_w(font, _parts[i], fs)
 		total += gap * (shown - 1)
-		note_w = font.get_string_size(_note, HORIZONTAL_ALIGNMENT_LEFT, -1, fs - 1).x + gap if _note != "" else 0.0
+		note_w = font.get_string_size(Loc.t(_note), HORIZONTAL_ALIGNMENT_LEFT, -1, fs - 1).x + gap if _note != "" else 0.0
 		if total + note_w + 36.0 <= size.x:
 			break
 		if fs > 8:
@@ -68,15 +68,15 @@ func _draw() -> void:
 		_icon(String(p.icon), Vector2(x + 5.0, size.y * 0.5), col)
 		x += 14.0
 		if String(p.name) != "":
-			draw_string(font, Vector2(x, by), p.name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.62, 0.59, 0.74))
-			x += font.get_string_size(p.name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 4.0
-		draw_string(font, Vector2(x, by), p.value, HORIZONTAL_ALIGNMENT_LEFT, -1, fs + 1, col)
-		x += font.get_string_size(p.value, HORIZONTAL_ALIGNMENT_LEFT, -1, fs + 1).x
+			draw_string(font, Vector2(x, by), Loc.t(p.name), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.62, 0.59, 0.74))
+			x += font.get_string_size(Loc.t(p.name), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 4.0
+		draw_string(font, Vector2(x, by), Loc.t(p.value), HORIZONTAL_ALIGNMENT_LEFT, -1, fs + 1, col)
+		x += font.get_string_size(Loc.t(p.value), HORIZONTAL_ALIGNMENT_LEFT, -1, fs + 1).x
 		if i < shown - 1:
 			draw_circle(Vector2(x + gap * 0.5, size.y * 0.5), 1.2, Color(0.5, 0.45, 0.6))
 		x += gap
 	if _note != "":
-		draw_string(font, Vector2(x, by), _note, HORIZONTAL_ALIGNMENT_LEFT, -1, fs - 1, Color(1.0, 0.5, 0.45))
+		draw_string(font, Vector2(x, by), Loc.t(_note), HORIZONTAL_ALIGNMENT_LEFT, -1, fs - 1, Color(1.0, 0.5, 0.45))
 
 
 func _icon(kind: String, c: Vector2, col: Color) -> void:

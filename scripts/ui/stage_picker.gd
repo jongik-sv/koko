@@ -7,6 +7,7 @@ extends Control
 ## 조작: ←→(키보드·패드 방향), 노드 클릭·터치. 확인(Enter·패드)은 이 위젯을 쓰는 화면이 받는다.
 
 signal changed(n: int)
+signal locked_pick(n: int) # 잠긴 스테이지를 눌렀다 (고르는 쪽이 안내를 띄운다)
 
 const GOLD := Color(1.0, 0.79, 0.29)
 const CYAN := Color(0.25, 0.89, 1.0)
@@ -176,26 +177,26 @@ func _refresh_info() -> void:
 	var map_name: String = StageDefs.STAGES["ruins"].name
 	var b := bonus_of(n)
 	# 2026-12-10: 레벨 보정 없이 키운 캐릭터 그대로 (b 는 예전 보정 값, 쓰지 않음)
-	var bonus_txt := "키운 그대로" if b.size() >= 0 else ""
-	var boss_txt := ("최종 보스 " if n >= Game.MAX_STAGE else "보스 ") + String(bd.name)
+	var bonus_txt := Loc.t("키운 그대로") if b.size() >= 0 else ""
+	var boss_txt := (Loc.t("최종 보스 ") if n >= Game.MAX_STAGE else Loc.t("보스 ")) + Loc.t(String(bd.name))
 	if compact:
-		_line.text = "%d스테이지 · %s · %s · %s" % [n, map_name, boss_txt, bonus_txt]
+		_line.text = Loc.f("%d스테이지 · %s · %s · %s", [n, map_name, boss_txt, bonus_txt])
 		_line.label_settings.font_color = GOLD if n <= cleared else CYAN
 		return
 	var st := _state(n)
 	var sc := star_count(n)
-	_title.text = "스테이지 %d  ·  %s" % [n, map_name]
+	_title.text = Loc.f("스테이지 %d  ·  %s", [n, map_name])
 	_title.label_settings.font_color = GOLD if st == "clear" else (CYAN if st == "next" else SUB)
-	_tag.text = {"clear": "%s %s 깸" % ["★".repeat(sc), Game.DIFFS[sc - 1].name] if sc > 0 else "★ 깬 스테이지", "next": "다음 도전", "locked": "잠김"}[st]
+	_tag.text = {"clear": Loc.f("%s %s 깸", ["★".repeat(sc), Game.DIFFS[sc - 1].name]) if sc > 0 else Loc.t("★ 깬 스테이지"), "next": Loc.t("다음 도전"), "locked": Loc.t("잠김")}[st]
 	_tag.label_settings.font_color = (Game.DIFFS[sc - 1].color if sc > 0 else GOLD) if st == "clear" else (CYAN if st == "next" else DIM)
-	_boss.text = boss_txt + ("  (보스 체력 +25%)" if n >= Game.MAX_STAGE else "")
+	_boss.text = boss_txt + (Loc.t("  (보스 체력 +25%)") if n >= Game.MAX_STAGE else "")
 	_boss.label_settings.font_color = RED if n in BOSS_NODES else TEXT
-	_bonus.text = "캐릭터  " + bonus_txt + " (레벨 보정 없음)"
+	_bonus.text = Loc.t("캐릭터  ") + bonus_txt + Loc.t(" (레벨 보정 없음)")
 	var bt := Save.stage_best_time(n) if show_record else 0.0
 	if n <= cleared:
-		_record.text = ("최고 기록 %d:%02d  (보스 처치까지)" % [int(bt) / 60, int(bt) % 60] if bt > 0.0 else "깬 스테이지 (기록 없음)") + "  ·  " + unlock_text(stars, n, hero_lv)
+		_record.text = (Loc.f("최고 기록 %d:%02d  (보스 처치까지)", [int(bt) / 60, int(bt) % 60]) if bt > 0.0 else Loc.t("깬 스테이지 (기록 없음)")) + "  ·  " + unlock_text(stars, n, hero_lv)
 	else:
-		_record.text = ("아직 깨지 못한 스테이지 · 깨면 다음 스테이지가 열립니다" if n < Game.MAX_STAGE else "깨면 완주! · 보통으로 깨면 어려움 1스테이지가 열립니다")
+		_record.text = (Loc.t("아직 깨지 못한 스테이지 · 깨면 다음 스테이지가 열립니다") if n < Game.MAX_STAGE else Loc.t("깨면 완주! · 보통으로 깨면 어려움 1스테이지가 열립니다"))
 	var tex_path: String = bd.get("art", bd.tex)
 	_portrait.texture = load(tex_path)
 	_portrait.modulate = Color.WHITE if st != "locked" else Color(0.15, 0.13, 0.2)
@@ -214,10 +215,10 @@ func star_count(n: int) -> int:
 static func unlock_text(st: Array, n: int, lv := 999) -> String:
 	var mx := Save.max_diff_lv(st, n, lv)
 	if mx >= Game.DIFFS.size() - 1:
-		return "매우 어려움 도전 가능"
+		return Loc.t("매우 어려움 도전 가능")
 	if mx >= 2:
-		return "어려움 도전 가능 · 매우 어려움: " + Save.diff_reason(st, mx + 1, n, lv)
-	return "어려움: " + Save.diff_reason(st, 2, n, lv)
+		return Loc.t("어려움 도전 가능 · 매우 어려움: ") + Save.diff_reason(st, mx + 1, n, lv)
+	return Loc.t("어려움: ") + Save.diff_reason(st, 2, n, lv)
 
 
 func _state(n: int) -> String:
@@ -338,8 +339,8 @@ func _draw_node(n: int, p: Vector2, t: float) -> void:
 
 func _text(s: String, at: Vector2, fs: int, c: Color) -> void:
 	var w := _font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	draw_string_outline(_font, Vector2(at.x - w / 2.0, at.y), s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 3, Color(0.03, 0.02, 0.06))
-	draw_string(_font, Vector2(at.x - w / 2.0, at.y), s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, c)
+	draw_string_outline(_font, Vector2(at.x - w / 2.0, at.y), Loc.t(s), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 3, Color(0.03, 0.02, 0.06))
+	draw_string(_font, Vector2(at.x - w / 2.0, at.y), Loc.t(s), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, c)
 
 
 func _skull(c: Vector2, s: float, col: Color, bg: Color) -> void:
@@ -377,6 +378,9 @@ func _star(c: Vector2, s: float, col: Color) -> void:
 # ---------------------------------------------------------------- 입력
 
 func step(d: int) -> void:
+	if d > 0 and selected >= max_open and max_open < Game.MAX_STAGE:
+		locked_pick.emit(max_open + 1)
+		return
 	var n := clampi(selected + d, 1, max_open)
 	if n != selected:
 		_pick(n)
@@ -402,6 +406,8 @@ func _gui_input(ev: InputEvent) -> void:
 		if at.distance_to(_node_pos(n)) <= _radius(n) + 9.0:
 			if n <= max_open and n != selected:
 				_pick(n)
+			elif n > max_open:
+				locked_pick.emit(n)
 			accept_event()
 			return
 

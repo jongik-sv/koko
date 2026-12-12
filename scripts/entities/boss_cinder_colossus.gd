@@ -48,7 +48,7 @@ func mods() -> Array:
 
 
 func phase_toast(p: int) -> String:
-	return "이그니스가 분노합니다! 땅이 갈라집니다" if p == 2 else "이그니스가 광폭해졌습니다! 불길이 소용돌이칩니다"
+	return Loc.t("이그니스가 분노합니다! 땅이 갈라집니다") if p == 2 else Loc.t("이그니스가 광폭해졌습니다! 불길이 소용돌이칩니다")
 
 
 func _update(delta: float, target: Node2D) -> float:

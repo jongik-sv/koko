@@ -70,13 +70,13 @@ func cleanup() -> void:
 
 func stats() -> Array:
 	return [
-		["피해", dmg(5.0 + level * 2.0), ""],
-		["반경", radius(), "px"],
-		["조각", count(), "개"],
+		[Loc.t("피해"), dmg(5.0 + level * 2.0), ""],
+		[Loc.t("반경"), radius(), "px"],
+		[Loc.t("조각"), count(), Loc.t("개")],
 	]
 
 
 func next_desc() -> String:
 	if level == 0:
-		return "얼음 조각 3개가 몸 주위를 돌며 닿는 적을 냉각시킵니다. 냉각이 쌓이면 빙결."
-	return "피해 +2, 회전 속도 증가" + (", 얼음 조각 +1" if (level + 1) % 3 == 0 else "")
+		return Loc.t("얼음 조각 3개가 몸 주위를 돌며 닿는 적을 냉각시킵니다. 냉각이 쌓이면 빙결.")
+	return Loc.t("피해 +2, 회전 속도 증가") + (Loc.t(", 얼음 조각 +1") if (level + 1) % 3 == 0 else "")

@@ -41,14 +41,14 @@ func update(delta: float) -> void:
 func stats() -> Array:
 	var alone := solo()
 	return [
-		["피해", dmg((9.0 + level * 3.5) * (1.5 if alone else 1.0)), ""],
-		["공속", (0.2 + level * 0.03) * (1.5 if alone else 1.0), "%"],
-		["반경", radius(), "px"],
-		["간격", 2.2 * cd_mult() * aw(1.0, 0.5), "초"],
+		[Loc.t("피해"), dmg((9.0 + level * 3.5) * (1.5 if alone else 1.0)), ""],
+		[Loc.t("공속"), (0.2 + level * 0.03) * (1.5 if alone else 1.0), "%"],
+		[Loc.t("반경"), radius(), "px"],
+		[Loc.t("간격"), 2.2 * cd_mult() * aw(1.0, 0.5), Loc.t("초")],
 	]
 
 
 func next_desc() -> String:
 	if level == 0:
-		return "저절로 울리는 오라. 안의 아군 공격 속도 +20%, 종이 울리면 충격파."
-	return "공격 속도 +3%, 충격파 피해 +3.5, 범위 +2.5"
+		return Loc.t("저절로 울리는 오라. 안의 아군 공격 속도 +20%, 종이 울리면 충격파.")
+	return Loc.t("공격 속도 +3%, 충격파 피해 +3.5, 범위 +2.5")

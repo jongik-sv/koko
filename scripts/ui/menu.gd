@@ -96,7 +96,7 @@ func _ready() -> void:
 	_build()
 	Net.roster_changed.connect(_refresh_lobby)
 	Net.joined.connect(_on_joined)
-	Net.join_failed.connect(func() -> void: _show_main("접속하지 못했습니다. 주소와 방장 쪽 방화벽을 확인하세요"))
+	Net.join_failed.connect(func() -> void: _show_main(Loc.t("접속하지 못했습니다. 주소와 방장 쪽 방화벽을 확인하세요")))
 	Discovery.rooms_changed.connect(_refresh_rooms)
 	if Net.last_message != "":
 		_status.text = Net.last_message
@@ -106,7 +106,7 @@ func _ready() -> void:
 		Net.to_lobby = false
 		_show_lobby(Net.is_authority())
 		if not Net.is_authority() and _status.text == "":
-			_status.text = "방으로 돌아왔습니다. 방장이 시작하기를 기다립니다"
+			_status.text = Loc.t("방으로 돌아왔습니다. 방장이 시작하기를 기다립니다")
 		Net.choose_class(String(Net.roster.get(Net.my_id(), {}).get("class", Save.data.last_class)))
 		print("[menu] back in room host=%s roster=%d" % [Net.is_authority(), Net.roster.size()])
 		if Net.is_authority() and "--end-to-room" in OS.get_cmdline_user_args():
@@ -139,7 +139,7 @@ func _build() -> void:
 	var last := String(Save.data.last_class)
 	if not ClassDefs.DEFS.has(last):
 		last = ClassDefs.ORDER[0]
-	_bg.set_front(last, "%s · Lv%d" % [ClassDefs.DEFS[last].name, _class_level(last)])
+	_bg.set_front(last, "%s · Lv%d" % [Loc.t(ClassDefs.DEFS[last].name), _class_level(last)])
 	_lobby_dim = ColorRect.new()
 	_lobby_dim.color = Color(0.02, 0.015, 0.04, 0.74)
 	_lobby_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -157,15 +157,30 @@ func _build() -> void:
 	_main.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_main.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_main)
+	# 언어 (2026-12-12 사용자: "이제 한국어, 영어 둘다 되게도 해줘"). 바꾸면 저장하고 화면을 다시 불러온다
+	var lang_btn := Button.new()
+	lang_btn.text = "English" if not Loc.en() else "한국어"
+	lang_btn.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	lang_btn.focus_mode = Control.FOCUS_NONE
+	lang_btn.add_theme_font_size_override("font_size", 10)
+	lang_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	lang_btn.offset_left = -78
+	lang_btn.offset_right = -8
+	lang_btn.offset_top = 8
+	lang_btn.offset_bottom = 28
+	lang_btn.pressed.connect(func() -> void:
+		Save.set_lang("ko" if Loc.en() else "en")
+		get_tree().reload_current_scene())
+	_main.add_child(lang_btn)
 	# 오른쪽 메뉴 줄: 명판 버튼 (마우스·키보드 위아래·패드 십자키로 고르고 Enter/Space/A 로 누른다)
 	_col = VBoxContainer.new()
 	_col.add_theme_constant_override("separation", 6)
 	_main.add_child(_col)
-	_solo_btn = _plaque("혼자 하기", "직업과 시작 스테이지를 골라 출전", "sword", CY, _solo)
-	_growth_btn = _plaque("성장", "스킬트리 · 성소", "tree", MG, _open_growth)
+	_solo_btn = _plaque(Loc.t("혼자 하기"), Loc.t("직업과 시작 스테이지를 골라 출전"), "sword", CY, _solo)
+	_growth_btn = _plaque(Loc.t("성장"), Loc.t("스킬트리 · 성소"), "tree", MG, _open_growth)
 	_growth_btn.badge_coin = true
-	_armory_btn = _plaque("상점 · 가방", "해골 금화 상점 · 장비 가방", "bag", GD, _open_armory)
-	_host_btn = _plaque("방 만들기", "협동 · 같은 네트워크 친구와 최대 %d명" % Net.MAX_PLAYERS, "party",
+	_armory_btn = _plaque(Loc.t("상점 · 가방"), Loc.t("해골 금화 상점 · 장비 가방"), "bag", GD, _open_armory)
+	_host_btn = _plaque(Loc.t("방 만들기"), Loc.f("협동 · 같은 네트워크 친구와 최대 %d명", Net.MAX_PLAYERS), "party",
 		Color(0.7, 0.62, 1.0), _host)
 	_host_btn.visible = Net.can_host()
 	# 협동 참가 칸: 같은 네트워크에서 찾은 방 목록 + 주소 입력 + 참가하기
@@ -190,13 +205,13 @@ func _build() -> void:
 	head.add_theme_constant_override("separation", 8)
 	jv.add_child(head)
 	var ht := _label(head, 11, Color(0.86, 0.82, 0.98))
-	ht.text = "친구 방 참가"
+	ht.text = Loc.t("친구 방 참가")
 	_rooms_title = _label(head, 9, Color(0.6, 0.57, 0.72))
 	_rooms_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_rooms_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_rooms_title.clip_text = true
 	_rooms_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_rooms_title.text = "같은 네트워크의 방을 찾는 중..." if Discovery.supported() else "방장 주소가 자동으로 들어감"
+	_rooms_title.text = Loc.t("같은 네트워크의 방을 찾는 중...") if Discovery.supported() else Loc.t("방장 주소가 자동으로 들어감")
 	_rooms_box = VBoxContainer.new()
 	_rooms_box.add_theme_constant_override("separation", 3)
 	jv.add_child(_rooms_box)
@@ -210,7 +225,7 @@ func _build() -> void:
 		var h: Variant = JavaScriptBridge.eval("location.hostname", true)
 		if h is String and h != "":
 			_ip.text = h
-	_ip.placeholder_text = "방장 IP (예: 192.168.0.5)"
+	_ip.placeholder_text = Loc.t("방장 IP (예: 192.168.0.5)")
 	_ip.custom_minimum_size = Vector2(110, 26)
 	_ip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_ip.add_theme_font_size_override("font_size", 11)
@@ -229,7 +244,7 @@ func _build() -> void:
 	_ip.text_submitted.connect(func(_t: String) -> void: _join())
 	_ip.focus_entered.connect(_focus_sfx)
 	row.add_child(_ip)
-	_join_btn = TitleButton.new().setup("참가하기", "", "door", MG)
+	_join_btn = TitleButton.new().setup(Loc.t("참가하기"), "", "door", MG)
 	_join_btn.title_size = 12
 	_join_btn.custom_minimum_size = Vector2(84, 26)
 	_join_btn.pressed.connect(_join)
@@ -237,14 +252,14 @@ func _build() -> void:
 	row.add_child(_join_btn)
 	_ip.focus_neighbor_bottom = _ip.get_path_to(_join_btn) # 주소 칸에서 아래 → 참가하기
 	# 새 버전 알림: 누르면 플랫폼에 맞게 업데이트 (Updater 가 상태를 들고 있어 화면을 다시 열어도 이어서 보인다)
-	_upd_btn = _plaque("새 버전", "", "update", Color(0.45, 0.95, 0.55), func() -> void: Updater.start())
+	_upd_btn = _plaque(Loc.t("새 버전"), "", "update", Color(0.45, 0.95, 0.55), func() -> void: Updater.start())
 	_upd_btn.title_size = 12
 	_upd_btn.visible = false
 	_upd_btn.focus_neighbor_top = _upd_btn.get_path_to(_join_btn) # 위 → 참가하기 (주소 칸 말고)
 	Updater.changed.connect(_refresh_update)
 	_refresh_update()
 	# 게임 끄기 (웹은 탭을 닫으면 되므로 없음). 판 보상은 판이 끝날 때 이미 저장된다
-	_quit_btn = TitleButton.new().setup("게임 나가기", "", "door", Color(0.62, 0.58, 0.72))
+	_quit_btn = TitleButton.new().setup(Loc.t("게임 나가기"), "", "door", Color(0.62, 0.58, 0.72))
 	_quit_btn.title_size = 12
 	_quit_btn.size = Vector2(92, 24)
 	_quit_btn.pressed.connect(func() -> void:
@@ -265,7 +280,7 @@ func _build() -> void:
 	_place(_lobby, Control.PRESET_CENTER_TOP, Vector2(-300, 8), Vector2(600, 300))
 	_root.add_child(_lobby)
 	var lt := _label(_lobby, 13, GD)
-	lt.text = "협동 로비 · v%s" % AppVersion.current()
+	lt.text = Loc.f("협동 로비 · v%s", AppVersion.current())
 	lt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_lobby_title = lt
 	# 방장: 친구가 입력할 내 주소를 크게 보여 준다
@@ -277,7 +292,7 @@ func _build() -> void:
 	_roster.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_roster.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var cl := _label(_lobby, 9, Color(0.7, 0.68, 0.8))
-	cl.text = "내 직업  (카드를 누르세요 · 마우스를 올리면 설명)"
+	cl.text = Loc.t("내 직업  (카드를 누르세요 · 마우스를 올리면 설명)")
 	cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	# 직업 카드: 캐릭터 그림(2배, 고르면 움직임) + 이름·역할. 다른 사람이 고른 직업은 오른쪽 위에 P2 처럼
 	var crow := HBoxContainer.new()
@@ -293,18 +308,18 @@ func _build() -> void:
 	drow.add_theme_constant_override("separation", 4)
 	_lobby.add_child(drow)
 	var dl := _label(drow, 10, Color(0.7, 0.68, 0.8))
-	dl.text = "난이도 (방장이 정함)  "
+	dl.text = Loc.t("난이도 (방장이 정함)  ")
 	for i in Game.DIFFS.size():
 		var d: Dictionary = Game.DIFFS[i]
-		var b := _button(drow, d.name, d.color, func() -> void: Net.set_difficulty(i))
+		var b := _button(drow, d.name, d.color, func() -> void: _lobby_pick_diff(i))
 		b.custom_minimum_size = Vector2(64, 22)
-		b.tooltip_text = "경험치 ×%s" % str(d.gem)
+		b.tooltip_text = Loc.f("경험치 ×%s", str(d.gem))
 		b.add_theme_font_size_override("font_size", 10)
 		_diff_btns.append(b)
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(14, 0)
 	drow.add_child(gap)
-	var big := _button(drow, "직업 자세히 보고 고르기 [C]", CY, _open_class_pick)
+	var big := _button(drow, Loc.t("직업 자세히 보고 고르기 [C]"), CY, _open_class_pick)
 	big.custom_minimum_size = Vector2(150, 22)
 	big.add_theme_font_size_override("font_size", 10)
 	# 시작 스테이지 (방장 저장 기준: 방장이 깬 스테이지 + 그다음 하나)
@@ -320,9 +335,9 @@ func _build() -> void:
 	brow.alignment = BoxContainer.ALIGNMENT_CENTER
 	brow.add_theme_constant_override("separation", 8)
 	_lobby.add_child(brow)
-	_start_btn = _button(brow, "시작하기", GD, func() -> void: Net.start_game())
+	_start_btn = _button(brow, Loc.t("시작하기"), GD, func() -> void: Net.start_game())
 	_start_btn.custom_minimum_size = Vector2(120, 26)
-	_button(brow, "나가기", Color(0.7, 0.68, 0.8), func() -> void:
+	_button(brow, Loc.t("나가기"), Color(0.7, 0.68, 0.8), func() -> void:
 		Net.leave()
 		_show_main("")).custom_minimum_size = Vector2(80, 26)
 	_lobby.hide()
@@ -441,7 +456,7 @@ func _refresh_coins() -> void:
 	var todo: Array[String] = []
 	for cls: String in ClassDefs.ORDER:
 		if Save.data.classes.has(cls) and Save.points_left(cls) > 0:
-			todo.append("%s %d" % [ClassDefs.DEFS[cls].name, Save.points_left(cls)])
+			todo.append("%s %d" % [Loc.t(ClassDefs.DEFS[cls].name), Save.points_left(cls)])
 	var altar := false
 	for d: Dictionary in Meta.SANCT:
 		var r := Save.sanct_rank(d.id)
@@ -449,22 +464,22 @@ func _refresh_coins() -> void:
 			altar = true
 	_growth_btn.dot = not todo.is_empty() or altar
 	if not todo.is_empty():
-		_growth_btn.sub = "스킬 포인트: " + ", ".join(todo)
+		_growth_btn.sub = Loc.t("스킬 포인트: ") + ", ".join(todo)
 	elif altar:
-		_growth_btn.sub = "올릴 수 있는 제단이 있습니다"
+		_growth_btn.sub = Loc.t("올릴 수 있는 제단이 있습니다")
 	else:
-		_growth_btn.sub = "스킬트리 · 성소 · 장비"
+		_growth_btn.sub = Loc.t("스킬트리 · 성소 · 장비")
 	var n := Save.bag_items().size()
 	_armory_btn.badge = "%d / %d" % [n, Equipment.BAG_MAX]
 	var over := n > Equipment.BAG_MAX
 	_armory_btn.warn = over
 	var mail := Save.mail_items().size()
-	_armory_btn.sub = ("넘침: 팔아서 비우세요" if over else "우편함에 장비 %d개 · 받아 가세요" % mail if mail > 0
-		else "해골 금화 상점 · 장비 가방")
+	_armory_btn.sub = (Loc.t("넘침: 팔아서 비우세요") if over else Loc.f("우편함에 장비 %d개 · 받아 가세요", mail) if mail > 0
+		else Loc.t("해골 금화 상점 · 장비 가방"))
 	_armory_btn.warn = over or mail > 0
 	var note := ""
 	if OS.has_feature("web") and not OS.is_userfs_persistent():
-		note = "(이 브라우저는 저장이 남지 않습니다)"
+		note = Loc.t("(이 브라우저는 저장이 남지 않습니다)")
 	_stats.set_parts(_record_parts(), note)
 
 
@@ -473,10 +488,10 @@ func _record_parts() -> Array:
 	var st: Dictionary = Save.data.get("stats", {}) if Save.data.get("stats", {}) is Dictionary else {}
 	var t := int(float(st.get("best_time", 0.0)))
 	var parts: Array = [
-		{"icon": "runs", "name": "판", "value": "%d" % int(st.get("runs", 0))},
-		{"icon": "wins", "name": "승리", "value": "%d" % int(st.get("wins", 0))},
-		{"icon": "stage", "name": "최고 스테이지", "value": "%d" % int(st.get("best_stage", 0))},
-		{"icon": "time", "name": "최고", "value": "%d:%02d" % [t / 60, t % 60]},
+		{"icon": "runs", "name": Loc.t("판"), "value": "%d" % int(st.get("runs", 0))},
+		{"icon": "wins", "name": Loc.t("승리"), "value": "%d" % int(st.get("wins", 0))},
+		{"icon": "stage", "name": Loc.t("최고 스테이지"), "value": "%d" % int(st.get("best_stage", 0))},
+		{"icon": "time", "name": Loc.t("최고"), "value": "%d:%02d" % [t / 60, t % 60]},
 	]
 	var lv: Array = []
 	for cls: String in ClassDefs.ORDER:
@@ -624,31 +639,31 @@ func _refresh_update() -> void:
 	_upd_btn.badge = ""
 	match Updater.state:
 		Updater.St.AVAILABLE:
-			_upd_btn.title = "새 버전 %s" % ver
-			_upd_btn.badge = "업데이트"
+			_upd_btn.title = Loc.f("새 버전 %s", ver)
+			_upd_btn.badge = Loc.t("업데이트")
 			match Updater.mode:
 				"replace":
-					_upd_btn.sub = "나왔어요 · 누르면 받고 다시 시작"
+					_upd_btn.sub = Loc.t("나왔어요 · 누르면 받고 다시 시작")
 				"android":
-					_upd_btn.sub = "나왔어요 · 누르면 새 APK 받기"
+					_upd_btn.sub = Loc.t("나왔어요 · 누르면 새 APK 받기")
 				_:
-					_upd_btn.sub = "나왔어요 · 누르면 받는 곳 열기"
+					_upd_btn.sub = Loc.t("나왔어요 · 누르면 받는 곳 열기")
 		Updater.St.DOWNLOADING:
-			_upd_btn.title = "내려받는 중 %d%%" % int(Updater.progress * 100.0)
-			_upd_btn.sub = "%s · %d MB · 그동안 놀아도 돼요" % [ver, int(Updater.asset_size / 1048576.0 + 0.5)]
+			_upd_btn.title = Loc.f("내려받는 중 %d%%", int(Updater.progress * 100.0))
+			_upd_btn.sub = Loc.f("%s · %d MB · 그동안 놀아도 돼요", [ver, int(Updater.asset_size / 1048576.0 + 0.5)])
 			_upd_btn.disabled = true
 		Updater.St.READY, Updater.St.RESTARTING:
-			_upd_btn.title = "다시 시작합니다…"
-			_upd_btn.sub = "새 버전 %s 로 바꾸는 중" % ver
+			_upd_btn.title = Loc.t("다시 시작합니다…")
+			_upd_btn.sub = Loc.f("새 버전 %s 로 바꾸는 중", ver)
 			_upd_btn.disabled = true
 		Updater.St.OPENED:
-			_upd_btn.title = "새 버전 %s" % ver
+			_upd_btn.title = Loc.f("새 버전 %s", ver)
 			_upd_btn.sub = Updater.note
-			_upd_btn.badge = "다시"
+			_upd_btn.badge = Loc.t("다시")
 		Updater.St.FAILED:
-			_upd_btn.title = "업데이트하지 못했어요"
+			_upd_btn.title = Loc.t("업데이트하지 못했어요")
 			_upd_btn.sub = Updater.note
-			_upd_btn.badge = "다시"
+			_upd_btn.badge = Loc.t("다시")
 			_upd_btn.warn = true
 	if _upd_compact:
 		# 한 줄: 안내가 있으면 그것을 제목으로
@@ -741,12 +756,12 @@ func _refresh_rooms() -> void:
 		c.queue_free()
 	var ips: Array = Discovery.rooms.keys()
 	ips.sort()
-	_rooms_title.text = "같은 네트워크의 방 %d개" % ips.size() if not ips.is_empty() else "같은 네트워크의 방을 찾는 중..."
+	_rooms_title.text = Loc.f("같은 네트워크의 방 %d개", ips.size()) if not ips.is_empty() else Loc.t("같은 네트워크의 방을 찾는 중...")
 	var first: Button = null
 	for ip: String in ips:
 		var r: Dictionary = Discovery.rooms[ip]
 		var full: bool = r.playing or r.count >= r.max
-		var txt := "%s  ·  %d/%d명%s" % [r.name, r.count, r.max, "  (게임 중)" if r.playing else ""]
+		var txt := Loc.f("%s  ·  %d/%d명%s", [r.name, r.count, r.max, Loc.t("  (게임 중)") if r.playing else ""])
 		var b := _room_row(txt, full, func() -> void:
 			_ip.text = ip
 			_join())
@@ -827,7 +842,7 @@ func _host() -> void:
 	Discovery.stop_search()
 	var err := Net.host(_port)
 	if err != OK:
-		_show_main("방을 만들지 못했습니다 (포트 %d 사용 중?)" % Net.DEFAULT_PORT)
+		_show_main(Loc.f("방을 만들지 못했습니다 (포트 %d 사용 중?)", Net.DEFAULT_PORT))
 		return
 	# 내 직업과 성장을 명단에 올린다 (모두 올려야 시작할 수 있다)
 	Net.choose_class(_cli_class if _cli_class != "" else String(Save.data.last_class))
@@ -842,10 +857,10 @@ func _show_lobby(as_host: bool) -> void:
 	_lobby.show()
 	if as_host:
 		# 방장: '협동 로비' 대신 친구가 입력할 내 주소를 크게 (한 줄에)
-		_my_ip.text = "협동 로비 · 방 주소: %s   · v%s" % [_local_ips(), AppVersion.current()]
+		_my_ip.text = Loc.f("협동 로비 · 방 주소: %s   · v%s", [_local_ips(), AppVersion.current()])
 		_my_ip.show()
 		_lobby_title.hide()
-		_status.text = "친구는 첫 화면의 방 목록에서 이 방을 누르거나, 위 주소를 입력하고 참가하기를 누르면 됩니다"
+		_status.text = Loc.t("친구는 첫 화면의 방 목록에서 이 방을 누르거나, 위 주소를 입력하고 참가하기를 누르면 됩니다")
 	else:
 		_my_ip.hide()
 		_lobby_title.show()
@@ -860,14 +875,14 @@ func _join() -> void:
 	Discovery.stop_search()
 	var err := Net.join(addr, _port)
 	if err != OK:
-		_show_main("접속을 시작하지 못했습니다")
+		_show_main(Loc.t("접속을 시작하지 못했습니다"))
 		return
 	_show_lobby(false)
-	_status.text = "%s 에 접속하는 중..." % addr
+	_status.text = Loc.f("%s 에 접속하는 중...", addr)
 
 
 func _on_joined() -> void:
-	_status.text = "접속했습니다. 방장이 시작하기를 기다립니다"
+	_status.text = Loc.t("접속했습니다. 방장이 시작하기를 기다립니다")
 	Net.choose_class(_cli_class if _cli_class != "" else String(Save.data.last_class))
 
 
@@ -880,8 +895,8 @@ func _refresh_lobby() -> void:
 	for id in ids:
 		var r: Dictionary = Net.roster[id]
 		var d: Dictionary = ClassDefs.DEFS.get(r.class, ClassDefs.DEFS.mage)
-		lines.append("%s%s %s%s" % [r.name, "(방장)" if id == 1 else "", d.name, "" if r.has("meta") else " (준비 중)"])
-	_roster.text = "   ·   ".join(lines) if not lines.is_empty() else "연결 중..."
+		lines.append("%s%s %s%s" % [r.name, Loc.t("(방장)") if id == 1 else "", d.name, "" if r.has("meta") else Loc.t(" (준비 중)")])
+	_roster.text = "   ·   ".join(lines) if not lines.is_empty() else Loc.t("연결 중...")
 	var mine: Dictionary = Net.roster.get(Net.my_id(), {})
 	for b in _class_btns:
 		var cls: String = b.get_meta("cls")
@@ -915,9 +930,9 @@ func _refresh_lobby() -> void:
 	for i in _diff_btns.size():
 		var locked := i > dmax
 		_diff_btns[i].modulate = Color(1, 1, 1, 0.3) if locked else (Color.WHITE if Net.lobby.get("difficulty", 1) == i else Color(0.5, 0.5, 0.6))
-		_diff_btns[i].disabled = not Net.is_authority() or locked
-		_diff_btns[i].tooltip_text = "경험치 ×%s" % str(Game.DIFFS[i].gem) + \
-			("\n잠김: 방장 " + Save.diff_reason(lst, i, ss, hlv) if locked else "")
+		_diff_btns[i].disabled = not Net.is_authority() # 잠긴 것도 누르면 까닭을 띄운다 (_lobby_pick_diff)
+		_diff_btns[i].tooltip_text = Loc.f("경험치 ×%s", str(Game.DIFFS[i].gem)) + \
+			(Loc.t("\n잠김: 방장 ") + Save.diff_reason(lst, i, ss, hlv) if locked else "")
 	var host := Net.is_authority()
 	var mx := int(Net.lobby.get("max_stage", 1))
 	_stage_picker.read_only = not host
@@ -925,10 +940,65 @@ func _refresh_lobby() -> void:
 	_stage_picker.stars = lst
 	_stage_picker.hero_lv = hlv
 	_stage_picker.set_state(int(Net.lobby.get("best", mx - 1)), mx, int(Net.lobby.get("start_stage", 1)))
-	_stage_hint.text = "시작 스테이지  (방장이 고름 · ←→ / 클릭)" if host else "시작 스테이지  (방장이 고릅니다)"
+	_stage_hint.text = Loc.t("시작 스테이지  (방장이 고름 · ←→ / 클릭)") if host else Loc.t("시작 스테이지  (방장이 고릅니다)")
 	if Net.is_authority() and _wait > 0 and Net.roster.size() >= _wait and Net.everyone_ready():
 		_wait = 0
 		get_tree().create_timer(2.0).timeout.connect(func() -> void: Net.start_game())
+
+
+## 로비 난이도 버튼 (방장). 잠긴 것은 까닭을 가운데에 띄운다 (2026-12-12 사용자: 레벨이 안 되면 메시지를 잘 띄워줘. 툴팁은 터치에서 안 보인다)
+func _lobby_pick_diff(i: int) -> void:
+	var lst: Array = Net.lobby.get("stars", []) if Net.lobby.get("stars", []) is Array else []
+	var ss := int(Net.lobby.get("start_stage", 1))
+	var hlv := int(Net.lobby.get("host_lv", 1))
+	if i > Save.max_diff_lv(lst, ss, hlv):
+		var need := Save.req_level(i)
+		var msg := (Loc.f("%s 잠김: 방장 캐릭터 Lv %d 필요\n지금 Lv %d · %d레벨 더 올리면 열립니다", [Game.DIFFS[i].name, need, hlv, need - hlv])) \
+			if i <= Save.max_diff_in(lst, ss) and hlv < need else Loc.f("%s 잠김: 방장 %s", [Game.DIFFS[i].name, Save.diff_reason(lst, i, ss, hlv)])
+		_warn(msg)
+		return
+	Net.set_difficulty(i)
+
+
+var _warn_box: PanelContainer
+var _warn_label: Label
+var _warn_tw: Tween
+
+
+func _warn(msg: String) -> void:
+	if _warn_box == null:
+		_warn_box = PanelContainer.new()
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.12, 0.04, 0.06, 0.95)
+		sb.border_color = Color(1.0, 0.45, 0.45)
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(6)
+		sb.set_content_margin_all(10)
+		_warn_box.add_theme_stylebox_override("panel", sb)
+		_warn_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_warn_label = _label(_warn_box, 12, Color(1.0, 0.85, 0.85))
+		_warn_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_warn_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_warn_label.custom_minimum_size = Vector2(360, 0)
+		_root.add_child(_warn_box)
+	Sfx.play("select", -8.0)
+	_warn_label.text = msg
+	_warn_box.reset_size()
+	var h := _warn_box.get_combined_minimum_size().y
+	_warn_box.set_anchors_preset(Control.PRESET_CENTER)
+	_warn_box.offset_left = -190
+	_warn_box.offset_right = 190
+	_warn_box.offset_top = -h * 0.5
+	_warn_box.offset_bottom = h * 0.5
+	_warn_box.modulate.a = 1.0
+	_warn_box.show()
+	_root.move_child(_warn_box, -1)
+	if _warn_tw != null:
+		_warn_tw.kill()
+	_warn_tw = create_tween()
+	_warn_tw.tween_interval(2.6)
+	_warn_tw.tween_property(_warn_box, "modulate:a", 0.0, 0.5)
+	_warn_tw.tween_callback(_warn_box.hide)
 
 
 ## 혼자 하기와 같은 큰 직업 선택 화면을 로비 위에 연다. 고르면 명단에 올린다.

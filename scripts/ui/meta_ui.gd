@@ -130,7 +130,7 @@ func _build() -> void:
 	_root.add_child(_frame)
 
 	# 위 줄: 닫기 · 탭 · 해골 금화
-	var close := IG.U.button(_frame, "← 닫기 [Esc]", MUTE, close_ui, 9)
+	var close := IG.U.button(_frame, Loc.t("← 닫기 [Esc]"), MUTE, close_ui, 9)
 	IG.U.place(close, Vector2(0, 5), Vector2(88, 22))
 	var cls_list: Array[String] = [""]
 	for c: String in ClassDefs.ORDER:
@@ -164,7 +164,7 @@ func _build() -> void:
 	_frame.add_child(_header)
 	_reset_btn = IG.U.button(_frame, "", MUTE, _on_reset, 9)
 	IG.U.place(_reset_btn, Vector2(FW - 96, TOP + 9), Vector2(90, 22))
-	_skill_btn = IG.U.button(_frame, "스킬 트리 [K]", GD, _open_skills, 9)
+	_skill_btn = IG.U.button(_frame, Loc.t("스킬 트리 [K]"), GD, _open_skills, 9)
 	IG.U.place(_skill_btn, Vector2(FW - 92, BODY_Y + BODY_H + 1), Vector2(92, 17))
 
 	# 가운데: 나무 / 제단, 오른쪽: 자세히
@@ -199,7 +199,7 @@ func _build() -> void:
 	_goal.clip_text = true
 	_goal.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	IG.U.place(_goal, Vector2(100, BODY_Y + BODY_H + 3), Vector2(FW - 200, 13))
-	_bag_btn = IG.U.button(_frame, "장비 가방 [B]", GD, func() -> void: want_bag.emit(), 9)
+	_bag_btn = IG.U.button(_frame, Loc.t("장비 가방 [B]"), GD, func() -> void: want_bag.emit(), 9)
 	IG.U.place(_bag_btn, Vector2(0, BODY_Y + BODY_H + 1), Vector2(92, 17))
 	_bag_btn.visible = false
 	_hint = IG.U.label(_frame, 8, MUTE.darkened(0.15))
@@ -246,7 +246,7 @@ func _set_tab(i: int) -> void:
 	if c != "":
 		_tree.set_cls(c)
 		_cur = _first_node(c)
-		_hint.text = "화살표 고르기 · Enter 배우기 · X·오른쪽 누르기 내려놓기 · Q/E 탭 · R 초기화 · K 스킬 트리 · Esc 닫기   (터치: 누르면 고르고 한 번 더 누르면 배움)"
+		_hint.text = Loc.t("화살표 고르기 · Enter 배우기 · X·오른쪽 누르기 내려놓기 · Q/E 탭 · R 초기화 · K 스킬 트리 · Esc 닫기   (터치: 누르면 고르고 한 번 더 누르면 배움)")
 	else:
 		_alt_cur = 0
 		_alt_armed = -1
@@ -256,7 +256,7 @@ func _set_tab(i: int) -> void:
 			if r < int(d.max) and int(Save.data.coins) >= Meta.sanct_cost(d.id, r):
 				_alt_cur = k
 				break
-		_hint.text = "화살표 고르기 · Enter 올리기 · Q/E 탭 · Esc 닫기   (마우스·터치: 누르면 고르고 한 번 더 누르면 올림)"
+		_hint.text = Loc.t("화살표 고르기 · Enter 올리기 · Q/E 탭 · Esc 닫기   (마우스·터치: 누르면 고르고 한 번 더 누르면 올림)")
 	_refresh()
 
 
@@ -270,7 +270,7 @@ func _first_node(c: String) -> Vector2i:
 
 
 func _refresh() -> void:
-	_coins.text = "해골 금화 %d" % int(Save.data.coins)
+	_coins.text = Loc.f("해골 금화 %d", int(Save.data.coins))
 	var tw := IG.U.text_w(_coins.text, 13, false, 3)
 	IG.U.place(_coin_icon, Vector2(FW - tw - 20, 9), Vector2(16, 16))
 	for k in _tabs.size():
@@ -279,7 +279,7 @@ func _refresh() -> void:
 		t.queue_redraw()
 	_header.queue_redraw()
 	_goal.text = _goal_text()
-	_reset_btn.text = "정말 초기화? [R]" if _reset_armed() else "초기화 (무료) [R]"
+	_reset_btn.text = Loc.t("정말 초기화? [R]") if _reset_armed() else Loc.t("초기화 (무료) [R]")
 	IG.U.set_btn_color(_reset_btn, BAD if _reset_armed() else MUTE)
 	if _cls() != "":
 		_tree.cur = _cur
@@ -316,19 +316,19 @@ func _goal_text() -> String:
 				continue
 			var cost := Meta.sanct_cost(d.id, r)
 			if int(Save.data.coins) >= cost:
-				return "지금 올릴 수 있는 제단이 있습니다 · 빛나는 제단을 누르세요"
+				return Loc.t("지금 올릴 수 있는 제단이 있습니다 · 빛나는 제단을 누르세요")
 			if cost < best_need:
 				best_need = cost
 				best = d
 		if best.is_empty():
-			return "모든 제단을 끝까지 올렸습니다"
-		return "다음 목표: 해골 금화 %d 더 → %s %d단계" % [best_need - int(Save.data.coins), best.name, Save.sanct_rank(best.id) + 1]
+			return Loc.t("모든 제단을 끝까지 올렸습니다")
+		return Loc.f("다음 목표: 해골 금화 %d 더 → %s %d단계", [best_need - int(Save.data.coins), best.name, Save.sanct_rank(best.id) + 1])
 	var left := Save.points_left(c)
 	if left > 0 and ST.K.any_learnable(c):
-		return "스킬 포인트 %d개 남음 · 빛나는 노드를 눌러 배우세요 (게임 중 K 스킬 트리와 같은 포인트)" % left
-	var t := "캐릭터 레벨업마다 스킬 포인트 +1 · 게임 중 K 스킬 트리(스킬·특성)와 같은 포인트를 씁니다"
+		return Loc.f("스킬 포인트 %d개 남음 · 빛나는 노드를 눌러 배우세요 (게임 중 K 스킬 트리와 같은 포인트)", left)
+	var t := Loc.t("캐릭터 레벨업마다 스킬 포인트 +1 · 게임 중 K 스킬 트리(스킬·특성)와 같은 포인트를 씁니다")
 	if left > 0:
-		t = "남은 스킬 포인트 %d개는 다음 노드에 모자랍니다 · " % left + t
+		t = Loc.f("남은 스킬 포인트 %d개는 다음 노드에 모자랍니다 · ", left) + t
 	return t
 
 
@@ -352,47 +352,47 @@ func _show_node() -> void:
 	var cost: int = Meta.COST[i]
 	var d := {
 		"icon": ST.K.node_icon(nd), "col": bd.color, "name": nd[0],
-		"sub": "%s 갈래 · %d단계 · 비용 %d" % [bd.name, i + 1, cost],
+		"sub": Loc.f("%s 갈래 · %d단계 · 비용 %d", [bd.name, i + 1, cost]),
 		"pips": [cost, cost if st.st == "have" else 0, bd.color],
 		"desc": nd[1], "effects": _useful_effects(str(nd[1]), ST.K.effect_rows(nd[2], str(ClassDefs.DEFS[c].ult_name))),
 		"why": st.why,
 	}
 	match str(st.st):
 		"have":
-			d.state = "배움"
+			d.state = Loc.t("배움")
 			d.state_col = OK
-			d.btn = "배웠습니다"
+			d.btn = Loc.t("배웠습니다")
 			d.btn_col = OK
 			var can_un := ST.K.can_unlearn(c, b, i)
-			d.btn2 = "내려놓기 [X]" if can_un else "아래 노드부터 내려놓기"
+			d.btn2 = Loc.t("내려놓기 [X]") if can_un else Loc.t("아래 노드부터 내려놓기")
 			d.btn2_on = can_un
 		"can":
-			d.state = "배울 수 있음"
+			d.state = Loc.t("배울 수 있음")
 			d.state_col = GD
-			d.why = "배우면 남은 포인트 %d → %d" % [Save.points_left(c), Save.points_left(c) - cost]
-			d.btn = "배우기  [Enter]"
+			d.why = Loc.f("배우면 남은 포인트 %d → %d", [Save.points_left(c), Save.points_left(c) - cost])
+			d.btn = Loc.t("배우기  [Enter]")
 			d.btn_on = true
 		"swap":
-			d.state = "궁극 바꾸기"
+			d.state = Loc.t("궁극 바꾸기")
 			d.state_col = MG
-			d.btn = "궁극 바꾸기  [Enter]"
+			d.btn = Loc.t("궁극 바꾸기  [Enter]")
 			d.btn_on = true
 			d.btn_col = MG
 		"poor":
-			d.state = "잠김 · 포인트 부족"
+			d.state = Loc.t("잠김 · 포인트 부족")
 			d.state_col = BAD
-			d.why = str(st.why) + ". 캐릭터 레벨업마다 스킬 포인트 1"
-			d.btn = "포인트 부족"
+			d.why = str(st.why) + Loc.t(". 캐릭터 레벨업마다 스킬 포인트 1")
+			d.btn = Loc.t("포인트 부족")
 			d.btn_col = BAD
 		_:
-			d.state = "잠김"
+			d.state = Loc.t("잠김")
 			d.state_col = BAD
-			d.btn = "잠김"
+			d.btn = Loc.t("잠김")
 			d.btn_col = MUTE
 	# 스킬 설명 (2026-12-09, 사용자: "스킬 설명이 없으니까 어렵네"): 노드가 건드리는 스킬·궁극기가 무엇인지 적는다
 	d.extra = _skill_notes(c, nd[2])
 	if Meta.is_cap(Meta.TREES[c][b], i) and st.st != "swap": # 바꾸기 상태는 이유 줄에 이미 나온다
-		d.extra.append(["궁극 노드는 직업마다 하나만 켤 수 있습니다", MUTE])
+		d.extra.append([Loc.t("궁극 노드는 직업마다 하나만 켤 수 있습니다"), MUTE])
 	_info.show_data(d)
 
 
@@ -412,7 +412,7 @@ func _skill_notes(c: String, mods: Dictionary) -> Array:
 		out.append(["「%s」 %s" % [Upgrades.WEAPONS[wid].name, w.next_desc_base()], IG.DESC_COL.lightened(0.15)])
 	if mods.has("cap") or mods.has("ult_time") or mods.has("ult_charge"):
 		var d: Dictionary = ClassDefs.DEFS[c]
-		out.append(["궁극기 「%s」 %s" % [d.ult_name, ClassTip.ULT_LINE.get(str(d.ult), "")], MG.lightened(0.2)])
+		out.append([Loc.f("궁극기 「%s」 %s", [d.ult_name, ClassTip.ULT_LINE.get(str(d.ult), "")]), MG.lightened(0.2)])
 	return out
 
 
@@ -426,27 +426,27 @@ func _show_altar() -> void:
 	var ac: Color = ST.ALTAR[sd.id][1]
 	var d := {
 		"icon": ST.ALTAR[sd.id][0], "col": ac, "name": sd.name,
-		"sub": "%d / %d 등급" % [rank, mx], "pips": [mx, rank, ac],
-		"desc": ("등급마다: " if mx > 1 else "") + str(sd.desc), "effects": _altar_now(sd, rank),
+		"sub": Loc.f("%d / %d 등급", [rank, mx]), "pips": [mx, rank, ac],
+		"desc": (Loc.t("등급마다: ") if mx > 1 else "") + str(sd.desc), "effects": _altar_now(sd, rank),
 	}
 	if full:
-		d.state = "최대 등급"
+		d.state = Loc.t("최대 등급")
 		d.state_col = CY
-		d.btn = "최대 등급"
+		d.btn = Loc.t("최대 등급")
 		d.btn_col = CY
 	elif coins >= cost:
-		d.state = "올릴 수 있음"
+		d.state = Loc.t("올릴 수 있음")
 		d.state_col = GD
-		d.btn = "올리기  %d 금화  [Enter]" % cost
+		d.btn = Loc.f("올리기  %d 금화  [Enter]", cost)
 		d.btn_on = true
 	else:
-		d.state = "해골 금화 부족"
+		d.state = Loc.t("해골 금화 부족")
 		d.state_col = BAD
-		d.why = "필요 %d, 가진 금화 %d" % [cost, coins]
-		d.btn = "%d 금화 필요" % cost
+		d.why = Loc.f("필요 %d, 가진 금화 %d", [cost, coins])
+		d.btn = Loc.f("%d 금화 필요", cost)
 		d.btn_col = BAD
 	if not full:
-		d.extra = [["다음 등급 값: %d 해골 금화" % cost, GD.darkened(0.1)]]
+		d.extra = [[Loc.f("다음 등급 값: %d 해골 금화", cost), GD.darkened(0.1)]]
 	_info.show_data(d)
 
 
@@ -459,7 +459,7 @@ func _useful_effects(desc: String, rows: Array) -> Array:
 		var num := t.get_slice(" ", t.get_slice_count(" ") - 1) # 맨 끝 수치 (+20% 등)
 		if r[1] == IG.GOOD_MOD and (num.begins_with("+") or num.begins_with("-")) and flat.contains(num):
 			continue
-		if t.ends_with("들고 시작") and desc.contains("들고 시작"):
+		if (t.ends_with("들고 시작") and desc.contains("들고 시작")) or (Loc.en() and t.contains(Loc.t("들고 시작")) and Loc.t(desc).contains(Loc.t("들고 시작"))):
 			continue
 		out.append(r)
 	return out
@@ -468,19 +468,19 @@ func _useful_effects(desc: String, rows: Array) -> Array:
 ## 제단의 지금 효과 (등급을 곱한 값)
 func _altar_now(sd: Dictionary, rank: int) -> Array:
 	if rank <= 0:
-		return [["아직 올리지 않았습니다", MUTE]]
+		return [[Loc.t("아직 올리지 않았습니다"), MUTE]]
 	var out: Array = []
 	match str(sd.id):
 		"s_gold":
-			out.append(["지금: 받는 해골 금화 +%d%%" % (10 * rank), IG.GOOD_MOD])
+			out.append([Loc.f("지금: 받는 해골 금화 +%d%%", (10 * rank)), IG.GOOD_MOD])
 		"s_revive":
-			out.append(["지금: 켜짐", IG.GOOD_MOD])
+			out.append([Loc.t("지금: 켜짐"), IG.GOOD_MOD])
 		_:
 			var m := {}
 			for k: String in sd.mods:
 				m[k] = float(sd.mods[k]) * rank
 			for r: Array in IG.U.mod_rows(m):
-				out.append(["지금: " + str(r[0]), IG.GOOD_MOD])
+				out.append([Loc.t("지금: ") + str(r[0]), IG.GOOD_MOD])
 	return out
 
 
@@ -519,7 +519,7 @@ func _on_altar_tap(i: int, _touch: bool) -> void:
 		Sfx.play("select")
 		var sd: Dictionary = Meta.SANCT[i]
 		if Save.sanct_rank(sd.id) < int(sd.max):
-			_msg.text = "%s · 한 번 더 누르면 올립니다 (%d 금화)" % [sd.name, Meta.sanct_cost(sd.id, Save.sanct_rank(sd.id))]
+			_msg.text = Loc.f("%s · 한 번 더 누르면 올립니다 (%d 금화)", [sd.name, Meta.sanct_cost(sd.id, Save.sanct_rank(sd.id))])
 			_msg.label_settings.font_color = MUTE
 		_refresh()
 		return
@@ -540,7 +540,7 @@ func _learn() -> void:
 	var nm: String = bd.nodes[_cur.y][0]
 	var data := Save.cls(c)
 	if data.nodes.has(nid):
-		_msg.text = "이미 배운 노드입니다 · 내려놓기는 X 또는 오른쪽 누르기"
+		_msg.text = Loc.t("이미 배운 노드입니다 · 내려놓기는 X 또는 오른쪽 누르기")
 		_msg.label_settings.font_color = MUTE
 		_refresh()
 		return
@@ -554,7 +554,7 @@ func _learn() -> void:
 	if data.nodes.has(nid):
 		Sfx.play("levelup")
 		_tree.burst(_cur.x, _cur.y)
-		_msg.text = ("「%s」 궁극을 바꿨습니다" if st.st == "swap" else "「%s」 배웠습니다") % nm
+		_msg.text = (Loc.t("「%s」 궁극을 바꿨습니다") if st.st == "swap" else Loc.t("「%s」 배웠습니다")) % nm
 		_msg.label_settings.font_color = bd.color.lightened(0.2)
 	else:
 		_msg.text = m
@@ -570,14 +570,14 @@ func _unlearn() -> void:
 	var nid := Meta.node_id(bd.id, _cur.y)
 	var nm: String = bd.nodes[_cur.y][0]
 	if not Save.cls(c).nodes.has(nid):
-		_msg.text = "아직 배우지 않은 노드입니다"
+		_msg.text = Loc.t("아직 배우지 않은 노드입니다")
 		_msg.label_settings.font_color = MUTE
 	elif Save.unlearn(c, nid):
 		Sfx.play("select")
-		_msg.text = "「%s」 내려놓았습니다 (포인트 %d 돌려받음)" % [nm, Meta.COST[_cur.y]]
+		_msg.text = Loc.f("「%s」 내려놓았습니다 (포인트 %d 돌려받음)", [nm, Meta.COST[_cur.y]])
 		_msg.label_settings.font_color = MUTE
 	else:
-		_msg.text = "갈래의 아래 노드부터 내려놓을 수 있습니다"
+		_msg.text = Loc.t("갈래의 아래 노드부터 내려놓을 수 있습니다")
 		_msg.label_settings.font_color = BAD
 	_refresh()
 
@@ -589,7 +589,7 @@ func _buy() -> void:
 	if Save.sanct_rank(sd.id) > r0:
 		Sfx.play("coin")
 		_altars.burst(_alt_cur)
-		_msg.text = m + "으로 올렸습니다"
+		_msg.text = m + Loc.t("으로 올렸습니다")
 		_msg.label_settings.font_color = GD
 	else:
 		_msg.text = m
@@ -696,18 +696,18 @@ func _on_reset() -> void:
 		return
 	if not _reset_armed():
 		_reset_ms = Time.get_ticks_msec()
-		_msg.text = "한 번 더 누르면 이 직업의 노드를 모두 내려놓습니다 (포인트는 모두 돌려받음)"
+		_msg.text = Loc.t("한 번 더 누르면 이 직업의 노드를 모두 내려놓습니다 (포인트는 모두 돌려받음)")
 		_msg.label_settings.font_color = BAD
 		_refresh()
 		return
 	_reset_ms = 0
 	if Save.cls(c).nodes.is_empty():
-		_msg.text = "내려놓을 노드가 없습니다"
+		_msg.text = Loc.t("내려놓을 노드가 없습니다")
 		_msg.label_settings.font_color = MUTE
 	else:
 		Save.reset_tree(c)
 		Sfx.play("select")
-		_msg.text = "포인트를 모두 돌려받았습니다"
+		_msg.text = Loc.t("포인트를 모두 돌려받았습니다")
 		_msg.label_settings.font_color = GD
 	_refresh()
 

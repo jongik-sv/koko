@@ -162,16 +162,16 @@ func _on_peer_connected(id: int) -> void:
 	# 버전을 기다린다. 안 오면 버전 확인이 없던 예전 판
 	get_tree().create_timer(VER_WAIT).timeout.connect(func() -> void:
 		if _peer != null and is_authority() and not _verified.has(id) and id in multiplayer.get_peers():
-			_reject(id, "방장 버전 %s 과 다른 예전 버전입니다. 같은 버전이어야 해요. 릴리스 페이지에서 새 버전을 받아 주세요" % AppVersion.current()))
+			_reject(id, Loc.f("방장 버전 %s 과 다른 예전 버전입니다. 같은 버전이어야 해요. 릴리스 페이지에서 새 버전을 받아 주세요", AppVersion.current())))
 
 
 ## 판이 진행 중이거나 방이 가득 차면 돌려보낸다
 func _reject_if_closed(id: int) -> bool:
 	var why := ""
 	if not session.is_empty():
-		why = "이미 게임이 진행 중입니다. 판이 끝난 뒤 다시 참가하세요"
+		why = Loc.t("이미 게임이 진행 중입니다. 판이 끝난 뒤 다시 참가하세요")
 	elif roster.size() >= MAX_PLAYERS:
-		why = "방이 가득 찼습니다 (최대 %d명)" % MAX_PLAYERS
+		why = Loc.f("방이 가득 찼습니다 (최대 %d명)", MAX_PLAYERS)
 	if why == "":
 		return false
 	_reject(id, why)
@@ -257,11 +257,11 @@ func _on_packet(id: int, packet: PackedByteArray) -> void:
 	elif s.begins_with(VER_NO) and not is_authority() and _peer != null:
 		var host_v := s.substr(VER_NO.length())
 		var mine := AppVersion.current()
-		var msg := "방장 버전 %s / 내 버전 %s — 같은 버전이어야 해요. " % [host_v, mine]
+		var msg := Loc.f("방장 버전 %s / 내 버전 %s — 같은 버전이어야 해요. ", [host_v, mine])
 		if AppVersion.compare(mine, host_v) < 0:
-			msg += "첫 화면에서 업데이트하세요"
+			msg += Loc.t("첫 화면에서 업데이트하세요")
 		else:
-			msg += "방장이 첫 화면에서 업데이트해야 해요"
+			msg += Loc.t("방장이 첫 화면에서 업데이트해야 해요")
 		print("[Net] rejected: %s" % msg)
 		leave()
 		_back_to_menu(msg)
@@ -277,7 +277,7 @@ func _on_server_disconnected() -> void:
 	if _peer == null:
 		return # 이미 거절 처리로 나감
 	leave()
-	_back_to_menu("방장과 연결이 끊겼습니다")
+	_back_to_menu(Loc.t("방장과 연결이 끊겼습니다"))
 
 
 func _back_to_menu(msg: String) -> void:
@@ -285,7 +285,7 @@ func _back_to_menu(msg: String) -> void:
 	if game != null and is_instance_valid(game):
 		var line: String = game.bank_progress()
 		if line != "":
-			last_message += "\n지금까지의 보상을 저장했습니다: " + line
+			last_message += Loc.t("\n지금까지의 보상을 저장했습니다: ") + line
 	disconnected.emit(msg)
 	game = null
 	get_tree().paused = false
@@ -451,7 +451,7 @@ func _go_lobby() -> void:
 	if game != null and is_instance_valid(game):
 		var line: String = game.bank_progress()
 		if line != "":
-			last_message = "지금까지의 보상을 저장했습니다: " + line
+			last_message = Loc.t("지금까지의 보상을 저장했습니다: ") + line
 	_enter_lobby()
 
 

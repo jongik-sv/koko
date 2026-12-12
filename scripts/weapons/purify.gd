@@ -24,13 +24,13 @@ func fire() -> void:
 
 func stats() -> Array:
 	return [
-		["피해", dmg(6.0 + level * 3.0), ""],
-		["반경", (50.0 + level * 3.0) * area(), "px"],
-		["재사용", base_cooldown() * cd_mult(), "초"],
+		[Loc.t("피해"), dmg(6.0 + level * 3.0), ""],
+		[Loc.t("반경"), (50.0 + level * 3.0) * area(), "px"],
+		[Loc.t("재사용"), base_cooldown() * cd_mult(), Loc.t("초")],
 	]
 
 
 func next_desc() -> String:
 	if level == 0:
-		return "주변 적을 빛으로 밀어내고 피해를 줍니다."
-	return "피해 +3, 범위 +3, 재사용 대기 감소"
+		return Loc.t("주변 적을 빛으로 밀어내고 피해를 줍니다.")
+	return Loc.t("피해 +3, 범위 +3, 재사용 대기 감소")

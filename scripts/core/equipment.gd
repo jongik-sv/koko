@@ -231,7 +231,7 @@ static func boss_loot(stage: int, rng: RandomNumberGenerator, level := 1, cls :=
 	var tier := 4 if r < mythic else (3 if r < mythic + legend else 2)
 	var pool := BASES.filter(func(b: Dictionary) -> bool: return int(b.get("min_tier", 0)) <= tier)
 	var b: Dictionary = pool[rng.randi() % pool.size()]
-	return make_item(str(b.id), tier, rng, null, level, -1, cls)
+	return make_item(str(b.id), tier, rng, null, level, -1, cls, true)
 
 
 static func roll_tier(stage: int, rng: RandomNumberGenerator, level := 1) -> int:
@@ -289,10 +289,13 @@ static func weapon_classes() -> Dictionary:
 
 
 ## 스킬 옵션 하나 굴리기: 고르는 직업(cls)의 스킬이 7할, 나머지는 아무 스킬 (다른 직업 아이템도 나와야 모으는 재미)
-static func _roll_skill(b: Dictionary, t: int, rng: RandomNumberGenerator, cls: String) -> Array:
-	if rng.randf() >= float(SKILL_CHANCE[t]):
+static func _roll_skill(b: Dictionary, t: int, rng: RandomNumberGenerator, cls: String, lucky := false) -> Array:
+	var ch := float(SKILL_CHANCE[t])
+	if lucky:
+		ch = 1.0 - (1.0 - ch) * (1.0 - ch) # 두 번 굴린 셈
+	if rng.randf() >= ch:
 		return []
-	var roll := rng.randi() % 101
+	var roll := _roll100(rng, lucky)
 	if t >= 3 and str(b.slot) in ["amulet", "weapon"] and rng.randf() < SKILL_ALL_CHANCE:
 		return ["lvl_all", roll]
 	var wc := weapon_classes()
@@ -300,22 +303,30 @@ static func _roll_skill(b: Dictionary, t: int, rng: RandomNumberGenerator, cls: 
 	if ids.is_empty():
 		return []
 	var mine: Array = ids.filter(func(id: String) -> bool: return cls in wc[id])
-	var pick: Array = mine if not mine.is_empty() and rng.randf() < 0.7 else ids
+	var pick: Array = mine if not mine.is_empty() and rng.randf() < (0.9 if lucky else 0.7) else ids
 	return ["lvl:" + str(pick[rng.randi() % pick.size()]), roll]
 
 
-static func _roll_extra(b: Dictionary, t: int, rng: RandomNumberGenerator, cls := "") -> Array:
+## 0~100 굴림. lucky(보스 전리품)는 두 번 굴려 높은 쪽 (평균 50 → 67)
+static func _roll100(rng: RandomNumberGenerator, lucky := false) -> int:
+	var r := rng.randi() % 101
+	return maxi(r, rng.randi() % 101) if lucky else r
+
+
+## lucky (2026-12-12 사용자: "보스전 보상 아이템은 옵션이 좋게 나올 확율이 높아야해"):
+## 추가 옵션 수는 등급 최대, 굴림은 두 번 중 높은 쪽, 스킬 옵션은 두 번 기회에 내 직업 스킬 90%
+static func _roll_extra(b: Dictionary, t: int, rng: RandomNumberGenerator, cls := "", lucky := false) -> Array:
 	var keys: Array = AFFIX.keys().filter(func(k: String) -> bool: return not (b.mods as Dictionary).has(k))
 	var out: Array = []
-	var n: int = EXTRA_MIN[t] + rng.randi() % (EXTRA_N[t] - EXTRA_MIN[t] + 1)
-	var sk := _roll_skill(b, t, rng, cls)
+	var n: int = EXTRA_N[t] if lucky else EXTRA_MIN[t] + rng.randi() % (EXTRA_N[t] - EXTRA_MIN[t] + 1)
+	var sk := _roll_skill(b, t, rng, cls, lucky)
 	if not sk.is_empty():
 		out.append(sk)
 		n = maxi(n, 1)
 	while out.size() < n and not keys.is_empty():
 		var k: String = keys[rng.randi() % keys.size()]
 		keys.erase(k)
-		out.append([k, rng.randi() % 101])
+		out.append([k, _roll100(rng, lucky)])
 	return out
 
 
@@ -357,13 +368,13 @@ static func bases_of(slot: String) -> Array:
 ## 기반 + 등급 -> 아이템. 같은 rng 로 부르면 같은 id 가 나온다 (방장만 부른다).
 ## extra: null 이면 추가 옵션을 새로 굴리고, 배열이면 그것을 검사해 쓴다 (rebuild)
 ## ilvl: 아이템 레벨(캐릭터 레벨), q: 기반 효과 품질 0~100 (-1 이면 새로 굴림), cls: 스킬 옵션을 고를 직업
-static func make_item(base_id: String, tier: int, rng: RandomNumberGenerator, extra: Variant = null, ilvl := 1, q := -1, cls := "") -> Dictionary:
+static func make_item(base_id: String, tier: int, rng: RandomNumberGenerator, extra: Variant = null, ilvl := 1, q := -1, cls := "", lucky := false) -> Dictionary:
 	var b := base_def(base_id)
 	if b.is_empty():
 		return {}
 	var t := clampi(maxi(tier, int(b.get("min_tier", 0))), 0, TIER_NAME.size() - 1)
 	var il := clampi(ilvl, 1, ILVL_MAX)
-	var qq := clampi(q, 0, 100) if q >= 0 else rng.randi() % 101
+	var qq := clampi(q, 0, 100) if q >= 0 else _roll100(rng, lucky)
 	var mult: float = TIER_MULT[t] * ilvl_mult(il) * (0.8 + 0.4 * qq / 100.0)
 	var mods := {}
 	for k: String in b.mods:
@@ -374,7 +385,7 @@ static func make_item(base_id: String, tier: int, rng: RandomNumberGenerator, ex
 			mods[k] = snappedf(v * mult, 0.0005 if k == "regen" else (0.005 if k in ABS_KEYS else 0.01))
 		else:
 			mods[k] = snappedf(v * sqrt(mult), 0.005 if k in ABS_KEYS else 0.01)
-	var ex: Array = _valid_extra(b, t, extra) if extra != null else _roll_extra(b, t, rng, cls)
+	var ex: Array = _valid_extra(b, t, extra) if extra != null else _roll_extra(b, t, rng, cls, lucky)
 	for e: Array in ex:
 		mods[e[0]] = affix_value(e[0], t, int(e[1]), il)
 	var skill := ex.filter(func(e: Array) -> bool: return is_skill_key(str(e[0]))).size()
@@ -586,17 +597,17 @@ static func _describe_one(k: String, v: Variant) -> String:
 	if is_zero_approx(f):
 		return ""
 	if k in INT_KEYS:
-		return "%s %+d" % [MOD_NAME[k], int(round(f))]
+		return "%s %+d" % [Loc.t(MOD_NAME[k]), int(round(f))]
 	if k == "regen":
-		return "%s +%s%%" % [MOD_NAME[k], String.num(f * 100.0, 2)]
+		return "%s +%s%%" % [Loc.t(MOD_NAME[k]), String.num(f * 100.0, 2)]
 	var pct := int(round(f * 100.0))
 	if pct == 0:
 		return ""
 	if k == "armor":
 		# 방어는 '받는 피해 -5%' 로 보인다
-		return "%s %+d%%" % [MOD_NAME[k], -pct]
+		return "%s %+d%%" % [Loc.t(MOD_NAME[k]), -pct]
 	if MOD_NAME.has(k):
-		return "%s %+d%%" % [MOD_NAME[k], pct]
+		return "%s %+d%%" % [Loc.t(MOD_NAME[k]), pct]
 	# 무기별 키 (dmg:<무기> 등)
 	if k.contains(":"):
 		var kind := k.get_slice(":", 0)
@@ -604,8 +615,8 @@ static func _describe_one(k: String, v: Variant) -> String:
 		if WEAPON_MOD_NAME.has(kind):
 			var wn := _weapon_name(wid)
 			if kind == "amt" or kind == "lvl":
-				return "%s %s %+d" % [wn, WEAPON_MOD_NAME[kind], int(round(f))]
-			return "%s %s %+d%%" % [wn, WEAPON_MOD_NAME[kind], pct]
+				return "%s %s %+d" % [Loc.t(wn), Loc.t(WEAPON_MOD_NAME[kind]), int(round(f))]
+			return "%s %s %+d%%" % [Loc.t(wn), Loc.t(WEAPON_MOD_NAME[kind]), pct]
 	return ""
 
 
@@ -632,8 +643,8 @@ static func tier_color(t: int) -> Color:
 
 
 static func tier_name(t: int) -> String:
-	return TIER_NAME[clampi(t, 0, TIER_NAME.size() - 1)]
+	return Loc.t(TIER_NAME[clampi(t, 0, TIER_NAME.size() - 1)])
 
 
 static func slot_name(slot: String) -> String:
-	return SLOT_NAME.get(slot, slot)
+	return Loc.t(SLOT_NAME.get(slot, slot))

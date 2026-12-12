@@ -16,6 +16,10 @@ var _detail: Label
 var _arts: Array[ClassPortrait] = []
 var _diff_btns: Array[Button] = [] # 스테이지 화면 오른쪽 위
 var _diff_lock: Label # 잠긴 난이도 설명 (스테이지 화면 왼쪽 위)
+var _warn_box: PanelContainer # 잠긴 것을 누르면 가운데에 잠깐 뜨는 안내 (2026-12-12 사용자: "레벨이 안되는데 새로운 판을 열려고 하면 메시지를 잘 띄워줘")
+var _warn_label: Label
+var _warn_tw: Tween
+var _warn_armed := false # 난이도를 낮췄다고 알린 뒤 한 번 더 누르면 출발
 var _want_diff := 1 # 고른 난이도 (잠긴 스테이지로 옮기면 Game.difficulty 만 낮추고, 다시 열린 곳으로 가면 돌아온다)
 var _ai_btns: Array[Button] = [] # AI 파티원 수 (출발 화면)
 var _solo_only: Array[Control] = [] # 협동 로비에서 열 때 숨기는 것 (난이도·시작 스테이지는 방장 로비에서 정한다)
@@ -46,7 +50,7 @@ func _ready() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_place(title, Control.PRESET_CENTER_TOP, Vector2(-150, 10), Vector2(300, 36))
 	var sub := _label(_root, 11, Color(0.8, 0.77, 0.9))
-	sub.text = "직업을 고르세요   (1~%d, 좌우 + Enter, 클릭)" % ClassDefs.ORDER.size()
+	sub.text = Loc.f("직업을 고르세요   (1~%d, 좌우 + Enter, 클릭)", ClassDefs.ORDER.size())
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_place(sub, Control.PRESET_CENTER_TOP, Vector2(-200, 46), Vector2(400, 14))
 
@@ -97,7 +101,7 @@ func _ready() -> void:
 		lv.offset_top = 24
 		lv.offset_bottom = 40
 		var tl := _label(b, 7, Color(0.75, 0.72, 0.88))
-		tl.text = ("포인트 %d" % Save.points_left(cls)) if Save.points_left(cls) > 0 else ""
+		tl.text = (Loc.f("포인트 %d", Save.points_left(cls))) if Save.points_left(cls) > 0 else ""
 		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		tl.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 		tl.offset_left = -60
@@ -111,16 +115,17 @@ func _ready() -> void:
 			v.add_child(h)
 			var l := _label(h, 8, Color(0.7, 0.68, 0.8))
 			l.text = ClassDefs.STAT_LABELS[k]
-			l.custom_minimum_size = Vector2(20, 0)
+			l.custom_minimum_size = Vector2(34 if Loc.en() else 20, 0) # 영어 이름표가 길어 막대를 줄인다
+			var bw := 48.0 if Loc.en() else 62.0
 			var bar_bg := ColorRect.new()
 			bar_bg.color = Color(0.16, 0.14, 0.24)
-			bar_bg.custom_minimum_size = Vector2(62, 4)
+			bar_bg.custom_minimum_size = Vector2(bw, 4)
 			bar_bg.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			bar_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			h.add_child(bar_bg)
 			var fill := ColorRect.new()
 			fill.color = d.color
-			fill.size = Vector2(62.0 * d.stats[k] / 100.0, 4)
+			fill.size = Vector2(bw * d.stats[k] / 100.0, 4)
 			fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			bar_bg.add_child(fill)
 		var ds := _label(v, 8, Color(0.88, 0.86, 0.95))
@@ -138,7 +143,7 @@ func _ready() -> void:
 
 	# 메뉴로 돌아가기 (왼쪽 아래)
 	var bb := Button.new()
-	bb.text = "← 메뉴로 [Esc]"
+	bb.text = Loc.t("← 메뉴로 [Esc]")
 	bb.focus_mode = Control.FOCUS_NONE
 	bb.add_theme_font_size_override("font_size", 10)
 	bb.add_theme_color_override("font_color", Color(0.85, 0.82, 0.95))
@@ -184,11 +189,11 @@ func _build_stage_page() -> void:
 		shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_stage_root.add_child(shade)
 	var title := _label(_stage_root, 22, Color(1.0, 0.82, 0.3), 5, Color(0.55, 0.05, 0.4))
-	title.text = "시작 스테이지"
+	title.text = Loc.t("시작 스테이지")
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_place(title, Control.PRESET_CENTER_TOP, Vector2(-150, 14), Vector2(300, 28))
 	var sub := _label(_stage_root, 10, Color(0.8, 0.77, 0.9))
-	sub.text = "깬 스테이지와 그다음 스테이지에서 시작할 수 있습니다   (←→ · 클릭, Enter 로 출발)"
+	sub.text = Loc.t("깬 스테이지와 그다음 스테이지에서 시작할 수 있습니다   (←→ · 클릭, Enter 로 출발)")
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_place(sub, Control.PRESET_CENTER_TOP, Vector2(-300, 46), Vector2(600, 14))
 	_stage_cls_label = _label(_stage_root, 10, Color.WHITE)
@@ -219,13 +224,15 @@ func _build_stage_page() -> void:
 	_place(_picker, Control.PRESET_CENTER_TOP, Vector2(-300, 62), Vector2(600, 222))
 	_stage_root.add_child(_picker)
 	_picker.changed.connect(func(_n: int) -> void: _refresh_diff())
+	_picker.locked_pick.connect(func(n: int) -> void:
+		_warn(Loc.f("%d스테이지는 아직 잠겨 있습니다\n%d스테이지를 먼저 깨면 열립니다", [n, _picker.max_open])))
 	# AI 파티원: 실제 사람 없이 나를 따라다니며 함께 싸운다 (적도 인원만큼 강해진다)
 	var al := _label(_stage_root, 9, Color(0.7, 0.68, 0.8))
-	al.text = "AI 파티원 (따라다니며 함께 싸움, 적도 그만큼 강해짐)"
+	al.text = Loc.t("AI 파티원 (따라다니며 함께 싸움, 적도 그만큼 강해짐)")
 	al.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_place(al, Control.PRESET_CENTER_BOTTOM, Vector2(-150, -100), Vector2(300, 12))
 	Game.ai_party = clampi(int(Save.data.get("ai_party", Game.ai_party)), 0, 3)
-	var labels := ["없음", "1명", "2명", "3명"]
+	var labels := [Loc.t("없음"), Loc.t("1명"), Loc.t("2명"), Loc.t("3명")]
 	for i in 4:
 		var ab := Button.new()
 		ab.text = labels[i]
@@ -236,13 +243,14 @@ func _build_stage_page() -> void:
 		_stage_root.add_child(ab)
 		_ai_btns.append(ab)
 	_set_ai(Game.ai_party, false)
-	var go := _wide_button("출발!  [Enter]", Color(1.0, 0.79, 0.29), 13)
+	var go := _wide_button(Loc.t("출발!  [Enter]"), Color(1.0, 0.79, 0.29), 13)
 	_place(go, Control.PRESET_CENTER_BOTTOM, Vector2(-80, -66), Vector2(160, 30))
 	go.pressed.connect(_start_from_stage)
 	_stage_root.add_child(go)
-	var back := _wide_button("← 직업 다시 고르기 [Esc]", Color(0.85, 0.82, 0.95), 10)
+	var back := _wide_button(Loc.t("← 직업 다시 고르기 [Esc]"), Color(0.85, 0.82, 0.95), 10)
 	_place(back, Control.PRESET_BOTTOM_LEFT, Vector2(10, -30), Vector2(150, 22))
 	back.pressed.connect(_stage_back)
+	_build_warn()
 	_stage_root.add_child(back)
 	_stage_root.hide()
 
@@ -267,7 +275,7 @@ func _wide_button(text: String, c: Color, fs: int) -> Button:
 func _open_stage_page(cls: String) -> void:
 	_stage_cls = cls
 	var d: Dictionary = ClassDefs.DEFS[cls]
-	_stage_cls_label.text = "직업  %s  Lv %d · 스킬 포인트 %d" % [d.name, Save.hero_level(cls), Save.points_left(cls)]
+	_stage_cls_label.text = Loc.f("직업  %s  Lv %d · 스킬 포인트 %d", [d.name, Save.hero_level(cls), Save.points_left(cls)])
 	_refresh_diff()
 	_stage_cls_label.label_settings.font_color = d.color
 	if _picker != null:
@@ -292,8 +300,15 @@ func _max_diff(n: int) -> int:
 func _start_from_stage() -> void:
 	if not _open or not _stage_root.visible:
 		return
+	var mx := _max_diff(_picker.selected)
+	if _want_diff > mx and not _warn_armed:
+		# 고른 난이도가 이 스테이지·이 캐릭터 레벨로는 잠겼다: 몰래 낮추지 말고 알린 뒤 한 번 더 누르면 출발
+		_warn(_lock_msg(_want_diff) + Loc.f("\n%s(으)로 시작하려면 한 번 더 누르세요", Game.DIFFS[mx].name))
+		_warn_armed = true
+		return
+	_warn_armed = false
 	_open = false
-	Game.difficulty = mini(_want_diff, _max_diff(_picker.selected))
+	Game.difficulty = mini(_want_diff, mx)
 	Game.start_stage = _picker.selected
 	Save.set_start_stage(_picker.selected)
 	_stage_root.hide()
@@ -335,10 +350,56 @@ func _set_ai(i: int, save := true) -> void:
 		Save.save()
 
 
-## 난이도 버튼 누름 (잠긴 것은 소리만)
+## 가운데 안내 상자 (잠긴 것을 누르면 3초 동안)
+func _build_warn() -> void:
+	_warn_box = PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.12, 0.04, 0.06, 0.95)
+	sb.border_color = Color(1.0, 0.45, 0.45)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(6)
+	sb.set_content_margin_all(10)
+	_warn_box.add_theme_stylebox_override("panel", sb)
+	_warn_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_place(_warn_box, Control.PRESET_CENTER, Vector2(-190, -40), Vector2(380, 0))
+	_warn_label = _label(_warn_box, 12, Color(1.0, 0.85, 0.85))
+	_warn_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_warn_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_warn_label.custom_minimum_size = Vector2(360, 0) # 글자 줄바꿈은 최소 폭이 0 이라 없으면 한 글자씩 세로로 선다
+	_stage_root.add_child(_warn_box)
+	_warn_box.hide()
+
+
+func _warn(msg: String) -> void:
+	Sfx.play("select", -8.0)
+	_warn_label.text = msg
+	_warn_box.reset_size()
+	var h := _warn_box.get_combined_minimum_size().y
+	_place(_warn_box, Control.PRESET_CENTER, Vector2(-190, -h * 0.5 - 30.0), Vector2(380, h))
+	_warn_box.modulate.a = 1.0
+	_warn_box.show()
+	if _warn_tw != null:
+		_warn_tw.kill()
+	_warn_tw = create_tween()
+	_warn_tw.tween_interval(2.6)
+	_warn_tw.tween_property(_warn_box, "modulate:a", 0.0, 0.5)
+	_warn_tw.tween_callback(_warn_box.hide)
+
+
+## 난이도 d 가 잠긴 까닭을 한 문장으로 (레벨이면 몇 레벨 더 필요한지까지)
+func _lock_msg(d: int) -> String:
+	var n := _picker.selected
+	var lv := Save.hero_level(_stage_cls)
+	var need := Save.req_level(d)
+	if d <= Save.max_diff_in(Save.all_stars(), n) and lv < need:
+		return Loc.f("%s 잠김: %s Lv %d 필요\n지금 Lv %d · %d레벨 더 올리면 열립니다", [Game.DIFFS[d].name, ClassDefs.DEFS[_stage_cls].name, need, lv, need - lv])
+	return Loc.f("%s 잠김: %s", [Game.DIFFS[d].name, Save.diff_reason(Save.all_stars(), d, n, lv)])
+
+
+## 난이도 버튼 누름 (잠긴 것은 까닭을 가운데에 띄운다)
 func _pick_diff(i: int) -> void:
 	if i > _max_diff(_picker.selected):
-		Sfx.play("select", -8.0)
+		_warn(_lock_msg(i))
 		return
 	_want_diff = i
 	Sfx.play("select")
@@ -349,6 +410,7 @@ func _pick_diff(i: int) -> void:
 func _refresh_diff() -> void:
 	if _picker == null:
 		return
+	_warn_armed = false
 	var n := _picker.selected
 	var mx := _max_diff(n)
 	var cur := mini(_want_diff, mx)
@@ -357,12 +419,12 @@ func _refresh_diff() -> void:
 	for i in _diff_btns.size():
 		var locked := i > mx
 		_diff_btns[i].modulate = Color(1, 1, 1, 0.35) if locked else Color.WHITE
-		_diff_btns[i].tooltip_text = ("%s · 경험치 ×%s" % [Game.DIFFS[i].name, str(Game.DIFFS[i].gem)]) + \
-			("\n잠김: " + Save.diff_reason(Save.all_stars(), i, n, Save.hero_level(_stage_cls)) if locked else "")
+		_diff_btns[i].tooltip_text = (Loc.f("%s · 경험치 ×%s", [Game.DIFFS[i].name, str(Game.DIFFS[i].gem)])) + \
+			(Loc.t("\n잠김: ") + Save.diff_reason(Save.all_stars(), i, n, Save.hero_level(_stage_cls)) if locked else "")
 	var d: Dictionary = Game.DIFFS[cur]
-	_stage_diff_label.text = "난이도  %s · 경험치 ×%s  [Tab]" % [d.name, str(d.gem)]
+	_stage_diff_label.text = Loc.f("난이도  %s · 경험치 ×%s  [Tab]", [d.name, str(d.gem)])
 	_stage_diff_label.label_settings.font_color = d.color
-	_diff_lock.text = ("%s: %s" % [Game.DIFFS[mx + 1].name, Save.diff_reason(Save.all_stars(), mx + 1, n, Save.hero_level(_stage_cls))]) if mx + 1 < Game.DIFFS.size() else "모든 난이도 열림"
+	_diff_lock.text = ("%s: %s" % [Game.DIFFS[mx + 1].name, Save.diff_reason(Save.all_stars(), mx + 1, n, Save.hero_level(_stage_cls))]) if mx + 1 < Game.DIFFS.size() else Loc.t("모든 난이도 열림")
 
 
 func _label(parent: Node, size: int, c: Color, outline := 2, oc := Color(0.03, 0.02, 0.06)) -> Label:
@@ -391,7 +453,7 @@ func set_lobby_mode() -> void:
 	_lobby_mode = true
 	for c in _solo_only:
 		c.hide()
-	_back_btn.text = "← 로비로 [Esc]"
+	_back_btn.text = Loc.t("← 로비로 [Esc]")
 
 
 func open(preselect: String) -> void:
@@ -418,8 +480,8 @@ func _select(i: int) -> void:
 	var d: Dictionary = ClassDefs.DEFS[ClassDefs.ORDER[_sel]]
 	var names: Array[String] = []
 	for id: String in d.skills:
-		names.append(Upgrades.WEAPONS[id].name)
-	_detail.text = "스킬: %s\n궁극기: %s    패시브: %s" % [", ".join(names), d.ult_name, d.passive]
+		names.append(Loc.t(Upgrades.WEAPONS[id].name))
+	_detail.text = Loc.f("스킬: %s\n궁극기: %s    패시브: %s", [", ".join(names), d.ult_name, d.passive])
 
 
 func _pick(i: int) -> void:

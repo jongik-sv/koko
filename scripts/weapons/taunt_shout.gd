@@ -22,15 +22,15 @@ func fire() -> void:
 
 func stats() -> Array:
 	return [
-		["피해", dmg(12.0 + level * 5.0), ""],
-		["방어", 0.1 + level * 0.02, "%"],
-		["도발 범위", (150.0 + level * 10.0) * area(), "px"],
-		["지속", (2.0 + level * 0.2) * player.duration(), "초"],
-		["재사용", base_cooldown() * cd_mult(), "초"],
+		[Loc.t("피해"), dmg(12.0 + level * 5.0), ""],
+		[Loc.t("방어"), 0.1 + level * 0.02, "%"],
+		[Loc.t("도발 범위"), (150.0 + level * 10.0) * area(), "px"],
+		[Loc.t("지속"), (2.0 + level * 0.2) * player.duration(), Loc.t("초")],
+		[Loc.t("재사용"), base_cooldown() * cd_mult(), Loc.t("초")],
 	]
 
 
 func next_desc() -> String:
 	if level == 0:
-		return "주변 적의 공격 대상을 나로 바꾸고 방어가 오릅니다."
-	return "도발 범위·지속시간 증가, 방어 +2%"
+		return Loc.t("주변 적의 공격 대상을 나로 바꾸고 방어가 오릅니다.")
+	return Loc.t("도발 범위·지속시간 증가, 방어 +2%")

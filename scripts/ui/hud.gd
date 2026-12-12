@@ -195,7 +195,7 @@ func _ready() -> void:
 	_potion_label.size = Vector2(29, 28)
 	var potion_btn := _hit_button(root, "")
 	_place(potion_btn, Control.PRESET_BOTTOM_LEFT, Vector2(224, -34), Vector2(30, 28))
-	potion_btn.tooltip_text = "체력 물약 [H]: 최대 체력 40% 회복"
+	potion_btn.tooltip_text = Loc.t("체력 물약 [H]: 최대 체력 40% 회복")
 	potion_btn.pressed.connect(func() -> void: potion_pressed.emit())
 	var pause_btn := _hit_button(root, "II")
 	_place(pause_btn, Control.PRESET_TOP_RIGHT, Vector2(-26, 28), Vector2(18, 16))
@@ -396,7 +396,7 @@ func _draw_party() -> void:
 		if me and p.alive and not p.downed:
 			continue
 		var c: Color = p.cdef.color
-		var name: String = p.display_name if p.display_name != "" else p.cdef.name
+		var name: String = Loc.t(p.display_name if p.display_name != "" else p.cdef.name)
 		_party.draw_circle(Vector2(3, y + 5), 3.0, c)
 		_party.draw_string(_font, Vector2(9, y + 8), name, HORIZONTAL_ALIGNMENT_LEFT, 100, 8, Color.WHITE if me else Color(0.85, 0.83, 0.92))
 		var bar := Rect2(9, y + 11, 70, 4)
@@ -406,11 +406,11 @@ func _draw_party() -> void:
 			if p.revive_progress > 0.0:
 				_party.draw_rect(Rect2(bar.position, Vector2(bar.size.x * p.revive_progress, 2)), Color(0.5, 2.0, 0.8))
 			if p.second_wind:
-				_party.draw_string(_font, Vector2(83, y + 15), "두 번째 숨 %d초" % ceili(p.bleed_t), HORIZONTAL_ALIGNMENT_LEFT, 80, 8, Color(0.5, 1.0, 0.65))
+				_party.draw_string(_font, Vector2(83, y + 15), Loc.f("두 번째 숨 %d초", ceili(p.bleed_t)), HORIZONTAL_ALIGNMENT_LEFT, 80, 8, Color(0.5, 1.0, 0.65))
 			else:
-				_party.draw_string(_font, Vector2(83, y + 15), "쓰러짐 %d초" % ceili(p.bleed_t), HORIZONTAL_ALIGNMENT_LEFT, 70, 8, Color(1.0, 0.4, 0.45))
+				_party.draw_string(_font, Vector2(83, y + 15), Loc.f("쓰러짐 %d초", ceili(p.bleed_t)), HORIZONTAL_ALIGNMENT_LEFT, 70, 8, Color(1.0, 0.4, 0.45))
 		elif not p.alive:
-			_party.draw_string(_font, Vector2(83, y + 15), "사망", HORIZONTAL_ALIGNMENT_LEFT, 70, 8, Color(0.6, 0.55, 0.65))
+			_party.draw_string(_font, Vector2(83, y + 15), Loc.t("사망"), HORIZONTAL_ALIGNMENT_LEFT, 70, 8, Color(0.6, 0.55, 0.65))
 		else:
 			var k := clampf(p.hp / p.max_hp, 0.0, 1.0)
 			var hc := Color(0.35, 1.0, 0.55) if k > 0.5 else (Color(1.0, 0.8, 0.3) if k > 0.25 else Color(1.0, 0.3, 0.35))
@@ -430,27 +430,27 @@ func refresh(delta: float) -> void:
 	if p != null:
 		var w: float = _xp_fill.get_parent().size.x - 2.0
 		_xp_fill.size.x = w * clampf(float(p.xp) / p.xp_next, 0.0, 1.0)
-		_level.text = "Lv %d  %s" % [p.level, p.display_name]
+		_level.text = "Lv %d  %s" % [p.level, Loc.t(p.display_name)]
 		_sp_btn.visible = p.pending_levels > 0 and game.state == Game.State.RUNNING
 		if _sp_btn.visible:
-			var t := "스킬 포인트 %d  [K]" % p.pending_levels
+			var t := Loc.f("스킬 포인트 %d  [K]", p.pending_levels)
 			if _sp_btn.text != t:
 				_sp_btn.text = t
 			_sp_btn.modulate.a = 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.006)
 		_ult_fill.size.x = 88.0 * p.ult_charge / 100.0
 		if p.ult_t > 0.0:
-			_ult_label.text = "%s %.1f초" % [p.cdef.ult_name, p.ult_t]
+			_ult_label.text = Loc.f("%s %.1f초", [p.cdef.ult_name, p.ult_t])
 			_ult_fill.size.x = 88.0 * clampf(p.ult_t / p.ult_total, 0.0, 1.0)
 		elif p.ult_charge >= 100.0:
-			_ult_label.text = "궁극기 준비! [Q]"
+			_ult_label.text = Loc.t("궁극기 준비! [Q]")
 		else:
-			_ult_label.text = "궁극기 %d%%" % int(p.ult_charge)
+			_ult_label.text = Loc.f("궁극기 %d%%", int(p.ult_charge))
 	_party.queue_redraw()
 	var t: float = maxf(game.stage_t(), 0.0)
 	if t >= Game.STAGE_LEN:
-		_time.text = "스테이지 %d  보스전" % game.stage_no
+		_time.text = Loc.f("스테이지 %d  보스전", game.stage_no)
 	else:
-		_time.text = "스테이지 %d  %02d:%02d" % [game.stage_no, int(t) / 60, int(t) % 60]
+		_time.text = Loc.f("스테이지 %d  %02d:%02d", [game.stage_no, int(t) / 60, int(t) % 60])
 	if game.fast != 1.0:
 		_time.text += "  ×%s" % str(snappedf(game.fast, 0.1)).trim_suffix(".0")
 	var dd: Dictionary = Game.DIFFS[clampi(Game.difficulty, 0, Game.DIFFS.size() - 1)]
@@ -458,10 +458,11 @@ func refresh(delta: float) -> void:
 	var dy := 58.0 if _boss_box.visible else 33.0
 	if _diff.offset_top != dy:
 		_place(_diff, Control.PRESET_CENTER_TOP, Vector2(-60, dy), Vector2(120, 12))
-	if _diff.text != "난이도 " + dd.name:
-		_diff.text = "난이도 " + dd.name
+	var dtxt := Loc.t("난이도 ") + Loc.t(dd.name)
+	if _diff.text != dtxt:
+		_diff.text = dtxt
 		_diff.label_settings.font_color = dd.color
-	_kills.text = "처치 %d   금화 %d" % [game.kills, p.gold if p != null else 0]
+	_kills.text = Loc.f("처치 %d   금화 %d", [game.kills, p.gold if p != null else 0])
 	# 보스·엘리트 체력: 참가자는 방장이 보낸 값 (game.boss_hud = [이름, 비율])
 	var bh: Array = game.boss_hud
 	if not game.is_client():
@@ -469,7 +470,7 @@ func refresh(delta: float) -> void:
 		bh = [] if boss == null else [boss.def.name, boss.hp / boss.max_hp, boss.stag / boss.stag_need, boss.stag_t > 0.0]
 	_boss_box.visible = not bh.is_empty()
 	if not bh.is_empty():
-		_boss_name.text = bh[0]
+		_boss_name.text = Loc.t(str(bh[0]))
 		_boss_fill.size.x = 238.0 * clampf(bh[1], 0.0, 1.0)
 		# 무력화 게이지: 차오르는 금색, 무력화 중이면 가득 찬 채 깜빡임
 		var broken: bool = bh.size() > 3 and bh[3]
@@ -512,7 +513,7 @@ func refresh(delta: float) -> void:
 	if _toast_t > 0.0:
 		_toast_t -= delta
 		_toast.modulate.a = clampf(_toast_t / 0.4, 0.0, 1.0)
-	_debug.text = "fps %d  적 %d  투사체 %d" % [Engine.get_frames_per_second(), game.enemies.active.size(), game.projectiles.active.size()]
+	_debug.text = Loc.f("fps %d  적 %d  투사체 %d", [Engine.get_frames_per_second(), game.enemies.active.size(), game.projectiles.active.size()])
 
 
 ## 휴대폰: 마우스용 버튼을 숨기고 터치 조작을 켠다
@@ -914,9 +915,9 @@ class HpOrb extends Control:
 		m.set_shader_parameter("hit", _hit)
 		m.set_shader_parameter("gray", 0.0 if _state == 0 else 1.0)
 		if _state == 1:
-			_txt = ("일어남 %d" if _sw else "쓰러짐 %d") % ceili(_bleed)
+			_txt = (Loc.t("일어남 %d") if _sw else Loc.t("쓰러짐 %d")) % ceili(_bleed)
 		elif _state == 2:
-			_txt = "사망"
+			_txt = Loc.t("사망")
 		elif p.shield > 0.0:
 			_txt = "%d+%d" % [ceili(p.hp), ceili(p.shield)]
 		else:
@@ -979,8 +980,8 @@ class HpOrb extends Control:
 		var w := r * 2.0 + 8.0
 		var tp := c + Vector2(-w * 0.5, float(fs) * 0.4)
 		var tc := Color(1.0, 0.85, 0.85) if low <= 0.0 else Color(1.0, 0.55 + 0.3 * (1.0 - low), 0.55)
-		_front.draw_string_outline(_font, tp, _txt, HORIZONTAL_ALIGNMENT_CENTER, w, fs, 3, Color(0.05, 0.02, 0.03, 0.95))
-		_front.draw_string(_font, tp, _txt, HORIZONTAL_ALIGNMENT_CENTER, w, fs, tc)
+		_front.draw_string_outline(_font, tp, Loc.t(_txt), HORIZONTAL_ALIGNMENT_CENTER, w, fs, 3, Color(0.05, 0.02, 0.03, 0.95))
+		_front.draw_string(_font, tp, Loc.t(_txt), HORIZONTAL_ALIGNMENT_CENTER, w, fs, tc)
 
 
 ## 버프·디버프 줄: 아이콘(둘레 고리 = 남은 시간, 버프 금색·디버프 빨강) + 오른쪽 아래 남은 초. 3초 남으면 깜빡인다
@@ -1009,8 +1010,8 @@ func _draw_buffs() -> void:
 			_buff_row.draw_texture_rect(tex, Rect2(c - Vector2(6, 6), Vector2(12, 12)), false, Color(1, 1, 1, fade))
 		var txt: String = b[3] if b.size() > 3 else str(left)
 		var tp := Vector2(x + (7 if b.size() > 3 else 11), 21)
-		_buff_row.draw_string_outline(_font, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, 3, Color(0.03, 0.02, 0.06, 0.95))
-		_buff_row.draw_string(_font, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(1.0, 0.75, 0.75) if bad else Color(1.0, 0.95, 0.7))
+		_buff_row.draw_string_outline(_font, tp, Loc.t(txt), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, 3, Color(0.03, 0.02, 0.06, 0.95))
+		_buff_row.draw_string(_font, tp, Loc.t(txt), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(1.0, 0.75, 0.75) if bad else Color(1.0, 0.95, 0.7))
 		x += 22.0
 
 
@@ -1067,7 +1068,7 @@ func _show_tip(id: String) -> void:
 	for b: Array in _buff_row.get_meta("list", []):
 		if b[0] == id and b.size() > 3:
 			shown = str(b[3])
-	_tip_label.text = ("%s  %s\n%s" % [info[0], shown, info[1]]) if shown != "" else ("%s  (%d초 남음)\n%s" % [info[0], left, info[1]])
+	_tip_label.text = ("%s  %s\n%s" % [info[0], shown, info[1]]) if shown != "" else (Loc.f("%s  (%d초 남음)\n%s", [info[0], left, info[1]]))
 	_tip_label.label_settings.font_color = Color(1.0, 0.7, 0.7) if info[3] else Color(1.0, 0.9, 0.6)
 	_tip.reset_size()
 	var cell_x := 0.0
@@ -1123,7 +1124,7 @@ func show_skills_rows(rows: Array) -> void:
 	for c in _skills_list.get_children():
 		c.queue_free()
 	if rows.is_empty():
-		_skills_list.add_child(_slabel(11, Color(0.8, 0.78, 0.9), "불러오는 중…"))
+		_skills_list.add_child(_slabel(11, Color(0.8, 0.78, 0.9), Loc.t("불러오는 중…")))
 		return
 	for r: Dictionary in rows:
 		var row := HBoxContainer.new()
@@ -1145,7 +1146,7 @@ func show_skills_rows(rows: Array) -> void:
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var head: String = r.name
 		if int(r.get("max", 0)) > 0:
-			head += "   Lv %d / %d" % [int(r.level), int(r.max)] + ("  (+%d 장비)" % int(r.bonus) if int(r.get("bonus", 0)) > 0 else "")
+			head += "   Lv %d / %d" % [int(r.level), int(r.max)] + (Loc.f("  (+%d 장비)", int(r.bonus)) if int(r.get("bonus", 0)) > 0 else "")
 		col.add_child(_slabel(11, GD, head))
 		if str(r.get("desc", "")) != "":
 			col.add_child(_slabel(9, Color(0.9, 0.88, 0.96), str(r.desc), true))
@@ -1171,7 +1172,7 @@ func _build_skills() -> void:
 	_skills.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_skills.mouse_filter = Control.MOUSE_FILTER_STOP
 	var t := _label(_skills, 18, GD)
-	t.text = "내 스킬"
+	t.text = Loc.t("내 스킬")
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_place(t, Control.PRESET_CENTER_TOP, Vector2(-150, 10), Vector2(300, 24))
 	var sc := ScrollContainer.new()
@@ -1189,7 +1190,7 @@ func _build_skills() -> void:
 	var btns := HBoxContainer.new()
 	btns.alignment = BoxContainer.ALIGNMENT_CENTER
 	_place(btns, Control.PRESET_CENTER_BOTTOM, Vector2(-150, -36), Vector2(300, 28))
-	btns.add_child(_menu_button("돌아가기", CY, skills_back))
+	btns.add_child(_menu_button(Loc.t("돌아가기"), CY, skills_back))
 	_skills.add_child(btns)
 
 
@@ -1245,17 +1246,17 @@ func loot_show(item: Dictionary, mailed := false) -> void:
 	col.add_theme_constant_override("separation", 1)
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(col)
-	col.add_child(_slabel(10, GD, "보스 전리품!"))
-	col.add_child(_slabel(13, tc, "[%s] %s  ·  Lv %d" % [Equipment.tier_name(t), str(item.get("name", "?")), int(item.get("ilvl", 1))]))
+	col.add_child(_slabel(10, GD, Loc.t("보스 전리품!")))
+	col.add_child(_slabel(13, tc, "[%s] %s  ·  Lv %d" % [Equipment.tier_name(t), Loc.t(str(item.get("name", "?"))), int(item.get("ilvl", 1))]))
 	var mods := Equipment.describe_mods(item.get("mods", {}))
 	if mods != "":
 		var ml := _slabel(9, Color(0.85, 0.9, 1.0), mods, true)
 		ml.custom_minimum_size.x = 240
 		col.add_child(ml)
 	if mailed:
-		col.add_child(_slabel(9, Color(1.0, 0.6, 0.45), "가방이 가득 차 우편함으로 보냈습니다 · 메뉴 '상점 · 가방'의 우편함에서 받기"))
+		col.add_child(_slabel(9, Color(1.0, 0.6, 0.45), Loc.t("가방이 가득 차 우편함으로 보냈습니다 · 메뉴 '상점 · 가방'의 우편함에서 받기")))
 	else:
-		col.add_child(_slabel(9, Color(0.7, 0.68, 0.8), "가방에 넣었습니다 · 정비 화면에서 장착"))
+		col.add_child(_slabel(9, Color(0.7, 0.68, 0.8), Loc.t("가방에 넣었습니다 · 정비 화면에서 장착")))
 	_overlay.get_parent().add_child(_loot)
 	_loot.reset_size()
 	var vw := _loot.get_viewport_rect().size.x

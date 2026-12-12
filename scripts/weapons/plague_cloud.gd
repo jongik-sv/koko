@@ -59,14 +59,14 @@ func update(delta: float) -> void:
 
 func stats() -> Array:
 	return [
-		["중독", dmg(3.5 + level * 1.75) / 0.5, "/초"],
-		["반경", (22.0 + level * 2.0) * area() * aw(1.0, 1.3), "px"],
-		["지속", (3.0 + level * 0.2) * player.duration(), "초"],
-		["재사용", base_cooldown() * cd_mult(), "초"],
+		[Loc.t("중독"), dmg(3.5 + level * 1.75) / 0.5, Loc.t("/초")],
+		[Loc.t("반경"), (22.0 + level * 2.0) * area() * aw(1.0, 1.3), "px"],
+		[Loc.t("지속"), (3.0 + level * 0.2) * player.duration(), Loc.t("초")],
+		[Loc.t("재사용"), base_cooldown() * cd_mult(), Loc.t("초")],
 	]
 
 
 func next_desc() -> String:
 	if level == 0:
-		return "지나간 자리에 적을 중독시키는 독구름을 남깁니다."
-	return "독 피해 증가, 구름이 더 크고 오래 남습니다"
+		return Loc.t("지나간 자리에 적을 중독시키는 독구름을 남깁니다.")
+	return Loc.t("독 피해 증가, 구름이 더 크고 오래 남습니다")

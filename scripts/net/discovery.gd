@@ -53,7 +53,7 @@ func _answer() -> void:
 			continue
 		var host_cls: String = Net.roster.get(1, {}).get("class", "mage")
 		var info := {
-			"name": "%s 방" % ClassDefs.DEFS.get(host_cls, ClassDefs.DEFS.mage).name,
+			"name": Loc.f("%s 방", ClassDefs.DEFS.get(host_cls, ClassDefs.DEFS.mage).name),
 			"count": Net.roster.size(), "max": Net.MAX_PLAYERS,
 			"playing": not Net.session.is_empty(),
 		}

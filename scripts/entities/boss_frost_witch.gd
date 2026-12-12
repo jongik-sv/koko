@@ -57,7 +57,7 @@ func speeds() -> Array:
 
 
 func phase_toast(p: int) -> String:
-	return "서리 마녀가 분노합니다! 얼음 감옥을 조심하세요" if p == 2 else "서리 마녀가 광폭해졌습니다! 눈보라가 휘몰아칩니다"
+	return Loc.t("서리 마녀가 분노합니다! 얼음 감옥을 조심하세요") if p == 2 else Loc.t("서리 마녀가 광폭해졌습니다! 눈보라가 휘몰아칩니다")
 
 
 func _update(delta: float, target: Node2D) -> float:

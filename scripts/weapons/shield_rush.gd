@@ -64,13 +64,13 @@ func _near_downed() -> bool:
 
 func stats() -> Array:
 	return [
-		["피해", dmg(22.0 + level * 8.0), ""],
-		["거리", 60.0 + level * 5.0, "px"],
-		["재사용", base_cooldown() * cd_mult(), "초"],
+		[Loc.t("피해"), dmg(22.0 + level * 8.0), ""],
+		[Loc.t("거리"), 60.0 + level * 5.0, "px"],
+		[Loc.t("재사용"), base_cooldown() * cd_mult(), Loc.t("초")],
 	]
 
 
 func next_desc() -> String:
 	if level == 0:
-		return "한 방향으로 쭉 달리면 그쪽으로 돌진해 적을 밀어내고 길을 엽니다."
-	return "피해 +8, 거리 +5, 재사용 대기 감소"
+		return Loc.t("한 방향으로 쭉 달리면 그쪽으로 돌진해 적을 밀어내고 길을 엽니다.")
+	return Loc.t("피해 +8, 거리 +5, 재사용 대기 감소")

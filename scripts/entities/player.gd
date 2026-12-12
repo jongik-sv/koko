@@ -607,7 +607,7 @@ func take_damage(amount: float) -> void:
 	# 장비 추가 옵션 '회피': 그 확률로 피해를 통째로 피한다 (상한 30%)
 	if m("dodge") > 0.0 and randf() < minf(m("dodge"), 0.3):
 		if self == game.local_player:
-			game.fx.react_text(position + Vector2(0, -34), "회피", Color(0.7, 1.0, 1.0))
+			game.fx.react_text(position + Vector2(0, -34), Loc.t("회피"), Color(0.7, 1.0, 1.0))
 		return
 	var a: float = amount * game.difficulty_dmg() * (1.0 - armor())
 	# AI 동료는 장비·단련이 없어 등급 피해 배율(RANK_DMG)을 빼고, 등급마다 3배 더 덜 받는다 (사다리 시각 몫으로 피해가 더 오르므로)
@@ -649,7 +649,7 @@ func take_damage(amount: float) -> void:
 		revive_progress = 0.0
 		dash_t = 0.0
 		_sprite.play("death")
-		_tell("두 번째 숨: %d초 뒤 일어납니다" % int(SECOND_WIND_TIME))
+		_tell(Loc.f("두 번째 숨: %d초 뒤 일어납니다", int(SECOND_WIND_TIME)))
 		print("[player] second wind wait t=%.0f class=%s" % [game.time, class_id])
 		died.emit(self)
 		return
@@ -662,7 +662,7 @@ func take_damage(amount: float) -> void:
 			downed = true
 			bleed_t = BLEED_TIME
 			revive_progress = 0.0
-			game.hud.toast("%s 쓰러짐! 곁에 서서 일으켜 주세요" % display_name)
+			game.hud.toast(Loc.f("%s 쓰러짐! 곁에 서서 일으켜 주세요", display_name))
 		print("[player] died t=%.0f class=%s last3s contact=%.0f hit=%.0f near=%d" % [game.time, class_id, _recent.contact, _recent.hit, game.enemies.active.size()])
 		died.emit(self)
 
@@ -768,7 +768,7 @@ func tick(delta: float) -> void:
 			_mv = Vector2.ZERO
 		position += _mv * speed() * (1.0 - 0.1 * st_chill_n) * (0.85 if st_bleed_t > 0.0 else 1.0) * delta
 	position = game.props.resolve(game.clamp_arena(position, radius), radius) # 벽과 맵 장애물
-	game.enemies.dmg_tag = "궁극기"
+	game.enemies.dmg_tag = Loc.t("궁극기")
 	game.fx.other = self != game.local_player # 동료·AI 의 기술 이펙트는 내 화면에서 옅게
 	game.fx.src_peer = peer_id
 	if ult_t > 0.0:
@@ -865,10 +865,10 @@ func drink_potion() -> bool:
 ## 내가 누른 물약: 못 마시면 까닭을 알린다 (참가자 화면에서도 같은 판단, 실제 판정은 방장)
 func _potion_press_ok() -> bool:
 	if potions <= 0:
-		game.hud.toast("체력 물약이 없습니다 (정비 상점에서 삽니다)")
+		game.hud.toast(Loc.t("체력 물약이 없습니다 (정비 상점에서 삽니다)"))
 		return false
 	if hp >= max_hp:
-		game.hud.toast("체력이 가득 찼습니다")
+		game.hud.toast(Loc.t("체력이 가득 찼습니다"))
 		return false
 	return potion_cd <= 0.0
 
@@ -893,7 +893,7 @@ func apply_status(kind: String, v := 0.0) -> void:
 			if not _root_hint and not autoplay:
 				_root_hint = true
 				if self == game.local_player:
-					game.hud.toast("뿌리에 묶였습니다! 순간이동(Space)으로 끊을 수 있어요")
+					game.hud.toast(Loc.t("뿌리에 묶였습니다! 순간이동(Space)으로 끊을 수 있어요"))
 		"stun":
 			st_stun_t = maxf(st_stun_t, 0.3)
 		"burn":
@@ -990,7 +990,7 @@ func cast_ult() -> void:
 		"rune_surge":
 			ult_total = ULT_TIME
 			apply_buff("ult", ULT_TIME, {"haste": 1.0, "amount": 2})
-			line = "재사용 대기 절반, 투사체 +2"
+			line = Loc.t("재사용 대기 절반, 투사체 증가")
 		"iron_citadel":
 			# 2026-12-09 사용자: "기사 궁극기가 길다 반으로 줄이자. 적을 댕겨와서 잡는 효과가 너무 좋아" → 6초 → 3초
 			ult_total = CITADEL_TIME
@@ -1000,7 +1000,7 @@ func cast_ult() -> void:
 			_guard_allies(true)
 			_ult_seq = CITADEL_GAP * 0.5
 			_ult_hits = 0
-			line = "%d초 무적 · 적을 끌어모아 내려찍음 · 곁의 동료 받는 피해 -50%%·보호막" % int(CITADEL_TIME)
+			line = Loc.f("%d초 무적 · 적을 끌어모아 내려찍음 · 곁의 동료 받는 피해 -50%%·보호막", int(CITADEL_TIME))
 		"execution_dance":
 			# 2026-12-09 사용자: "궁극기 쓸때 막 돌아다니니까 힘드네. 회피 100%되면서 몬스터를 당기면서 움직이자"
 			# 예전: 1.8초 동안 적에게 순간이동하며 20번. 이제: 직접 움직이고, 주변 적을 끌어당기며 약한 적부터 20번 (무적 = 회피 100%)
@@ -1008,7 +1008,7 @@ func cast_ult() -> void:
 			invuln_t = EXEC_TIME + 0.2
 			_ult_seq = 0.0
 			_ult_hits = 0
-			line = "%d초 동안 회피 100%% · 적을 끌어당기며 20번 벱니다 (보스·엘리트는 두 번에 한 번)" % int(EXEC_TIME)
+			line = Loc.f("%d초 동안 회피 100%% · 적을 끌어당기며 20번 벱니다 (보스·엘리트는 두 번에 한 번)", int(EXEC_TIME))
 		"doom_toll":
 			# 종말의 종소리: 종이 DOOM_GAP 마다 울려 반경 DOOM_R 안의 적을 모두 때린다 (마지막이 가장 크다).
 			# 곁의 동료는 덤으로 5초 공격 속도 +20%
@@ -1018,7 +1018,7 @@ func cast_ult() -> void:
 			for p: Player in game.players:
 				if p.alive and p.position.distance_to(position) < DOOM_R:
 					p.apply_buff("doom_toll", 5.0, {"haste": 0.2})
-			line = "종이 %d번 울려 주변 적을 모두 때리고 기절시킴" % doom_tolls(DOOM_TIME)
+			line = Loc.f("종이 %d번 울려 주변 적을 모두 때리고 기절시킴", doom_tolls(DOOM_TIME))
 		"radiant_fall":
 			# 광휘 강림: 2초 동안 주변의 강한 적과 무리에 빛기둥을 내리꽂는다 (언데드 추가 피해는 패시브·신성으로)
 			ult_total = RADIANT_TIME
@@ -1028,7 +1028,7 @@ func cast_ult() -> void:
 			for p: Player in game.players:
 				if p.alive and p.position.distance_to(position) < 220.0:
 					p.heal(p.max_hp * 0.15 * (Game.AI_HEAL if follow != null else 1.0))
-			line = "2초 동안 빛기둥 %d개가 강한 적부터 내리꽂힘" % int(RADIANT_TIME / RADIANT_GAP)
+			line = Loc.f("2초 동안 빛기둥 %d개가 강한 적부터 내리꽂힘", int(RADIANT_TIME / RADIANT_GAP))
 		"legion":
 			# 2026-12-11 사용자: "74 강령술사 어려움 하는데 너무 쉽게 … 궁극기도 너무 길어" → 10초 → 6초, 대신 피해 34 → 45.
 			# 해골 기사 수명도 궁극기 지속(성장 ult_time)을 따른다
@@ -1036,7 +1036,7 @@ func cast_ult() -> void:
 			for k in 10:
 				var at := position + Vector2.RIGHT.rotated(TAU * k / 10.0) * 40.0
 				game.minions.summon(self, at, LEGION_TIME * (1.0 + m("ult_time")), 45.0 * might() * (1.0 + ult_lv() * 0.04), true)
-			line = "강력한 해골 기사 10기가 %d초 동안 싸웁니다" % int(LEGION_TIME)
+			line = Loc.f("강력한 해골 기사 10기가 %d초 동안 싸웁니다", int(LEGION_TIME))
 	# 성장: 궁극기 지속 증가 (버프·무적 시간도 같이 늘린다)
 	var ext := m("ult_time")
 	if ext > 0.0:
@@ -1049,7 +1049,7 @@ func cast_ult() -> void:
 		if taunt_t > 0.0:
 			taunt_t *= 1.0 + ext
 	if cdef.ult == "doom_toll":
-		line = "종이 %d번 울려 주변 적을 모두 때리고 기절시킴" % doom_tolls(ult_total) # 성장으로 늘어난 종 수
+		line = Loc.f("종이 %d번 울려 주변 적을 모두 때리고 기절시킴", doom_tolls(ult_total)) # 성장으로 늘어난 종 수
 	# 궁극기 연출 (Fx/FxUlt: 직업별 예고 → 폭발 → 여운). 참가자에게도 이벤트 하나로 간다.
 	game.fx.ult_cast(position, cdef.ult, cdef.color, peer_id, ult_total)
 	_cap_on_ult()
@@ -1072,7 +1072,7 @@ func _cap_on_ult() -> void:
 	var near: Array = []
 	match kind:
 		"blast":
-			game.enemies.dmg_tag = "궁극:폭발"
+			game.enemies.dmg_tag = Loc.t("궁극:폭발")
 			game.enemies.in_radius(position, 170.0, near)
 			for e: EnemyManager.Enemy in near:
 				game.enemies.damage(e, (40.0 + 9.0 * ult_lv()) * might(), position, 60.0, true, false, self, el, false)
@@ -1099,20 +1099,20 @@ func _ult_tick(delta: float) -> void:
 			if t != null and el == Elem.PHYS:
 				# 뼈의 폭풍 (강령술사): 번개 대신 뼈 창이 하늘에서 떨어져 꽂히고 둘레를 친다
 				# (2026-12-10, 사용자: "뼈 폭풍을 배웠는데 … 제대로 동작도 안하고")
-				game.enemies.dmg_tag = "궁극:폭풍"
+				game.enemies.dmg_tag = Loc.t("궁극:폭풍")
 				for k in 2:
 					var at := t.pos + Vector2(GameRng.rng.randf_range(-14.0, 14.0), 0.0)
 					game.projectiles.fire(BONE_TEX, at + Vector2(0, -BONE_DROP), Vector2(0, BONE_DROP / 0.2), {
 						"dmg": (12.0 + 3.0 * ult_lv()) * might(), "radius": 7.0, "pierce": 0, "explode_r": 26.0 * (1.0 + m("area")),
 						"life": 0.21, "scale": 0.5, "color": Color(2.0, 2.0, 1.7), "knock": 30.0,
 						"owner": self, "crit": crit_chance(), "elem": Elem.PHYS})
-				game.enemies.dmg_tag = "궁극기"
+				game.enemies.dmg_tag = Loc.t("궁극기")
 			elif t != null:
 				var pts: Array[Vector2] = [t.pos + Vector2(0, -70), t.pos]
 				game.fx.lightning(pts, Elem.COLOR.get(el, Color.WHITE) * 2.0)
-				game.enemies.dmg_tag = "궁극:폭풍"
+				game.enemies.dmg_tag = Loc.t("궁극:폭풍")
 				game.enemies.damage(t, (12.0 + 3.0 * ult_lv()) * might(), t.pos, 0.0, false, false, self, el)
-				game.enemies.dmg_tag = "궁극기"
+				game.enemies.dmg_tag = Loc.t("궁극기")
 	if cdef.ult == "radiant_fall":
 		_radiant_tick(delta)
 		return
@@ -1533,7 +1533,7 @@ func _downed_tick(delta: float) -> void:
 		if revive_progress >= 1.0:
 			revive(0.3)
 			print("[player] revived peer=%d by %s t=%.0f" % [peer_id, helper.class_id, game.time])
-			game.hud.toast("%s 부활!" % display_name)
+			game.hud.toast(Loc.f("%s 부활!", display_name))
 			game.fx.ring(position, 30.0, Color(0.6, 1.0, 0.7), 0.5)
 			return
 	else:
@@ -1543,7 +1543,7 @@ func _downed_tick(delta: float) -> void:
 			_second_wind_up()
 			return
 		downed = false
-		game.hud.toast("%s 완전히 쓰러졌습니다" % display_name)
+		game.hud.toast(Loc.f("%s 완전히 쓰러졌습니다", display_name))
 	queue_redraw()
 
 
@@ -1554,7 +1554,7 @@ func _second_wind_up() -> void:
 	# 불사조 부활 (그림 바닥 고리가 칸 아래쪽 85%: 발밑에 맞춘다)
 	game.fx.play("rebirth_phoenix", position, 1.0, Color(1.2, 1.15, 1.1), 9.0, true, 0.0, 44.0)
 	game.enemies.clear_hazards()
-	_tell("두 번째 숨! 체력 50%로 일어났습니다")
+	_tell(Loc.t("두 번째 숨! 체력 50%로 일어났습니다"))
 	print("[player] second wind t=%.0f class=%s" % [game.time, class_id])
 
 

@@ -289,7 +289,7 @@ func _apply_affixes(e: Enemy, champ: bool) -> void:
 	var col := Color(0, 0, 0, 0)
 	for a: String in e.affixes:
 		var ad: Dictionary = AF[a]
-		names.append(ad.name)
+		names.append(Loc.t(ad.name))
 		col += ad.col
 		match a:
 			"swift":
@@ -304,7 +304,7 @@ func _apply_affixes(e: Enemy, champ: bool) -> void:
 	col.a = 1.0
 	# 이름은 정의를 복사해 바꾼다: HUD 체력바·협동 참가자 체력바가 def.name 을 그대로 쓴다
 	var d: Dictionary = e.def.duplicate()
-	d["name"] = "%s %s" % [" · ".join(names), e.def.name]
+	d["name"] = "%s %s" % [" · ".join(names), Loc.t(e.def.name)]
 	if not champ:
 		e.max_hp *= AFFIX_HP
 		e.hp = e.max_hp
@@ -316,7 +316,7 @@ func _apply_affixes(e: Enemy, champ: bool) -> void:
 	e.sprite.scale = Vector2.ONE * e.base_scale
 	_make_aura(e, col)
 	if champ:
-		_elite_q.append(d.name)
+		_elite_q.append(Loc.t(d.name))
 		game.fx.react_text(e.pos + Vector2(0, -e.radius * 3.4), " · ".join(names), Color(1.0, 0.85, 0.4))
 	print("[affix] spawn kind=%s affixes=%s elite=%s stage=%d t=%.0f" % [e.kind, ",".join(e.affixes), champ, game.stage_no, game.time])
 
@@ -392,7 +392,7 @@ func _affix_tick(e: Enemy, delta: float) -> void:
 					e.speed *= AF.rage.rage_spd_e if e.champ else AF.rage.rage_spd
 					e.base_scale *= 1.1
 					e.sprite.scale = Vector2.ONE * e.base_scale
-					game.fx.react_text(e.pos + Vector2(0, -e.radius * 3.0), "분노!", Color(1.0, 0.35, 0.3))
+					game.fx.react_text(e.pos + Vector2(0, -e.radius * 3.0), Loc.t("분노!"), Color(1.0, 0.35, 0.3))
 			"shield":
 				if e.champ and e.shield_n <= 0:
 					e.shield_t -= delta
@@ -417,7 +417,7 @@ func _shield_block(e: Enemy) -> bool:
 	e.flash = 0.06
 	game.fx.ring(e.pos + Vector2(0, -e.radius), e.radius * 1.5, Color(1.5, 1.4, 1.0), 0.18)
 	if e.shield_n == 0:
-		game.fx.react_text(e.pos + Vector2(0, -e.radius * 3.0), "보호막 깨짐", Color(1.0, 0.9, 0.5))
+		game.fx.react_text(e.pos + Vector2(0, -e.radius * 3.0), Loc.t("보호막 깨짐"), Color(1.0, 0.9, 0.5))
 		e.shield_t = EnemyDefs.AFFIXES.shield.refill
 		if not e.champ:
 			_free_aura(e) # 일반 적은 방울이 사라진다 (다시 차지 않음)
@@ -569,7 +569,7 @@ func update(delta: float) -> void:
 	_update_blasts(delta)
 	# 강화 엘리트 알림: 게임 쪽 "엘리트 등장" 알림 뒤에 강화 이름을 넣은 알림으로 덮는다
 	if not _elite_q.is_empty():
-		game.hud.toast("엘리트 등장: %s" % " / ".join(_elite_q))
+		game.hud.toast(Loc.f("엘리트 등장: %s", " / ".join(_elite_q)))
 		_elite_q.clear()
 	var di := 0
 	while di < dangers.size():
@@ -726,7 +726,7 @@ func update(delta: float) -> void:
 				if e.thorn_acc >= 4.0:
 					var amt := e.thorn_acc
 					e.thorn_acc = 0.0
-					_tagged_damage("가시", e, amt, target.position, 30.0, true, target, "")
+					_tagged_damage(Loc.t("가시"), e, amt, target.position, 30.0, true, target, "")
 		if e.vuln_t > 0.0:
 			e.vuln_t -= delta
 		if e.mark_t > 0.0:
@@ -737,7 +737,7 @@ func update(delta: float) -> void:
 			e.burn_tick -= delta
 			if e.burn_tick <= 0.0:
 				e.burn_tick = 0.5
-				_tagged_damage("dot:화상", e, e.burn_dps * 0.5, Vector2.INF, 0.0, true, null, Elem.FIRE)
+				_tagged_damage(Loc.t("dot:화상"), e, e.burn_dps * 0.5, Vector2.INF, 0.0, true, null, Elem.FIRE)
 		# 표시
 		var sp := e.sprite
 		sp.position = e.pos + Vector2(0, -e.lift)
@@ -756,7 +756,8 @@ func update(delta: float) -> void:
 			e.flash -= delta
 			var sc: float = e.base_scale
 			if e.flash > 0.0:
-				sp.self_modulate = Color(3.6, 3.3, 3.3) if _big(e) or e.ai != null else Color(3.0, 3.0, 3.0)
+				# 2026-12-12 사용자: "적이 피격시 너무 밝게 번쩍이는데 조금 어둡게" (3.6·3.0 → 2.2·1.9)
+				sp.self_modulate = Color(2.2, 2.05, 2.05) if _big(e) or e.ai != null else Color(1.9, 1.9, 1.9)
 				sp.scale = Vector2(sc * 1.12, sc * 0.9) if _big(e) or e.ai != null else Vector2(sc * 1.22, sc * 0.82)
 			else:
 				sp.scale = Vector2(sc, sc)
@@ -1008,7 +1009,7 @@ func _damage(e: Enemy, amount: float, from_pos := Vector2.INF, knock := 0.0, cri
 		amount *= EnemyDefs.AFFIXES.iron.taken_e if e.champ else EnemyDefs.AFFIXES.iron.taken
 	var hp_before := maxf(e.hp, 0.0)
 	e.hp -= amount
-	var tg := dmg_tag if dmg_tag != "" else "기타"
+	var tg := dmg_tag if dmg_tag != "" else Loc.t("기타")
 	dmg_by[tg] = dmg_by.get(tg, 0.0) + minf(amount, hp_before)
 	# 흡혈 장비 등: 실제로 깎인 체력만 (넘친 피해·보호막에 막힌 피해 제외). 방장에서만 돈다
 	if src != null and is_instance_valid(src) and src.has_method("on_damage_dealt"):
@@ -1205,7 +1206,7 @@ func _tick_status(e: Enemy, delta: float) -> void:
 		e.poison_tick -= delta
 		if e.poison_tick <= 0.0:
 			e.poison_tick = 0.5
-			_tagged_damage("dot:중독", e, e.poison_n * e.poison_unit * 0.5, Vector2.INF, 0.0, true, null, Elem.POISON)
+			_tagged_damage(Loc.t("dot:중독"), e, e.poison_n * e.poison_unit * 0.5, Vector2.INF, 0.0, true, null, Elem.POISON)
 		if e.poison_t <= 0.0:
 			e.poison_n = 0
 	if e.bleed_t > 0.0 and e.alive:
@@ -1215,7 +1216,7 @@ func _tick_status(e: Enemy, delta: float) -> void:
 			e.bleed_tick = 0.5
 			# 움직이는 동안 2배 (멈춰 있으면 절반만)
 			var moving := e.freeze_t <= 0.0 and e.stun_t <= 0.0 and e.stag_t <= 0.0
-			_tagged_damage("dot:출혈", e, e.bleed_dps * 0.5 * (2.0 if moving else 1.0), Vector2.INF, 0.0, true, null, Elem.BLADE)
+			_tagged_damage(Loc.t("dot:출혈"), e, e.bleed_dps * 0.5 * (2.0 if moving else 1.0), Vector2.INF, 0.0, true, null, Elem.BLADE)
 
 
 func _apply_status(e: Enemy, elem: String, amount: float, knock: float, src: Node2D) -> void:
@@ -1320,7 +1321,7 @@ func _stagger(e: Enemy, v: float) -> void:
 		e.stag_t = 2.0
 		e.charge_state = 0
 		game.fx.play("en_stagger", e.pos, 1.4, Color(1.6, 1.4, 1.0), 12.0, true, 0.0, e.radius * 2.6)
-		game.fx.react_text(e.pos + Vector2(0, -e.radius * 3.0), "무력화!", Color(1.0, 0.85, 0.3))
+		game.fx.react_text(e.pos + Vector2(0, -e.radius * 3.0), Loc.t("무력화!"), Color(1.0, 0.85, 0.3))
 		game.fx.shake(3.0)
 		_count("stagger")
 
@@ -1340,24 +1341,24 @@ func _react(e: Enemy, be: String, amount: float, knock: float) -> float:
 			if e.freeze_t > 0.0:
 				# 증기 폭발: 얼음이 터지며 주변에 화염 피해, 빙결은 풀린다
 				e.freeze_t = 0.0
-				_splash(e, 44.0, amount * 1.0, 60.0, "rx:증기 폭발")
+				_splash(e, 44.0, amount * 1.0, 60.0, Loc.t("rx:증기 폭발"))
 				game.fx.play("rx_steam", e.pos, 1.0, Color(1.3, 1.3, 1.3), 14.0, true, 0.0, 10.0)
-				name = "증기 폭발"
+				name = Loc.t("증기 폭발")
 				col = Color(1.0, 0.75, 0.5)
 			elif e.shock_t > 0.0:
-				name = "과부하"
+				name = Loc.t("과부하")
 		Elem.LIGHT:
 			if e.burn_t > 0.0:
-				name = "과부하"
+				name = Loc.t("과부하")
 			elif e.chill_t > 0.0 or e.freeze_t > 0.0:
 				# 전도: 냉각된 적 사이로 번개가 한 번 더 튄다
 				var o := nearest(e.pos, 80.0, {e.id: true})
 				if o != null:
 					var pts: Array[Vector2] = [e.pos + Vector2(0, -e.radius), o.pos + Vector2(0, -o.radius)]
 					game.fx.lightning(pts, Color(1.4, 2.4, 3.2))
-					_tagged_damage("rx:전도", o, amount * 0.5, e.pos, 0.0, false, null, Elem.LIGHT)
+					_tagged_damage(Loc.t("rx:전도"), o, amount * 0.5, e.pos, 0.0, false, null, Elem.LIGHT)
 				game.fx.play("rx_conduction", e.pos, 1.0, Color(1.3, 1.5, 1.8), 16.0, true, 0.0, e.radius)
-				name = "전도"
+				name = Loc.t("전도")
 				col = Color(0.6, 0.9, 1.0)
 		Elem.PHYS:
 			if e.freeze_t > 0.0 and not _big(e) and e.hp - amount <= e.max_hp * 0.15:
@@ -1370,19 +1371,19 @@ func _react(e: Enemy, be: String, amount: float, knock: float) -> float:
 						o.chill_t = 2.0
 				e.react_cd = 0.5
 				_count("shatter")
-				game.fx.react_text(e.pos + Vector2(0, -e.radius * 3.0), "파쇄", Color(0.7, 0.95, 1.0))
+				game.fx.react_text(e.pos + Vector2(0, -e.radius * 3.0), Loc.t("파쇄"), Color(0.7, 0.95, 1.0))
 				return e.hp + 1.0
 		Elem.DARK:
 			if e.poison_t > 0.0 and e.vuln_t <= 0.0:
 				# 부식: 중독된 적이 취약해지면 독이 2배로 쌓인다 (쌓기는 _apply_status)
 				e.poison_n = mini(e.poison_n * 2, 10)
 				game.fx.play("rx_corrosion", e.pos, 0.8, Color(1.2, 1.3, 1.2), 12.0, true, 0.0, 8.0)
-				name = "부식"
+				name = Loc.t("부식")
 				col = Color(0.7, 1.0, 0.4)
 		Elem.POISON:
 			if e.vuln_t > 0.0 and e.poison_n == 0:
 				game.fx.play("rx_corrosion", e.pos, 0.8, Color(1.2, 1.3, 1.2), 12.0, true, 0.0, 8.0)
-				name = "부식"
+				name = Loc.t("부식")
 				col = Color(0.7, 1.0, 0.4)
 		Elem.HOLY:
 			if e.vuln_t > 0.0:
@@ -1391,12 +1392,12 @@ func _react(e: Enemy, be: String, amount: float, knock: float) -> float:
 					e.vuln_t = 0.0
 				amount *= 2.0
 				game.fx.play("rx_judgment", e.pos, 1.0, Color(1.4, 1.3, 1.1), 14.0, true, 0.0, 22.0)
-				name = "심판"
+				name = Loc.t("심판")
 				col = Color(1.0, 0.85, 0.4)
-	if name == "과부하":
+	if name == Loc.t("과부하"): # 반응 이름은 보이는 글이라 언어에 따라 바뀐다
 		# 과부하: 감전과 화염이 만나 작은 폭발과 넉백
 		# 2026-12-07 0.6 → 0.4: 화염구 폭발과 겹쳐 마법사 피해의 12~15% 를 차지했다
-		_splash(e, 38.0, amount * 0.4, 160.0, "rx:과부하")
+		_splash(e, 38.0, amount * 0.4, 160.0, Loc.t("rx:과부하"))
 		game.fx.play("rx_overload", e.pos, 0.9, Color(1.3, 1.3, 1.2), 14.0, true, 0.0, 10.0)
 		col = Color(1.0, 0.9, 0.4)
 	if name != "":
@@ -1437,7 +1438,7 @@ func _on_status_death(e: Enemy) -> void:
 		if o != null:
 			var pts: Array[Vector2] = [e.pos + Vector2(0, -e.radius), o.pos + Vector2(0, -o.radius)]
 			game.fx.lightning(pts, Color(2.6, 2.6, 1.2))
-			_tagged_damage("rx:감전 전이", o, e.shock_hit, e.pos, 0.0, false, null, Elem.LIGHT)
+			_tagged_damage(Loc.t("rx:감전 전이"), o, e.shock_hit, e.pos, 0.0, false, null, Elem.LIGHT)
 	if e.poison_n >= 2:
 		var half := e.poison_n / 2
 		in_radius(e.pos, 50.0, _tmp3)

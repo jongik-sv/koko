@@ -78,15 +78,15 @@ func fire() -> void:
 func stats() -> Array:
 	var k: float = Game.AI_HEAL if player.follow != null else 1.0
 	return [
-		["피해", dmg(10.0 + level * 4.0), ""],
-		["치유", (3.0 + level * 1.5) * k, ""],
-		["체력비례", (0.03 + level * 0.005) * k, "%"],
-		["치유 범위", heal_reach(), "px"],
-		["재사용", base_cooldown() * cd_mult(), "초"],
+		[Loc.t("피해"), dmg(10.0 + level * 4.0), ""],
+		[Loc.t("치유"), (3.0 + level * 1.5) * k, ""],
+		[Loc.t("체력비례"), (0.03 + level * 0.005) * k, "%"],
+		[Loc.t("치유 범위"), heal_reach(), "px"],
+		[Loc.t("재사용"), base_cooldown() * cd_mult(), Loc.t("초")],
 	]
 
 
 func next_desc() -> String:
 	if level == 0:
-		return "저절로 넓은 범위의 아군과 나를 치유합니다. 다친 아군이 있으면 두 배 빨리. 가까운 적은 빛으로 태웁니다."
-	return "회복 +1.5 (+최대 체력 0.5%), 치유 범위 증가, 피해 +4"
+		return Loc.t("저절로 넓은 범위의 아군과 나를 치유합니다. 다친 아군이 있으면 두 배 빨리. 가까운 적은 빛으로 태웁니다.")
+	return Loc.t("회복 +1.5 (+최대 체력 0.5%), 치유 범위 증가, 피해 +4")

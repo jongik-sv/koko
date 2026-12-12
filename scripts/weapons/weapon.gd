@@ -66,7 +66,7 @@ func next_desc() -> String:
 ## [[이름, 값, 단위], ...]. 지금 level·각성·플레이어 능력치 기준으로 실제 쓰는 식 그대로 계산한다.
 ## 단위: "" (정수로), "초", "%" (값 0.25 -> 25%), "/초", "px". 무기마다 덮어쓴다
 func stats() -> Array:
-	return [["재사용", base_cooldown() * cd_mult(), "초"]]
+	return [[Loc.t("재사용"), base_cooldown() * cd_mult(), Loc.t("초")]]
 
 
 var _no_bonus := false

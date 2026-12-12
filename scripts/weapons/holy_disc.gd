@@ -52,13 +52,13 @@ func update(delta: float) -> void:
 
 func stats() -> Array:
 	return [
-		["피해", dmg(7.0 + level * 2.5), ""],
-		["반경", (38.0 + level * 2.0) * area() * aw(1.0, 1.3), "px"],
-		["원반", count(), "개"],
+		[Loc.t("피해"), dmg(7.0 + level * 2.5), ""],
+		[Loc.t("반경"), (38.0 + level * 2.0) * area() * aw(1.0, 1.3), "px"],
+		[Loc.t("원반"), count(), Loc.t("개")],
 	]
 
 
 func next_desc() -> String:
 	if level == 0:
-		return "금빛 원반 2개가 몸 주위를 돌며 닿는 적을 벱니다."
-	return "피해 +2.5, 회전 속도 증가" + (", 원반 +1" if (level + 1) % 3 == 0 else "")
+		return Loc.t("금빛 원반 2개가 몸 주위를 돌며 닿는 적을 벱니다.")
+	return Loc.t("피해 +2.5, 회전 속도 증가") + (Loc.t(", 원반 +1") if (level + 1) % 3 == 0 else "")

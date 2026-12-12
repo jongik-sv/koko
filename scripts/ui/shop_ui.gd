@@ -127,7 +127,7 @@ func _build() -> void:
 	_root.add_child(_frame)
 
 	# 위 줄: 나가기 · 제목 · 금화
-	_leave_btn = IG.U.button(_frame, "← 메뉴로 [Esc]", MUTE, _on_leave, 9)
+	_leave_btn = IG.U.button(_frame, Loc.t("← 메뉴로 [Esc]"), MUTE, _on_leave, 9)
 	IG.U.place(_leave_btn, Vector2(0, 4), Vector2(104, 20))
 	_title = IG.U.label(_frame, 14, GD, 4)
 	_title.label_settings.outline_color = Color(0.4, 0.05, 0.05)
@@ -143,7 +143,7 @@ func _build() -> void:
 	# 왼쪽: 상인
 	var lp := IG.U.panel(_frame, Vector2(0, TOP), Vector2(COL_L, BODY_H))
 	var vh := IG.U.label(lp, 10, GD)
-	vh.text = "정비"
+	vh.text = Loc.t("정비")
 	IG.U.place(vh, Vector2(8, 4), Vector2(60, 13))
 	_vendor = IG.Vendor.new() # 상인은 없다: 조작 틀이 쓰므로 빈 채로 숨겨 둔다
 	_vendor.visible = false
@@ -211,15 +211,15 @@ func _build() -> void:
 
 	# 아래 버튼 (세 칸 줄에 맞춘다. 터치용 28px)
 	var by := TOP + BODY_H + 19
-	_reroll_btn = IG.U.button(_frame, "큰 가방 [I]", CY, _on_bag, 10) # 예전 '다시 뽑기' 자리
+	_reroll_btn = IG.U.button(_frame, Loc.t("큰 가방 [I]"), CY, _on_bag, 10) # 예전 '다시 뽑기' 자리
 	IG.U.place(_reroll_btn, Vector2(0, by), Vector2(COL_L, 28))
-	_tree_btn = IG.U.button(_frame, "스킬 트리 [K]", MG, _on_tree, 10)
+	_tree_btn = IG.U.button(_frame, Loc.t("스킬 트리 [K]"), MG, _on_tree, 10)
 	IG.U.place(_tree_btn, Vector2(COL_L + 6, by), Vector2(COL_M, 28))
 	_ready_btn = IG.U.button(_frame, "", GD, _on_ready, 12)
 	IG.U.place(_ready_btn, Vector2(COL_L + COL_M + 12, by), Vector2(FW - COL_L - COL_M - 12, 28))
 	var hint := IG.U.label(_frame, 8, MUTE.darkened(0.25))
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.text = "누르기: 보기 · 한 번 더·오른쪽 누르기: 입기/벗기 · 끌어 놓기 · 가방 장비를 고르고 초록 칸 누르기: 그 칸에 입기"
+	hint.text = Loc.t("누르기: 보기 · 한 번 더·오른쪽 누르기: 입기/벗기 · 끌어 놓기 · 가방 장비를 고르고 초록 칸 누르기: 그 칸에 입기")
 	IG.U.place(hint, Vector2(0, by + 30), Vector2(FW, 11))
 	_root.hide()
 
@@ -273,8 +273,8 @@ func _refresh() -> void:
 	if _root == null:
 		return
 	var equip := _equip()
-	_title.text = ("스테이지 %d 시작 전 — 정비" % int(_state.get("next_stage", 1))) if bool(_state.get("pre", false)) else ("스테이지 %d 클리어 — 정비" % int(_state.get("stage", 0)))
-	_next.text = "다음: 스테이지 %d" % int(_state.get("next_stage", int(_state.get("stage", 0)) + 1))
+	_title.text = (Loc.f("스테이지 %d 시작 전 — 정비", int(_state.get("next_stage", 1)))) if bool(_state.get("pre", false)) else (Loc.f("스테이지 %d 클리어 — 정비", int(_state.get("stage", 0))))
+	_next.text = Loc.f("다음: 스테이지 %d", int(_state.get("next_stage", int(_state.get("stage", 0)) + 1)))
 	_gold.text = "" # 판 금화는 쓸 곳이 없다 (판이 끝나면 해골 금화 보상에 들어간다)
 
 	_vendor.set_offers([], func(_it: Dictionary) -> Array: return ["", MUTE], func(_it: Dictionary) -> bool: return false)
@@ -282,7 +282,7 @@ func _refresh() -> void:
 	var cap := maxi(Equipment.BAG_MAX - _worn_count(), 0)
 	_inv.set_data(equip, bag, cap)
 	_inv.refresh_char()
-	_inv.head.text = "가방 %d / %d칸   (입은 것 빼고)" % [bag.size(), cap]
+	_inv.head.text = Loc.f("가방 %d / %d칸   (입은 것 빼고)", [bag.size(), cap])
 	_inv.head.label_settings.font_color = BAD if bag.size() >= cap else IG.MUTE
 	_ctl.refresh()
 	_fill_side()
@@ -290,7 +290,7 @@ func _refresh() -> void:
 
 	# 버튼
 	var my_ready := bool(_state.get("my_ready", false))
-	_ready_btn.text = "기다리는 중… (다시 누르면 취소)" if my_ready else "다음 스테이지 %d [Enter]" % int(_state.get("next_stage", int(_state.get("stage", 0)) + 1))
+	_ready_btn.text = Loc.t("기다리는 중… (다시 누르면 취소)") if my_ready else Loc.f("다음 스테이지 %d [Enter]", int(_state.get("next_stage", int(_state.get("stage", 0)) + 1)))
 	IG.U.set_btn_color(_ready_btn, OK if my_ready else GD)
 
 	# 알림 (화면이 바로 띄운 알림이 잠시 우선)
@@ -310,7 +310,7 @@ func _refresh_potion() -> void:
 	var n := int(_state.get("potions", 0))
 	var mx := int(_state.get("potion_max", 3))
 	_potion_count.text = "%d/%d" % [n, mx]
-	_potion_price.text = "체력 물약 %d/%d\n스테이지를 깨면 +1" % [n, mx]
+	_potion_price.text = Loc.f("체력 물약 %d/%d\n스테이지를 깨면 +1", [n, mx])
 
 
 ## 가운데 자세히 보기에 물약 설명
@@ -319,12 +319,12 @@ func _show_potion_info() -> void:
 		return
 	var n := int(_state.get("potions", 0))
 	var mx := int(_state.get("potion_max", 3))
-	_info.show_text("체력 물약", POTION_COL, [
-		["전투 중에 마시면 최대 체력의 40% 회복", Color(0.86, 0.84, 0.92), 9],
-		["H 키 · 화면의 물약 버튼 (재사용 1초)", MUTE, 8],
-		["스테이지를 깰 때마다 하나 (%d개까지). 판이 끝나면 사라짐" % mx, MUTE, 8],
+	_info.show_text(Loc.t("체력 물약"), POTION_COL, [
+		[Loc.t("전투 중에 마시면 최대 체력의 40% 회복"), Color(0.86, 0.84, 0.92), 9],
+		[Loc.t("H 키 · 화면의 물약 버튼 (재사용 1초)"), MUTE, 8],
+		[Loc.f("스테이지를 깰 때마다 하나 (%d개까지). 판이 끝나면 사라짐", mx), MUTE, 8],
 		[],
-		["가진 수 %d/%d" % [n, mx], GD if n < mx else MUTE, 9],
+		[Loc.f("가진 수 %d/%d", [n, mx]), GD if n < mx else MUTE, 9],
 	])
 
 
@@ -337,7 +337,7 @@ func _fill_side() -> void:
 	var stats := str(_state.get("stats_text", "")).get_slice("\n", 0)
 	if stats != "":
 		var h := IG.U.label(_side, 8, IG.GD.darkened(0.15))
-		h.text = "내 능력치"
+		h.text = Loc.t("내 능력치")
 		for ln: String in IG.U.pack(Array(stats.split("  ")), 8, w):
 			var l := IG.U.label(_side, 8, Color(0.86, 0.84, 0.92))
 			l.text = ln
@@ -351,14 +351,14 @@ func _fill_side() -> void:
 			if p is Dictionary and bool(p.get("ready", false)):
 				ready_n += 1
 		var hd := IG.U.label(_side, 8, CY)
-		hd.text = "파티 준비 %d / %d" % [ready_n, party.size()]
+		hd.text = Loc.f("파티 준비 %d / %d", [ready_n, party.size()])
 		for p: Variant in party:
 			if not p is Dictionary:
 				continue
 			var rdy := bool(p.get("ready", false))
 			var l := IG.U.label(_side, 8, OK if rdy else MUTE)
 			var cls := str(p.get("class_name", ""))
-			l.text = "%s%s · %s" % [str(p.get("name", "?")), (" " + cls) if cls != "" else "", "준비" if rdy else "정비 중"]
+			l.text = "%s%s · %s" % [str(p.get("name", "?")), (" " + cls) if cls != "" else "", Loc.t("준비") if rdy else Loc.t("정비 중")]
 			l.clip_text = true
 			l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			l.custom_minimum_size = Vector2(w, 11)
@@ -367,7 +367,7 @@ func _fill_side() -> void:
 ## 알림이 없으면 안내 한 줄을 흐리게 보인다
 func _set_msg(m: String) -> void:
 	if m == "":
-		_msg.text = "가방 장비로 갈아입기 · 장비는 메뉴 상점에서 해골 금화로 삽니다"
+		_msg.text = Loc.t("가방 장비로 갈아입기 · 장비는 메뉴 상점에서 해골 금화로 삽니다")
 		_msg.label_settings.font_color = MUTE.darkened(0.1)
 	else:
 		_msg.text = m
@@ -381,17 +381,17 @@ func _opts_for(src: String, key: String, item: Dictionary) -> Dictionary:
 	var o := {}
 	match src:
 		"slot":
-			o.state = "입고 있음 · %s" % Equipment.slot_name(key)
-			o.primary = "벗기 [E]"
+			o.state = Loc.f("입고 있음 · %s", Equipment.slot_name(key))
+			o.primary = Loc.t("벗기 [E]")
 			o.primary_col = MUTE
 		"bag":
 			var to := Equipment.target_slot(equip, item)
-			o.state = "가방에 있음"
+			o.state = Loc.t("가방에 있음")
 			o.state_col = MUTE
-			o.note = "팔기는 메뉴의 장비 가방에서"
+			o.note = Loc.t("팔기는 메뉴의 장비 가방에서")
 			o.note_col = MUTE.darkened(0.2)
 			o.compare = _compare(item)
-			o.primary = "입기 [E] → %s" % Equipment.slot_name(to)
+			o.primary = Loc.f("입기 [E] → %s", Equipment.slot_name(to))
 			o.primary_col = CY
 	return o
 
@@ -402,25 +402,25 @@ func _compare(item: Dictionary) -> Array:
 	var slots := Equipment.slots_for(item)
 	for s: String in slots:
 		var cur: Variant = _equip().get(s)
-		out.append({"label": "입은 것" if slots.size() == 1 else Equipment.slot_name(s), "item": cur if cur is Dictionary else {}})
+		out.append({"label": Loc.t("입은 것") if slots.size() == 1 else Equipment.slot_name(s), "item": cur if cur is Dictionary else {}})
 	return out
 
 
 func _empty_info(src: String, key: String) -> void:
 	if src == "slot" and key in Equipment.SLOTS:
 		var kind := Equipment.slot_name(Equipment.kind_of(key))
-		_info.show_text("%s 칸 · 비어 있음" % Equipment.slot_name(key), MUTE, [
-			["가방에서 %s를 고른 뒤 이 칸을 누르거나 끌어다 놓으면 입습니다." % kind, MUTE, 8]])
+		_info.show_text(Loc.f("%s 칸 · 비어 있음", Equipment.slot_name(key)), MUTE, [
+			[Loc.f("가방에서 %s를 고른 뒤 이 칸을 누르거나 끌어다 놓으면 입습니다.", kind), MUTE, 8]])
 		return
 	var rows: Array = []
 	var md := Equipment.mods_of(_equip())
 	for r: Array in IG.U.mod_rows(md):
 		rows.append([str(r[0]), IG.GOOD_MOD if bool(r[1]) else IG.BAD_MOD, 9])
 	if rows.is_empty():
-		rows.append(["입은 장비가 없습니다", MUTE, 9])
+		rows.append([Loc.t("입은 장비가 없습니다"), MUTE, 9])
 	rows.append([])
-	rows.append(["장비를 누르면 여기에 자세히 보입니다. 마우스를 올려도 보입니다.", MUTE.darkened(0.15), 8])
-	_info.show_text("장비 효과 합계", GD, rows)
+	rows.append([Loc.t("장비를 누르면 여기에 자세히 보입니다. 마우스를 올려도 보입니다."), MUTE.darkened(0.15), 8])
+	_info.show_text(Loc.t("장비 효과 합계"), GD, rows)
 
 
 # ---------------------------------------------------------------- 동작
@@ -483,11 +483,11 @@ func _on_leave() -> void:
 		leave_pressed.emit()
 		return
 	_leave_armed_ms = now
-	_leave_btn.text = "한 번 더 누르면 나감"
-	_flash("판을 끝내고 메뉴로 갑니다. 지금까지 받은 보상은 남습니다")
+	_leave_btn.text = Loc.t("한 번 더 누르면 나감")
+	_flash(Loc.t("판을 끝내고 메뉴로 갑니다. 지금까지 받은 보상은 남습니다"))
 	get_tree().create_timer(3.0).timeout.connect(func() -> void:
 		if is_instance_valid(_leave_btn) and Time.get_ticks_msec() - _leave_armed_ms >= 2900:
-			_leave_btn.text = "← 메뉴로 [Esc]")
+			_leave_btn.text = Loc.t("← 메뉴로 [Esc]"))
 
 
 func _on_tree() -> void:

@@ -361,7 +361,18 @@ func _shape(kind: String, pos: Vector2, r: float, color: Color, t: float, dir :=
 			return
 		color *= Player.OTHER_TINT
 	if _shapes.size() >= MAX_SHAPES:
-		_shapes.remove_at(0)
+		# 2026-12-12 사용자: "보스의 바닥 장판이 나왔는데 작동을 끝까지 않하고 사라지는 이유" → 칸이 차면 가장 오래된 것을 지웠는데,
+		# 오래 가는 보스 예고 원이 늘 맨 앞이라 스킬 번쩍임(pop·ring)에 밀려 먼저 지워졌다. 예고 원은 지우지 않고 그다음 오래된 것을 지운다
+		var drop := 0
+		while drop < _shapes.size() and str(_shapes[drop][0]).begins_with("tele"):
+			drop += 1
+		if drop >= _shapes.size():
+			if kind.begins_with("tele"):
+				_shapes.remove_at(0)
+			else:
+				return
+		else:
+			_shapes.remove_at(drop)
 	_shapes.append([kind, pos, r, color, t, t, dir, extra])
 
 

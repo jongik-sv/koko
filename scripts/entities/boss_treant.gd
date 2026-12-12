@@ -128,9 +128,9 @@ func _enter_phase() -> void:
 	g.fx.shake(5.0)
 	g.fx.ring(e.pos, 120.0, Color(1.0, 0.4, 0.3) if phase == 3 else Color(0.6, 1.0, 0.4), 0.6)
 	if phase == 2:
-		g.hud.toast("고목 골렘이 분노합니다! 뿌리가 땅을 가릅니다")
+		g.hud.toast(Loc.t("고목 골렘이 분노합니다! 뿌리가 땅을 가릅니다"))
 	else:
-		g.hud.toast("고목 골렘이 광폭해졌습니다!")
+		g.hud.toast(Loc.t("고목 골렘이 광폭해졌습니다!"))
 	_summon()
 	cd = minf(cd, 1.0)
 

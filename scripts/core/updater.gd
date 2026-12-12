@@ -155,13 +155,13 @@ func start() -> void:
 	match mode:
 		"android":
 			OS.shell_open(asset_url)
-			note = "받은 파일을 눌러 설치하세요"
+			note = Loc.t("받은 파일을 눌러 설치하세요")
 			_set_state(St.OPENED)
 		"replace":
 			_download()
 		_:
 			OS.shell_open(page_url)
-			note = "새 파일을 받아 지금 것과 바꿔 주세요"
+			note = Loc.t("새 파일을 받아 지금 것과 바꿔 주세요")
 			_set_state(St.OPENED)
 
 
@@ -189,7 +189,7 @@ func _download() -> void:
 	_dl.request_completed.connect(_on_downloaded)
 	var err := _dl.request(asset_url, ["User-Agent: KOKO-game", "Accept: application/octet-stream"])
 	if err != OK:
-		_fail("내려받기를 시작하지 못했어요", "download request err=%d" % err)
+		_fail(Loc.t("내려받기를 시작하지 못했어요"), "download request err=%d" % err)
 		return
 	progress = 0.0
 	_last_bytes = -1
@@ -214,7 +214,7 @@ func _process(delta: float) -> void:
 				_dl.cancel_request()
 				_dl.queue_free()
 				_dl = null
-				_fail("내려받기가 멈췄어요. 다시 눌러 보세요", "download stalled at %d bytes" % got)
+				_fail(Loc.t("내려받기가 멈췄어요. 다시 눌러 보세요"), "download stalled at %d bytes" % got)
 	elif state == St.READY and _in_menu():
 		_apply()
 
@@ -223,13 +223,13 @@ func _on_downloaded(result: int, code: int, _headers: PackedStringArray, _body: 
 	_dl.queue_free()
 	_dl = null
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
-		_fail("내려받지 못했어요. 인터넷을 확인하고 다시 눌러 보세요", "download failed result=%d http=%d" % [result, code])
+		_fail(Loc.t("내려받지 못했어요. 인터넷을 확인하고 다시 눌러 보세요"), "download failed result=%d http=%d" % [result, code])
 		return
 	var f := FileAccess.open(_dl_path, FileAccess.READ)
 	var n := f.get_length() if f != null else -1
 	f = null
 	if n != asset_size:
-		_fail("받은 파일 크기가 맞지 않아요. 다시 눌러 보세요", "size mismatch got=%d want=%d" % [n, asset_size])
+		_fail(Loc.t("받은 파일 크기가 맞지 않아요. 다시 눌러 보세요"), "size mismatch got=%d want=%d" % [n, asset_size])
 		return
 	print("[update] downloaded %d bytes" % n)
 	progress = 1.0
@@ -260,7 +260,7 @@ func _apply() -> void:
 		ok = _apply_mac()
 	if not ok:
 		mode = "page"
-		_fail("자동으로 바꾸지 못했어요. 누르면 받는 곳을 열어요", "apply failed")
+		_fail(Loc.t("자동으로 바꾸지 못했어요. 누르면 받는 곳을 열어요"), "apply failed")
 		return
 	_set_state(St.RESTARTING)
 	print("[update] restarting")

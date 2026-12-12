@@ -445,12 +445,26 @@ const RANK_HP := [1.0, 2.5, 6.0]
 const RANK_DMG := [1.0, 1.6, 2.4]
 
 
+## 2026-12-12 사용자 (마법사 Lv 70, 어려움 10): "어려움이 거의 없었어". 어려움은 Lv 55~85 를 받는데 등급 안에서는 칸마다 ×1.03 뿐이라
+## 1칸과 10칸 차이가 ×1.3 → 어려움 10 보스 90초, 받은 피해 0. 매우 어려움 1 로 넘어갈 때는 ×2.4 로 튄다.
+## 등급 안에서 칸이 오를수록 더 세게: 1칸 ×1 → 10칸 체력 ×1.4, 피해 ×1.25 (쉬움·보통은 그대로)
+const RANK_RAMP_HP := 0.4
+const RANK_RAMP_DMG := 0.25
+
+
+## 등급 안에서 몇 번째 칸인가 0..1 (1칸 = 0, 10칸 = 1)
+func rank_pos() -> float:
+	return float(clampi(stage_no, 1, MAX_STAGE) - 1) / float(MAX_STAGE - 1)
+
+
 func rank_hp() -> float:
-	return RANK_HP[mini(ladder_rank(), RANK_HP.size() - 1)]
+	var r := ladder_rank()
+	return RANK_HP[mini(r, RANK_HP.size() - 1)] * (1.0 + (RANK_RAMP_HP * rank_pos() if r > 0 else 0.0))
 
 
 func rank_dmg() -> float:
-	return RANK_DMG[mini(ladder_rank(), RANK_DMG.size() - 1)]
+	var r := ladder_rank()
+	return RANK_DMG[mini(r, RANK_DMG.size() - 1)] * (1.0 + (RANK_RAMP_DMG * rank_pos() if r > 0 else 0.0))
 
 
 func stage_hp() -> float:
@@ -539,7 +553,7 @@ func on_peer_left(id: int) -> void:
 	if p != null:
 		p.autoplay = true
 		p.set_meta("leave_t", 60.0)
-		hud.toast("%s 님이 나갔습니다" % p.display_name)
+		hud.toast(Loc.f("%s 님이 나갔습니다", p.display_name))
 	ready_peers.erase(id)
 	print("[game] peer %d left, bot for 60s" % id)
 	_check_all_ready()
@@ -590,11 +604,11 @@ func on_game_over(title: String, body: String, color: Color) -> void:
 	_over_ms = Time.get_ticks_msec()
 	body = body.replace("{lv}", str(local_player.level))
 	Music.play("")
-	_grant_rewards(title == "완주!")
+	_grant_rewards(title == Loc.t("완주!"))
 	var rw := _reward_summary()
 	body = body.replace("{rw}", ("\n\n" + rw) if rw != "" else "")
 	hud.show_overlay(title, body, color, [
-		["다시 하기 요청 [R]", CY_COLOR, restart], ["방으로 [M]", GD_COLOR, _to_room], ["방 나가기", MENU_COLOR, _to_menu]])
+		[Loc.t("다시 하기 요청 [R]"), CY_COLOR, restart], [Loc.t("방으로 [M]"), GD_COLOR, _to_room], [Loc.t("방 나가기"), MENU_COLOR, _to_menu]])
 	print("[game] client sees game over: %s" % title)
 
 
@@ -803,7 +817,7 @@ func _spawn_ai_party(my_cls: String) -> void:
 		var b := _spawn_player(AI_BASE + i, cls)
 		b.autoplay = true
 		b.follow = local_player
-		b.display_name = "AI " + String(ClassDefs.DEFS[cls].name)
+		b.display_name = "AI " + Loc.t(String(ClassDefs.DEFS[cls].name))
 		b.position = local_player.position + Vector2.RIGHT.rotated(TAU * (i + 0.5) / 3.0) * 40.0
 		if time > 0.0 or ladder_rank() > 0:
 			_catch_up(b)
@@ -843,9 +857,9 @@ func _begin_pre_start() -> void:
 	_pre_start = true
 	_stage_ending = true
 	if local_player != null and local_player.pending_levels > 0:
-		hud.toast("%d스테이지부터 시작!  남은 스킬 포인트 %d · K 로 스킬 트리" % [stage_no, local_player.pending_levels])
+		hud.toast(Loc.f("%d스테이지부터 시작!  남은 스킬 포인트 %d · K 로 스킬 트리", [stage_no, local_player.pending_levels]))
 	else:
-		hud.toast("%d스테이지부터 시작!  정비부터 열립니다" % stage_no)
+		hud.toast(Loc.f("%d스테이지부터 시작!  정비부터 열립니다", stage_no))
 
 
 ## 판 시계를 여기서부터 잰다: 건너뛴 스테이지 몫은 판 보상(해골 금화·숙련)과 생존 시간 기록에 넣지 않는다
@@ -929,7 +943,7 @@ func _catch_up_chests(p: Player) -> void:
 			p.apply_upgrade(o)
 	print("[game] catch-up chests peer=%d upgrades=%d awakened=%d lv=%d weapons=%d" % [p.peer_id, n, aw, p.level, p.weapons.size()])
 	if p == local_player and n > 0:
-		hud.toast("건너뛴 스테이지의 보물 상자: 강화 %d개" % n)
+		hud.toast(Loc.f("건너뛴 스테이지의 보물 상자: 강화 %d개", n))
 
 
 ## no_ai: AI 동료는 빼고 (상자는 사람만 연다, 2026-12-10 사용자: "AI 동료들은 상자를 안먹게")
@@ -1000,7 +1014,7 @@ func _physics_process(delta: float) -> void:
 		return
 	time += delta * fast
 	if _end_at > 0.0 and time >= _end_at and _test_restarts == 0:
-		_end(false, "테스트 종료")
+		_end(false, Loc.t("테스트 종료"))
 		_test_restarts += 1
 		if _online and "--end-to-room" in OS.get_cmdline_user_args():
 			# 시험: 끝난 뒤 모두 방(로비)으로 → 메뉴가 로비에서 다시 시작한다 (menu.gd)
@@ -1304,7 +1318,7 @@ func _director(delta: float) -> void:
 		if count >= 4:
 			for k in count:
 				_spawn_one(stage.ring_kind, _ring_pos(TAU * k / count, 0.85))
-			hud.toast("박쥐 떼가 몰려옵니다!")
+			hud.toast(Loc.t("박쥐 떼가 몰려옵니다!"))
 	# 엘리트: 1·2·3·4분. 보스 스테이지는 4분에 보스
 	while _event_i < ELITES.size() and st >= float(ELITES[_event_i][0]):
 		var kind: String = ELITES[_event_i][1]
@@ -1316,7 +1330,7 @@ func _director(delta: float) -> void:
 			var at := _ring_pos(GameRng.rng.randf() * TAU, 0.7)
 			_spawn_one(kind, at)
 			fx.play("cel_portal", at, 1.3, Color(1.2, 1.1, 1.4), 10.0, false, 0.0, 18.0)
-		hud.toast("엘리트 등장: %s%s" % [EnemyDefs.DEFS[kind].name, " ×%d" % count if count > 1 else ""])
+		hud.toast(Loc.f("엘리트 등장: %s%s", [EnemyDefs.DEFS[kind].name, " ×%d" % count if count > 1 else ""]))
 		print("[game] event %s x%d stage=%d t=%.0f" % [kind, count, stage_no, time])
 		fx.shake(5.0)
 	# 5분: 보스
@@ -1326,7 +1340,7 @@ func _director(delta: float) -> void:
 		var at := _ring_pos(GameRng.rng.randf() * TAU, 0.6)
 		_spawn_one(bk, at)
 		fx.play("cel_portal", at, 1.3, Color(1.2, 1.1, 1.4), 10.0, false, 0.0, 18.0)
-		hud.toast("보스 %s 등장! 쓰러뜨려야 다음 스테이지로" % EnemyDefs.DEFS[bk].name)
+		hud.toast(Loc.f("보스 %s 등장! 쓰러뜨려야 다음 스테이지로", EnemyDefs.DEFS[bk].name))
 		_boss_t0 = time
 		_boss_name = String(EnemyDefs.DEFS[bk].name)
 		boss_spawned = true
@@ -1455,16 +1469,16 @@ func _stage_flow() -> void:
 				p.revive(0.5)
 		_clear_t = time
 		_clear_hold_ms = Time.get_ticks_msec() + (0 if _autoplay and not _manual_shop else 2300)
-		var sub := ("%s 처치 · %s" % [_boss_name, _mmss(time - _boss_t0)]) if _boss_t0 >= 0.0 else ""
+		var sub := (Loc.f("%s 처치 · %s", [_boss_name, _mmss(time - _boss_t0)])) if _boss_t0 >= 0.0 else ""
 		# 새 별 (이 스테이지를 처음 이 난이도로 깸)
 		if not Save.disabled and difficulty + 1 > Save.stage_stars(stage_no):
-			sub += ("  ·  " if sub != "" else "") + "%s %s 깸" % ["★".repeat(difficulty + 1), DIFFS[difficulty].name]
+			sub += ("  ·  " if sub != "" else "") + Loc.f("%s %s 깸", ["★".repeat(difficulty + 1), DIFFS[difficulty].name])
 			# 사다리: 보통 10 → 어려움 1, 어려움 n → 어려움 n+1 (마지막이면 매우 어려움 1), 매우 어려움 n → n+1
 			if difficulty >= 1 and stage_no >= MAX_STAGE and difficulty + 1 < DIFFS.size():
-				sub += " · %s 1스테이지 열림" % DIFFS[difficulty + 1].name
+				sub += Loc.f(" · %s 1스테이지 열림", DIFFS[difficulty + 1].name)
 			elif difficulty >= 2 and stage_no < MAX_STAGE:
-				sub += " · %s %d스테이지 열림" % [DIFFS[difficulty].name, stage_no + 1]
-		var head := ("%d스테이지 완주!" % stage_no) if stage_no >= MAX_STAGE else ("스테이지 %d 클리어!" % stage_no)
+				sub += Loc.f(" · %s %d스테이지 열림", [DIFFS[difficulty].name, stage_no + 1])
+		var head := (Loc.f("%d스테이지 완주!", stage_no)) if stage_no >= MAX_STAGE else (Loc.f("스테이지 %d 클리어!", stage_no))
 		if hud.has_method("stage_banner"):
 			hud.stage_banner(head, sub)
 		else:
@@ -1501,19 +1515,19 @@ func _open_shop(pre := false) -> void:
 		var pot := ""
 		if not pre and p.potions < Player.POTION_MAX:
 			p.potions += 1
-			pot = "체력 물약 +1 (%d/%d)" % [p.potions, Player.POTION_MAX]
+			pot = Loc.f("체력 물약 +1 (%d/%d)", [p.potions, Player.POTION_MAX])
 		_shop[p.peer_id] = {"offers": [], "rerolls": 0, "ready": false,
 			"msg": pot, "result": {} if pre else _stage_result_for(p, bonus)}
 	var line := "" if pre else _grant_stage_rewards()
 	if pre:
 		for p in players:
-			_shop[p.peer_id].msg = "%d스테이지부터 시작: 장비와 스킬을 정비하세요" % (stage_no + 1)
+			_shop[p.peer_id].msg = Loc.f("%d스테이지부터 시작: 장비와 스킬을 정비하세요", (stage_no + 1))
 			_shop[p.peer_id].pre = true
 	if line != "" and _shop.has(local_player.peer_id):
 		_shop[local_player.peer_id].msg += "   " + line
 	if not _last_loot.is_empty() and _shop.has(local_player.peer_id):
-		_shop[local_player.peer_id].msg += "   보스 전리품 [%s] %s %s" % [Equipment.tier_name(Equipment.tier_of(_last_loot)), str(_last_loot.get("name", "?")),
-			"우편함에 있음 (가방 가득)" if bool(_last_loot.get("_mailed", false)) else "가방에 있음"]
+		_shop[local_player.peer_id].msg += Loc.f("   보스 전리품 [%s] %s %s", [Equipment.tier_name(Equipment.tier_of(_last_loot)), str(_last_loot.get("name", "?")),
+			Loc.t("우편함에 있음 (가방 가득)") if bool(_last_loot.get("_mailed", false)) else Loc.t("가방에 있음")])
 		_last_loot = {}
 	for p in players:
 		if (p.autoplay and not (_manual_shop and p == local_player)) or p.has_meta("leave_t"):
@@ -1550,7 +1564,7 @@ func _shop_state_for(p: Player) -> Dictionary:
 		for q in players:
 			var nm: String = Net.session.get("roster", {}).get(q.peer_id, {}).get("name", "P?")
 			if q == p:
-				nm += " (나)"
+				nm += Loc.t(" (나)")
 			party.append({"name": nm, "class_name": q.cdef.name, "ready": _shop.get(q.peer_id, {}).get("ready", false)})
 	return {
 		"stage": stage_no, "next_stage": stage_no + 1, "gold": p.gold, "earned": p.gold_earned,
@@ -1564,8 +1578,8 @@ func _shop_state_for(p: Player) -> Dictionary:
 
 func _stats_text(p: Player) -> String:
 	var eq := Equipment.describe_mods(Equipment.mods_of(p.equip))
-	return "Lv %d  체력 %d  피해 +%d%%  치명타 %d%%  방어 %d%%%s" % [p.level, int(p.max_hp), int(p.m("might") * 100.0),
-		int(p.crit_chance() * 100.0), int(p.armor() * 100.0), ("\n장비: " + eq) if eq != "" else ""]
+	return Loc.f("Lv %d  체력 %d  피해 +%d%%  치명타 %d%%  방어 %d%%%s", [p.level, int(p.max_hp), int(p.m("might") * 100.0),
+		int(p.crit_chance() * 100.0), int(p.armor() * 100.0), (Loc.t("\n장비: ") + eq) if eq != "" else ""])
 
 
 ## 정비 화면의 버튼 (참가자는 방장에게 보낸다)
@@ -1594,11 +1608,11 @@ func _do_shop(p: Player, kind: String, arg: Variant) -> void:
 			var to := str(arg.get("_to", "")) if arg is Dictionary else ""
 			if not it.is_empty() and Equipment.wear(p.equip, it, to) != "":
 				p.refresh_mods()
-				sh.msg = "%s 장착" % it.name
+				sh.msg = Loc.f("%s 장착", it.name)
 		"unwear":
 			var slot := String(arg)
 			if p.equip.has(slot):
-				sh.msg = "%s 벗음 (가방에 있음)" % p.equip[slot].name
+				sh.msg = Loc.f("%s 벗음 (가방에 있음)", p.equip[slot].name)
 				p.equip.erase(slot)
 				p.refresh_mods()
 		"loadout":
@@ -1613,7 +1627,7 @@ func _do_shop(p: Player, kind: String, arg: Variant) -> void:
 					p.sanct_lo = Dictionary(sanct).duplicate()
 					p.pending_levels = np
 					p.refresh_mods(Meta.mods_for(p.class_id, {"nodes": nodes, "sanct": sanct}))
-					sh.msg = "스킬트리를 적용했습니다"
+					sh.msg = Loc.t("스킬트리를 적용했습니다")
 					print("[meta] peer=%d loadout updated nodes=%s" % [p.peer_id, str(nodes)])
 				else:
 					print("[meta] peer=%d sent invalid loadout, ignored" % p.peer_id)
@@ -1668,7 +1682,7 @@ func _next_stage() -> void:
 	if _online:
 		Net.shop_close.rpc()
 	state = State.RUNNING
-	hud.toast(("마지막 스테이지 %d!  5분에 최종 보스" if stage_no >= MAX_STAGE else "스테이지 %d 시작!  5분에 보스") % stage_no)
+	hud.toast((Loc.t("마지막 스테이지 %d!  5분에 최종 보스") if stage_no >= MAX_STAGE else Loc.t("스테이지 %d 시작!  5분에 보스")) % stage_no)
 	print("[game] stage %d start t=%.0f" % [stage_no, time])
 
 
@@ -1814,17 +1828,17 @@ func _show_growth() -> void:
 	if d != "":
 		sp.append(d)
 	if int(md.get("revive", 0)) > 0:
-		sp.append("부활 %d번" % int(md.revive))
+		sp.append(Loc.f("부활 %d번", int(md.revive)))
 	var parts: Array[String] = []
 	if not sp.is_empty():
-		parts.append("성소: " + "  ".join(sp))
+		parts.append(Loc.t("성소: ") + "  ".join(sp))
 	var more: Array[String] = []
 	if not Array(lo.get("nodes", [])).is_empty():
-		more.append("스킬트리 %d칸" % Array(lo.get("nodes", [])).size())
+		more.append(Loc.f("스킬트리 %d칸", Array(lo.get("nodes", [])).size()))
 	if not Dictionary(lo.get("equip", {})).is_empty():
-		more.append("장비 %d개" % Dictionary(lo.get("equip", {})).size())
+		more.append(Loc.f("장비 %d개", Dictionary(lo.get("equip", {})).size()))
 	if not more.is_empty():
-		parts.append(" · ".join(more) + " 적용")
+		parts.append(" · ".join(more) + Loc.t(" 적용"))
 	if parts.is_empty():
 		return
 	await get_tree().create_timer(2.6).timeout
@@ -1926,10 +1940,10 @@ func _reward_summary() -> String:
 	if Save.disabled or local_player == null:
 		return ""
 	var id := local_player.class_id
-	var s := "── 이번 판 보상 (저장됨) ──\n해골 금화 +%d   (보유 %d)\n%s  Lv %d  (%d / %d)" % [
-		_run_coins, int(Save.data.coins), ClassDefs.DEFS[id].name, local_player.level, local_player.xp, local_player.xp_next]
+	var s := Loc.f("── 이번 판 보상 (저장됨) ──\n해골 금화 +%d   (보유 %d)\n%s  Lv %d  (%d / %d)", [
+		_run_coins, int(Save.data.coins), ClassDefs.DEFS[id].name, local_player.level, local_player.xp, local_player.xp_next])
 	if local_player.pending_levels > 0:
-		s += "\n남은 스킬 포인트 %d · 메뉴 '성장'이나 게임 중 K 스킬 트리에서 찍으세요" % local_player.pending_levels
+		s += Loc.f("\n남은 스킬 포인트 %d · 메뉴 '성장'이나 게임 중 K 스킬 트리에서 찍으세요", local_player.pending_levels)
 	return s
 
 
@@ -1966,7 +1980,7 @@ func _on_enemy_killed(pos: Vector2, kind: String, xp: int, elite: bool) -> void:
 		print("[game] boss killed stage=%d t=%.0f" % [stage_no, time])
 		fx.shake(8.0)
 		boss_spawned = false
-		hud.toast("%s 처치!" % def.name)
+		hud.toast(Loc.f("%s 처치!", def.name))
 		for p in players:
 			p.add_gold(50 + 10 * rung())
 			# 보스 전리품: 사람마다 영웅 이상 장비 하나 (AI 동료는 받지 않음)
@@ -1992,7 +2006,7 @@ func _on_enemy_killed(pos: Vector2, kind: String, xp: int, elite: bool) -> void:
 		var gems := 8 if elite else 3
 		for k in gems:
 			pickups.drop("xp", pos + Vector2.RIGHT.rotated(TAU * k / gems) * 18.0, 25 if elite else 10)
-		hud.toast("%s 처치! 보물 상자를 여세요" % def.name)
+		hud.toast(Loc.f("%s 처치! 보물 상자를 여세요", def.name))
 		print("[game] %s killed t=%.0f" % [kind, time])
 		fx.shake(6.0 if elite else 3.0)
 		return
@@ -2034,7 +2048,7 @@ func open_chest(p: Player) -> void:
 		fx.play("cel_awaken", p.position, 1.4, Color(1.4, 1.3, 1.3), 10.0, true, 0.0, 22.0)
 		fx.ring(p.position, 90.0, Color(1.0, 0.8, 0.3), 0.6)
 		fx.shake(4.0)
-		hud.toast("각성! %s: %s" % [a.name, a.desc])
+		hud.toast(Loc.f("각성! %s: %s", [a.name, a.desc]))
 		hud.awaken_show(aw_w.id)
 		print("[game] awaken %s t=%.0f" % [aw_w.id, time])
 		return
@@ -2042,7 +2056,7 @@ func open_chest(p: Player) -> void:
 	p.pending_levels += 1
 	p.add_gold(20)
 	fx.level_up_burst(p.position)
-	p._tell("보물 상자: 스킬 포인트 +1 · 금화 +20  [K 스킬 트리]")
+	p._tell(Loc.t("보물 상자: 스킬 포인트 +1 · 금화 +20  [K 스킬 트리]"))
 
 
 # ---------------------------------------------------------------- 레벨업
@@ -2083,9 +2097,9 @@ func _auto_preset(p: Player) -> bool:
 		_apply_choice(p, Upgrades.pick_preset(p, order, GameRng.rng))
 	var names: Array = []
 	for w: Weapon in p.weapons:
-		names.append("%s %d" % [Upgrades.WEAPONS[w.id].name, w.level])
+		names.append("%s %d" % [Loc.t(Upgrades.WEAPONS[w.id].name), w.level])
 	print("[preset] peer=%d cards=%d weapons=%s passives=%s" % [p.peer_id, n, str(p.weapons.map(func(w: Weapon) -> String: return "%s%d" % [w.id, w.level])), str(p.passives)])
-	hud.toast("지정한 스킬로 시작: " + ", ".join(names))
+	hud.toast(Loc.t("지정한 스킬로 시작: ") + ", ".join(names))
 	fx.level_up_burst(p.position)
 	return true
 
@@ -2207,7 +2221,7 @@ func _on_tree_unspend(id: String) -> void:
 ## 한 칸 1 내리고 포인트를 돌려준다 (방장이 검사: 선행 칸·트리 포인트 조건·시작 스킬·각성). 못 내리면 까닭
 func _unspend_point(p: Player, id: String) -> String:
 	if p == null or not p.alive:
-		return "쓰러져 있을 때는 못 내림"
+		return Loc.t("쓰러져 있을 때는 못 내림")
 	var before: Array = p.weapons.duplicate()
 	var err := Upgrades.unspend(p, id)
 	if err != "":
@@ -2283,9 +2297,9 @@ func _end(win: bool, reason := "") -> void:
 	state = State.OVER
 	var played := time - _run_t0
 	var t := "%02d:%02d" % [int(played) / 60, int(played) % 60]
-	var from := ("  (%d스테이지부터)" % start_stage) if start_stage > 1 else ""
-	var body := ("%d스테이지 완주%s   " % [MAX_STAGE, from] if win else "스테이지 %d 도달%s   " % [stage_no, from]) + "생존 시간 %s   레벨 {lv}   처치 %d{rw}" % [t, kills]
-	var title := "완주!" if win else (reason if reason != "" else "쓰러졌습니다")
+	var from := (Loc.f("  (%d스테이지부터)", start_stage)) if start_stage > 1 else ""
+	var body := (Loc.f("%d스테이지 완주%s   ", [MAX_STAGE, from]) if win else Loc.f("스테이지 %d 도달%s   ", [stage_no, from])) + Loc.f("생존 시간 %s   레벨 {lv}   처치 %d{rw}", [t, kills])
+	var title := Loc.t("완주!") if win else (reason if reason != "" else Loc.t("쓰러졌습니다"))
 	var col := GD_COLOR if win else Color(1.0, 0.35, 0.5)
 	if _online and not is_client():
 		# 참가자 캐릭터를 각자 저장하게 보낸다 (쩔: 강한 방장 판에 따라가 얻은 레벨도 남는다)
@@ -2293,14 +2307,14 @@ func _end(win: bool, reason := "") -> void:
 			if q != local_player and q.peer_id in multiplayer.get_peers():
 				Net.hero_sync.rpc_id(q.peer_id, q.to_hero())
 	if _online:
-		Net.game_over.rpc(title, body + "\n방장이 다시 시작하면 함께 시작합니다 · 방으로를 누르면 방에서 기다립니다", col)
+		Net.game_over.rpc(title, body + Loc.t("\n방장이 다시 시작하면 함께 시작합니다 · 방으로를 누르면 방에서 기다립니다"), col)
 	Music.play("")
 	_grant_rewards(win)
 	var rw := _reward_summary()
-	var btns: Array = [["다시 하기 [R]", CY_COLOR, restart], ["메뉴로 [M]", MENU_COLOR, _to_menu]]
+	var btns: Array = [[Loc.t("다시 하기 [R]"), CY_COLOR, restart], [Loc.t("메뉴로 [M]"), MENU_COLOR, _to_menu]]
 	if _online:
 		# 협동: 방은 그대로 두고 모두 로비로 (방 닫기는 따로)
-		btns = [["다시 하기 [R]", CY_COLOR, restart], ["모두 방으로 [M]", GD_COLOR, _to_room], ["방 닫고 나가기", MENU_COLOR, _to_menu]]
+		btns = [[Loc.t("다시 하기 [R]"), CY_COLOR, restart], [Loc.t("모두 방으로 [M]"), GD_COLOR, _to_room], [Loc.t("방 닫고 나가기"), MENU_COLOR, _to_menu]]
 	hud.show_overlay(title, body.replace("{lv}", str(local_player.level)).replace("{rw}", ("\n\n" + rw) if rw != "" else ""), col, btns)
 	print("[game] end win=%s time=%.0f level=%d kills=%d" % [win, time, local_player.level, kills])
 	if _quit_at > 0.0:
@@ -2470,7 +2484,7 @@ func _to_room() -> void:
 		return
 	var line := bank_progress()
 	if line != "":
-		Net.last_message = "지금까지의 보상을 저장했습니다: " + line
+		Net.last_message = Loc.t("지금까지의 보상을 저장했습니다: ") + line
 	Music.stop()
 	Music.set_paused_duck(false)
 	Net.back_to_lobby()
@@ -2479,7 +2493,7 @@ func _to_room() -> void:
 func _to_menu() -> void:
 	var line := bank_progress()
 	if line != "":
-		Net.last_message = "지금까지의 보상을 저장했습니다: " + line
+		Net.last_message = Loc.t("지금까지의 보상을 저장했습니다: ") + line
 	Music.stop()
 	Music.set_paused_duck(false)
 	Net.leave()
@@ -2525,12 +2539,12 @@ func toggle_pause() -> void:
 		if hud.overlay_visible():
 			hud.hide_overlay()
 		else:
-			var btns: Array = [["닫기", CY_COLOR, _close_help], ["내 스킬", GD_COLOR, show_skills]]
+			var btns: Array = [[Loc.t("닫기"), CY_COLOR, _close_help], [Loc.t("내 스킬"), GD_COLOR, show_skills]]
 			if Net.is_authority():
-				btns.append(["처음부터 다시 (모두)", GD_COLOR, restart])
-			btns.append(["소리 끄기" if Sfx.enabled else "소리 켜기", MENU_COLOR, _toggle_sound])
-			btns.append(["메뉴로 나가기", MENU_COLOR, _to_menu])
-			hud.show_overlay("도움말 (게임은 계속 진행 중)", "Esc: 닫기   M: 메뉴로 나가기\n\n키보드  이동 WASD / 방향키   궁극기 Q   순간이동 Space   물약 H   스킬 트리 K   내 스킬 J\n마우스  왼쪽 버튼을 누른 채로 이동   궁극기 오른쪽 클릭\n쓰러진 동료 곁에 3초 서 있으면 일으킵니다 (사제는 1.5초)", GD_COLOR, btns)
+				btns.append([Loc.t("처음부터 다시 (모두)"), GD_COLOR, restart])
+			btns.append([Loc.t("소리 끄기") if Sfx.enabled else Loc.t("소리 켜기"), MENU_COLOR, _toggle_sound])
+			btns.append([Loc.t("메뉴로 나가기"), MENU_COLOR, _to_menu])
+			hud.show_overlay(Loc.t("도움말 (게임은 계속 진행 중)"), Loc.t("Esc: 닫기   M: 메뉴로 나가기\n\n키보드  이동 WASD / 방향키   궁극기 Q   순간이동 Space   물약 H   스킬 트리 K   내 스킬 J\n마우스  왼쪽 버튼을 누른 채로 이동   궁극기 오른쪽 클릭\n쓰러진 동료 곁에 3초 서 있으면 일으킵니다 (사제는 1.5초)"), GD_COLOR, btns)
 		return
 	if state != State.RUNNING:
 		return
@@ -2539,9 +2553,9 @@ func toggle_pause() -> void:
 	Music.set_paused_duck(on)
 	mouse_move = false
 	if on:
-		hud.show_overlay("일시정지", "Esc: 계속하기   R: 처음부터 다시   M: 메뉴로\n\n키보드  이동 WASD / 방향키   궁극기 Q   순간이동 Space   물약 H   스킬 트리 K   내 스킬 J\n마우스  왼쪽 버튼을 누른 채로 이동   궁극기 오른쪽 클릭", GD_COLOR, [
-			["계속하기", CY_COLOR, toggle_pause], ["내 스킬", GD_COLOR, show_skills], ["처음부터 다시", GD_COLOR, restart],
-			["소리 끄기" if Sfx.enabled else "소리 켜기", MENU_COLOR, _toggle_sound], ["메뉴로", MENU_COLOR, _to_menu]])
+		hud.show_overlay(Loc.t("일시정지"), Loc.t("Esc: 계속하기   R: 처음부터 다시   M: 메뉴로\n\n키보드  이동 WASD / 방향키   궁극기 Q   순간이동 Space   물약 H   스킬 트리 K   내 스킬 J\n마우스  왼쪽 버튼을 누른 채로 이동   궁극기 오른쪽 클릭"), GD_COLOR, [
+			[Loc.t("계속하기"), CY_COLOR, toggle_pause], [Loc.t("내 스킬"), GD_COLOR, show_skills], [Loc.t("처음부터 다시"), GD_COLOR, restart],
+			[Loc.t("소리 끄기") if Sfx.enabled else Loc.t("소리 켜기"), MENU_COLOR, _toggle_sound], [Loc.t("메뉴로"), MENU_COLOR, _to_menu]])
 	else:
 		hud.hide_overlay()
 

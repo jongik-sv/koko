@@ -25,13 +25,13 @@ func fire() -> void:
 
 func stats() -> Array:
 	return [
-		["피해", dmg(14.0 + level * 4.0), ""],
-		["창", count(), "개"],
-		["재사용", base_cooldown() * cd_mult(), "초"],
+		[Loc.t("피해"), dmg(14.0 + level * 4.0), ""],
+		[Loc.t("창"), count(), Loc.t("개")],
+		[Loc.t("재사용"), base_cooldown() * cd_mult(), Loc.t("초")],
 	]
 
 
 func next_desc() -> String:
 	if level == 0:
-		return "적 무리를 꿰뚫는 뼈 창을 던집니다. 끝없이 관통합니다."
-	return "피해 +4, 재사용 대기 감소" + (", 창 +1" if (level + 1) % 3 == 0 else "")
+		return Loc.t("적 무리를 꿰뚫는 뼈 창을 던집니다. 끝없이 관통합니다.")
+	return Loc.t("피해 +4, 재사용 대기 감소") + (Loc.t(", 창 +1") if (level + 1) % 3 == 0 else "")

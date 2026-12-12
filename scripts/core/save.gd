@@ -37,6 +37,18 @@ func _ready() -> void:
 			disabled = false
 			test_meta = "none"
 	_load()
+	Loc.apply(str(data.get("lang", "")))
+
+
+## 언어를 바꾸고 저장한다 (부르는 쪽이 화면을 다시 불러온다)
+func _exit_tree() -> void:
+	Loc.shutdown()
+
+
+func set_lang(l: String) -> void:
+	data["lang"] = l
+	save()
+	Loc.apply(l)
 
 
 func _blank() -> Dictionary:
@@ -216,7 +228,7 @@ func learn(id: String, nid: String) -> String:
 		return ""
 	var i: int = f[1]
 	if i > 0 and not c.nodes.has(Meta.node_id(f[0].id, i - 1)):
-		return "앞 노드를 먼저 배우세요"
+		return Loc.t("앞 노드를 먼저 배우세요")
 	var old_cap := ""
 	if Meta.is_cap(f[0], i):
 		for n: String in c.nodes:
@@ -225,13 +237,13 @@ func learn(id: String, nid: String) -> String:
 				old_cap = n
 	var refund: int = Meta.COST[4] if old_cap != "" else 0
 	if points_left(id) + refund < Meta.COST[i]:
-		return "스킬 포인트가 모자랍니다 (캐릭터 레벨업마다 1)"
+		return Loc.t("스킬 포인트가 모자랍니다 (캐릭터 레벨업마다 1)")
 	if old_cap != "":
 		c.nodes.erase(old_cap)
 	c.nodes.append(nid)
 	_add_points(id, refund - int(Meta.COST[i]))
 	save()
-	return "궁극 노드를 바꿨습니다" if old_cap != "" else "배웠습니다"
+	return Loc.t("궁극 노드를 바꿨습니다") if old_cap != "" else Loc.t("배웠습니다")
 
 
 ## 갈래 뒤쪽 노드부터만 내려놓을 수 있다 (앞 노드가 빠지면 규칙이 깨지므로)
@@ -266,14 +278,14 @@ func buy_sanct(id: String) -> String:
 		return ""
 	var r := sanct_rank(id)
 	if r >= int(d.max):
-		return "최대 등급입니다"
+		return Loc.t("최대 등급입니다")
 	var cost := Meta.sanct_cost(id, r)
 	if data.coins < cost:
-		return "해골 금화가 모자랍니다"
+		return Loc.t("해골 금화가 모자랍니다")
 	data.coins -= cost
 	data.sanct[id] = r + 1
 	save()
-	return "%s %d등급" % [d.name, r + 1]
+	return Loc.f("%s %d등급", [d.name, r + 1])
 
 
 # ---------------------------------------------------------------- 판에 들고 가기 / 보상
@@ -316,7 +328,7 @@ func grant(id: String, time: float, kills: int, gold: int, win: bool, run_end :=
 		data.stock_rerolls = 0
 	save()
 	# 직업 숙련은 이제 보이지 않는다 (2026-12-10 트리 합치기: 포인트는 캐릭터 레벨업)
-	return "해골 금화 +%d (보유 %d)" % [r[0], data.coins]
+	return Loc.f("해골 금화 +%d (보유 %d)", [r[0], data.coins])
 
 
 # ---------------------------------------------------------------- 가방 (장비는 판이 끝나도 남는다)
@@ -404,7 +416,7 @@ func take_mail(i: int) -> String:
 	if i < 0 or i >= data.mail.size():
 		return ""
 	if bag_full():
-		return "가방이 가득 찼습니다 (팔아서 비운 뒤 받으세요)"
+		return Loc.t("가방이 가득 찼습니다 (팔아서 비운 뒤 받으세요)")
 	var it: Dictionary = data.mail[i]
 	data.mail.remove_at(i)
 	data.bag.append(it)
@@ -412,9 +424,9 @@ func take_mail(i: int) -> String:
 	var worn := ""
 	if not free.is_empty():
 		data.equipped[free[0]] = str(it.id)
-		worn = " · 빈 %s 칸에 장착" % Equipment.slot_name(free[0])
+		worn = Loc.f(" · 빈 %s 칸에 장착", Equipment.slot_name(free[0]))
 	save()
-	return "%s 가방으로 받았습니다%s" % [str(it.get("name", "")), worn]
+	return Loc.f("%s 가방으로 받았습니다%s", [str(it.get("name", "")), worn])
 
 
 ## 장착 기록 (칸 -> id). prefer 칸이 맞으면 그 칸, 아니면 빈 칸·낮은 등급 반지 칸. 같은 id 가 다른 칸에 있으면 뺀다
@@ -447,7 +459,7 @@ func equip(id: String, prefer := "") -> String:
 	if _wear_id(it, prefer) == "":
 		return ""
 	save()
-	return "%s 장착" % it.name
+	return Loc.f("%s 장착", it.name)
 
 
 func unequip(slot: String) -> String:
@@ -456,7 +468,7 @@ func unequip(slot: String) -> String:
 	var it := bag_item(str(data.equipped[slot]))
 	data.equipped.erase(slot)
 	save()
-	return "%s 벗음" % it.get("name", "")
+	return Loc.f("%s 벗음", it.get("name", ""))
 
 
 ## 한꺼번에 팔기 (2026-12-08, 사용자: "상점에서 가방에서 안쓰는 아이템 팔기 편하게"):
@@ -486,7 +498,7 @@ func bulk_sell(max_tier: int) -> String:
 		return ""
 	data.coins += v
 	save()
-	return "%d개 판매 +%d 해골 금화" % [n, v]
+	return Loc.f("%d개 판매 +%d 해골 금화", [n, v])
 
 
 ## 가방에서 팔기 (해골 금화)
@@ -497,7 +509,7 @@ func sell_bag(id: String) -> String:
 	var v := Equipment.coin_sell(it)
 	data.coins += v
 	remove_from_bag(id)
-	return "%s 판매 +%d 해골 금화" % [it.name, v]
+	return Loc.f("%s 판매 +%d 해골 금화", [it.name, v])
 
 
 ## 판 안 정비 화면 결과를 내 가방에 맞춘다 (같은 상태를 여러 번 받아도 결과가 같다)
@@ -611,11 +623,11 @@ static func max_diff_in(stars: Array, n: int) -> int:
 
 ## 잠긴 난이도 d 를 n 스테이지에서 여는 법. 그 등급의 입구(앞 등급 10스테이지)를 아직 못 깼으면 그것부터 알려 준다
 static func lock_reason(d: int, n: int, stars: Array = []) -> String:
-	var prev: String = Game.DIFFS[d - 1].name if d >= 3 else "보통"
+	var prev: String = Game.DIFFS[d - 1].name if d >= 3 else Loc.t("보통")
 	var gate := stars.size() >= Game.MAX_STAGE and int(stars[Game.MAX_STAGE - 1]) >= d
 	if n <= 1 or (not stars.is_empty() and not gate):
-		return "%s 10스테이지를 깨면 열림" % prev
-	return "%s %d스테이지를 깨면 열림" % [Game.DIFFS[d].name, n - 1]
+		return Loc.f("%s 10스테이지를 깨면 열림", prev)
+	return Loc.f("%s %d스테이지를 깨면 열림", [Game.DIFFS[d].name, n - 1])
 
 
 func max_diff(n: int) -> int:
@@ -627,7 +639,8 @@ func max_diff(n: int) -> int:
 ## 보통 10 끝 Lv 60~64, 어려움 10 끝 Lv 94, 매우 어려움 10 끝 Lv 115 (마법사). 사람은 봇보다 덜 모으므로
 ## 끝 레벨의 약 9할: 어려움 55, 매우 어려움 85.
 ## 협동은 방장 캐릭터 레벨로 본다 (쩔: 참가자는 낮아도 됨)
-const REQ_LEVEL := [0, 0, 55, 85]
+## 2026-12-12 사용자: "매우 어려움 70 레벨에도 열리도록 전체 열리는 레벨을 조정" → 어려움 45, 매우 어려움 70
+const REQ_LEVEL := [0, 0, 45, 70]
 
 
 static func req_level(d: int) -> int:
@@ -647,7 +660,7 @@ static func diff_reason(stars: Array, d: int, n: int, lv: int) -> String:
 	if d > max_diff_in(stars, n):
 		return lock_reason(d, n, stars)
 	if lv < req_level(d):
-		return "캐릭터 Lv %d 필요 (지금 Lv %d)" % [req_level(d), lv]
+		return Loc.f("캐릭터 Lv %d 필요 (지금 Lv %d)", [req_level(d), lv])
 	return ""
 
 
@@ -710,11 +723,11 @@ func stock_reroll_cost() -> int:
 func reroll_stock() -> String:
 	var c := stock_reroll_cost()
 	if data.coins < c:
-		return "해골 금화가 모자랍니다"
+		return Loc.t("해골 금화가 모자랍니다")
 	data.coins -= c
 	data.stock_rerolls = int(data.stock_rerolls) + 1
 	_roll_stock()
-	return "새 물건이 들어왔습니다 (-%d)" % c
+	return Loc.f("새 물건이 들어왔습니다 (-%d)", c)
 
 
 func buy_stock(i: int) -> String:
@@ -723,12 +736,12 @@ func buy_stock(i: int) -> String:
 		return ""
 	var it: Dictionary = st[i]
 	if it.get("sold", false):
-		return "이미 샀습니다"
+		return Loc.t("이미 샀습니다")
 	if bag_full():
-		return "가방이 가득 찼습니다 (팔아서 비우세요)"
+		return Loc.t("가방이 가득 찼습니다 (팔아서 비우세요)")
 	var price := Equipment.coin_price(it)
 	if data.coins < price:
-		return "해골 금화가 모자랍니다"
+		return Loc.t("해골 금화가 모자랍니다")
 	data.coins -= price
 	data.bag.append(Equipment.rebuild(it))
 	st[i] = {"sold": true}
@@ -737,4 +750,4 @@ func buy_stock(i: int) -> String:
 	if not free.is_empty():
 		data.equipped[free[0]] = str(it.id)
 	save()
-	return "%s 구입 (-%d)" % [it.name, price]
+	return Loc.f("%s 구입 (-%d)", [it.name, price])

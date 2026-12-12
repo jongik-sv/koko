@@ -81,7 +81,7 @@ func _draw() -> void:
 		var m := int(round(me.position.distance_to(p.position) / PX_PER_M))
 		var label := "%s %dm" % [_name(p), m]
 		if down:
-			label = ("숨 %d초" if p.second_wind else "! 쓰러짐 %d초") % ceili(p.bleed_t)
+			label = (Loc.t("숨 %d초") if p.second_wind else Loc.t("! 쓰러짐 %d초")) % ceili(p.bleed_t)
 		var fs := 9
 		var w := _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x if _font != null else 30.0
 		var lp := c - dir * 22.0 - Vector2(w * 0.5, -3.0)
@@ -89,8 +89,8 @@ func _draw() -> void:
 		lp.y = clampf(lp.y, 12.0, view.y - 4.0)
 		if _font != null:
 			var tc := Color(1.0, 0.55, 0.55) if down and not p.second_wind else Color(0.95, 0.93, 1.0)
-			draw_string_outline(_font, lp, label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 3, Color(0.02, 0.01, 0.04, 0.9))
-			draw_string(_font, lp, label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, tc)
+			draw_string_outline(_font, lp, Loc.t(label), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 3, Color(0.02, 0.01, 0.04, 0.9))
+			draw_string(_font, lp, Loc.t(label), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, tc)
 		if down and tex == null and _font != null:
 			draw_string(_font, c + Vector2(-3, 4), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 0.4, 0.4))
 

@@ -55,7 +55,7 @@ func mods() -> Array:
 
 
 func phase_toast(p: int) -> String:
-	return "%s이 분노합니다!" % e.def.name if p == 2 else "%s이 광폭해졌습니다!" % e.def.name
+	return Loc.f("%s이 분노합니다!", e.def.name) if p == 2 else Loc.f("%s이 광폭해졌습니다!", e.def.name)
 
 
 func _attack(_target: Node2D) -> void:

@@ -75,10 +75,10 @@ func _ready() -> void:
 	_root.add_child(dim)
 	_dim = dim
 	_title = _label(_root, 20, Color(1.0, 0.82, 0.3), 5)
-	_title.text = "스킬 트리"
+	_title.text = Loc.t("스킬 트리")
 	_place(_title, Control.PRESET_TOP_LEFT, Vector2(LEFT, 8), Vector2(120, 26))
 	for k in 2:
-		var tb := _btn(_root, ["스킬", "특성 (성장 트리)"][k], Color(1.0, 0.82, 0.3))
+		var tb := _btn(_root, [Loc.t("스킬"), Loc.t("특성 (성장 트리)")][k], Color(1.0, 0.82, 0.3))
 		_place(tb, Control.PRESET_TOP_LEFT, Vector2(LEFT + 112 + k * 64, 12), Vector2(60 if k == 0 else 100, 20))
 		tb.pressed.connect(_set_tab.bind(k))
 		_tab_btns.append(tb)
@@ -129,19 +129,19 @@ func _ready() -> void:
 	_d_now = _wrap(9, Color(1.0, 0.86, 0.55))
 	_d_next = _wrap(9, Color(0.6, 1.0, 0.65))
 	_d_note = _wrap(9, Color(0.85, 0.7, 1.0))
-	_go = _btn(panel, "포인트 찍기 [Enter]", Color(0.55, 1.0, 0.6))
+	_go = _btn(panel, Loc.t("포인트 찍기 [Enter]"), Color(0.55, 1.0, 0.6))
 	_go.position = Vector2(8, 256)
 	_go.size = Vector2(222, 24)
 	_go.pressed.connect(func() -> void: _spend_sel())
 	var hint := _label(_root, 9, Color(0.62, 0.6, 0.72), 2)
 	_hint = hint
-	hint.text = "레벨업마다 스킬 포인트 1 · 보물 상자 +1 · 두 번 누르면 찍기 · 오른쪽 클릭(X) 1 내리기 · Tab 스킬/특성"
+	hint.text = Loc.t("레벨업마다 스킬 포인트 1 · 보물 상자 +1 · 두 번 누르면 찍기 · 오른쪽 클릭(X) 1 내리기 · Tab 스킬/특성")
 	_place(hint, Control.PRESET_BOTTOM_LEFT, Vector2(LEFT, -26), Vector2(420, 14))
-	var close_b := _btn(_root, "닫기 [K · Esc]", Color(0.85, 0.82, 0.95))
+	var close_b := _btn(_root, Loc.t("닫기 [K · Esc]"), Color(0.85, 0.82, 0.95))
 	_place(close_b, Control.PRESET_BOTTOM_RIGHT, Vector2(-130, -32), Vector2(116, 22))
 	close_b.pressed.connect(close)
 	_close_b = close_b
-	_reset_b = _btn(_root, "초기화 [R]", Color(1.0, 0.6, 0.5))
+	_reset_b = _btn(_root, Loc.t("초기화 [R]"), Color(1.0, 0.6, 0.5))
 	_place(_reset_b, Control.PRESET_TOP_LEFT, Vector2(LEFT + 292, 12), Vector2(120, 20))
 	_reset_b.pressed.connect(_on_reset)
 	_reset_b.hide()
@@ -161,7 +161,7 @@ func set_embed(top: float) -> void:
 	_go.position.y = _panel.size.y - 32.0
 	_d_box.size.y = _go.position.y - 72.0
 	_d_box.clip_contents = true
-	_hint.text = "칸을 두 번 누르면 찍기 · 오른쪽 클릭(X) 1 내리기 · Tab 스킬/특성 · Q/E 직업"
+	_hint.text = Loc.t("칸을 두 번 누르면 찍기 · 오른쪽 클릭(X) 1 내리기 · Tab 스킬/특성 · Q/E 직업")
 	_hint.size.x = 360.0
 
 
@@ -188,7 +188,7 @@ func refresh(nodes: Array, sp: int) -> void:
 	var keep := str(_nodes[_sel].id) if _sel >= 0 and _sel < _nodes.size() else ""
 	_nodes = nodes
 	_sp = sp
-	_pts.text = ("Lv %d · " % hero_lv if hero_lv > 0 else "") + "스킬 포인트  %d" % sp
+	_pts.text = ("Lv %d · " % hero_lv if hero_lv > 0 else "") + Loc.f("스킬 포인트  %d", sp)
 	_pts.label_settings.font_color = Color(0.55, 1.0, 0.6) if sp > 0 else Color(0.6, 0.58, 0.68)
 	_build()
 	var idx: int = _vis[0] if not _vis.is_empty() else 0
@@ -295,7 +295,7 @@ func _node_btn(i: int, o: Dictionary, p: Vector2) -> Button:
 	if int(o.get("bonus", 0)) > 0:
 		lv.text += "+%d" % int(o.bonus)
 	if o.kind == "talent":
-		lv.text = "배움" if int(o.cur) > 0 else ("궁극 %d" % int(o.cost) if bool(o.get("cap", false)) else "비용 %d" % int(o.cost))
+		lv.text = Loc.t("배움") if int(o.cur) > 0 else (Loc.f("궁극 %d", int(o.cost)) if bool(o.get("cap", false)) else Loc.f("비용 %d", int(o.cost)))
 	lv.label_settings.font_color = Color(0.55, 1.0, 0.6) if (str(o.lock) == "" and _sp > 0) else (Color(1.0, 0.86, 0.55) if int(o.cur) > 0 else Color(0.55, 0.52, 0.6))
 	return b
 
@@ -350,38 +350,38 @@ func _select(i: int) -> void:
 	_d_name.text = str(o.name)
 	_d_name.label_settings.font_color = Color(o.gcol) if o.kind == "talent" else COLORS.get(o.color, Color.WHITE)
 	var mx := int(o.max)
-	var t := ("찍은 수 %d" % int(o.cur)) if mx <= 0 else ("Lv %d / %d" % [int(o.cur), mx])
+	var t := (Loc.f("찍은 수 %d", int(o.cur))) if mx <= 0 else ("Lv %d / %d" % [int(o.cur), mx])
 	if int(o.get("bonus", 0)) > 0:
-		t += "  (장비 +%d)" % int(o.bonus)
+		t += Loc.f("  (장비 +%d)", int(o.bonus))
 	var el := str(o.get("elem", ""))
 	if el != "" and Elem.NAME.has(el):
 		t = Elem.NAME[el] + " · " + t
 	if o.kind == "talent":
-		t = "%s 갈래 · 비용 %d%s" % [str(o.gname), int(o.cost), " · 배움" if int(o.cur) > 0 else ""]
+		t = Loc.f("%s 갈래 · 비용 %d%s", [str(o.gname), int(o.cost), Loc.t(" · 배움") if int(o.cur) > 0 else ""])
 	_d_lv.text = t
 	var rq: Array = o.req
-	var need := ("찍은 포인트 %d 이상" % int(rq[0]) if int(rq[0]) > 0 else "처음부터") + ((" · 먼저 「%s」" % _name_of(str(rq[1]))) if str(rq[1]) != "" else "")
-	_d_lock.text = ("잠김: " + str(o.lock)) if str(o.lock) != "" else ("조건 " + need)
+	var need := (Loc.f("찍은 포인트 %d 이상", int(rq[0])) if int(rq[0]) > 0 else Loc.t("처음부터")) + ((Loc.f(" · 먼저 「%s」", _name_of(str(rq[1])))) if str(rq[1]) != "" else "")
+	_d_lock.text = (Loc.t("잠김: ") + str(o.lock)) if str(o.lock) != "" else (Loc.t("조건 ") + need)
 	_d_lock.label_settings.font_color = Color(1.0, 0.5, 0.45) if str(o.lock) != "" else Color(0.6, 0.85, 0.65)
 	var d: Dictionary = o.get("detail", {})
 	_d_about.text = str(d.get("about", o.desc))
 	var now := str(d.get("now", ""))
 	if o.kind == "talent":
 		var rows: PackedStringArray = []
-		for r: Array in ST.K.effect_rows(o.mods, "궁극기"):
+		for r: Array in ST.K.effect_rows(o.mods, Loc.t("궁극기")):
 			rows.append(str(r[0]))
-		now = "효과\n" + "\n".join(rows) if not rows.is_empty() else ""
-	_d_now.text = ("지금\n" + now) if now != "" and o.kind == "weapon" else now
+		now = Loc.t("효과\n") + "\n".join(rows) if not rows.is_empty() else ""
+	_d_now.text = (Loc.t("지금\n") + now) if now != "" and o.kind == "weapon" else now
 	# 무기는 「다음 레벨」 줄이 지금 값 → 다음 값을 모두 보여 주므로 「지금」은 다음이 없을 때(최고 레벨)만
 	_d_now.visible = now != "" and not (o.kind == "weapon" and str(d.get("next", "")) != "")
 	var nx := str(d.get("next", ""))
-	_d_next.text = (("다음 레벨\n" if int(o.cur) > 0 else "배우면\n") + nx) if o.kind == "weapon" and nx != "" else nx
+	_d_next.text = ((Loc.t("다음 레벨\n") if int(o.cur) > 0 else Loc.t("배우면\n")) + nx) if o.kind == "weapon" and nx != "" else nx
 	_d_next.visible = nx != ""
 	_d_note.text = str(d.get("note", ""))
 	_d_note.visible = _d_note.text != ""
 	var can := str(o.lock) == "" and _sp > 0
 	_go.disabled = not can
-	_go.text = "포인트 찍기 [Enter]" if can else ("포인트 없음" if _sp <= 0 else "찍을 수 없음")
+	_go.text = Loc.t("포인트 찍기 [Enter]") if can else (Loc.t("포인트 없음") if _sp <= 0 else Loc.t("찍을 수 없음"))
 	_lines.queue_redraw()
 
 
@@ -409,15 +409,15 @@ func _on_reset() -> void:
 	var now := Time.get_ticks_msec()
 	if _reset_ms > 0 and now - _reset_ms < 2000:
 		_reset_ms = 0
-		_reset_b.text = "초기화 [R]"
+		_reset_b.text = Loc.t("초기화 [R]")
 		reset.emit()
 		return
 	_reset_ms = now
-	_reset_b.text = "한 번 더 누르면 초기화"
+	_reset_b.text = Loc.t("한 번 더 누르면 초기화")
 	get_tree().create_timer(2.0, true).timeout.connect(func() -> void:
 		if _reset_ms > 0 and Time.get_ticks_msec() - _reset_ms >= 1990:
 			_reset_ms = 0
-			_reset_b.text = "초기화 [R]")
+			_reset_b.text = Loc.t("초기화 [R]"))
 
 
 func close() -> void:

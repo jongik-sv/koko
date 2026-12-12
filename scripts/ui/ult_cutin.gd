@@ -158,5 +158,5 @@ func _draw_cut(k: Cut, view: Vector2) -> void:
 func _text(pos: Vector2, s: String, size: int, col: Color, f: Font, outline: int) -> void:
 	if f == null:
 		return
-	draw_string_outline(f, pos, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, outline, Color(0.02, 0.01, 0.04, col.a))
-	draw_string(f, pos, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
+	draw_string_outline(f, pos, Loc.t(s), HORIZONTAL_ALIGNMENT_LEFT, -1, size, outline, Color(0.02, 0.01, 0.04, col.a))
+	draw_string(f, pos, Loc.t(s), HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)

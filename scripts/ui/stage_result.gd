@@ -136,16 +136,16 @@ func _fill() -> void:
 
 	# 제목과 보스 줄
 	var title := _label(_card, 20, GD, 5, Color(0.55, 0.05, 0.4))
-	title.text = "스테이지 %d 결과" % int(_res.get("stage", 0))
+	title.text = Loc.f("스테이지 %d 결과", int(_res.get("stage", 0)))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.position = Vector2(0, 8)
 	title.size = Vector2(CARD_W, 28)
 	var boss := str(_res.get("boss_name", ""))
 	var bl := ""
 	if boss != "":
-		bl = "%s 처치" % boss
+		bl = Loc.f("%s 처치", boss)
 	if _res.has("boss_ttk"):
-		bl += (" · " if bl != "" else "보스 처치 ") + "%.1f초 만에" % float(_res.get("boss_ttk", 0.0))
+		bl += (" · " if bl != "" else Loc.t("보스 처치 ")) + Loc.f("%.1f초 만에", float(_res.get("boss_ttk", 0.0)))
 	var bline := _label(_card, 10, Color(0.92, 0.88, 1.0))
 	# 자르기는 크기보다 먼저 켠다 (안 그러면 글자 폭이 최소 크기가 되어 넘친다)
 	bline.clip_text = true
@@ -159,20 +159,20 @@ func _fill() -> void:
 	# 왼쪽 '전투', 오른쪽 '보상'
 	var lx := 22.0
 	var rx := CARD_W * 0.5 + 8.0
-	_head(lx, "전투", CY)
-	_head(rx, "보상", GD)
+	_head(lx, Loc.t("전투"), CY)
+	_head(rx, Loc.t("보상"), GD)
 	_line(Vector2(CARD_W * 0.5 - 1, 64), Vector2(1, 124), Color(0.3, 0.28, 0.42))
 	var i := 0
-	_row(lx, i, "걸린 시간", "time", float(_res.get("stage_time", 0.0))); i += 1
-	_row(lx, i, "처치", "int", float(_res.get("kills", 0))); i += 1
-	_row(lx, i, "받은 피해", "dmg", float(_res.get("dmg_taken", 0))); i += 1
-	_row(lx, i, "쓰러짐", "downs", float(_res.get("downs", 0))); i += 1
-	_row(lx, i, "레벨", "lv", float(_res.get("levels_gained", 0)), float(_res.get("level", 0)))
+	_row(lx, i, Loc.t("걸린 시간"), "time", float(_res.get("stage_time", 0.0))); i += 1
+	_row(lx, i, Loc.t("처치"), "int", float(_res.get("kills", 0))); i += 1
+	_row(lx, i, Loc.t("받은 피해"), "dmg", float(_res.get("dmg_taken", 0))); i += 1
+	_row(lx, i, Loc.t("쓰러짐"), "downs", float(_res.get("downs", 0))); i += 1
+	_row(lx, i, Loc.t("레벨"), "lv", float(_res.get("levels_gained", 0)), float(_res.get("level", 0)))
 	# 오른쪽 줄은 왼쪽과 번갈아 시작하게 반 칸 늦춘다
 	var j := 0
-	_row(rx, j, "주운 금화", "plus", float(_res.get("gold", 0)), 0.0, 0.5); j += 1
-	_row(rx, j, "클리어 보상", "plus", float(_res.get("bonus_gold", 0)), 0.0, 0.5); j += 1
-	_row(rx, j, "해골 금화", "coins", float(_res.get("coins", 0)), float(_res.get("coins_total", -1)), 0.5); j += 1
+	_row(rx, j, Loc.t("주운 금화"), "plus", float(_res.get("gold", 0)), 0.0, 0.5); j += 1
+	_row(rx, j, Loc.t("클리어 보상"), "plus", float(_res.get("bonus_gold", 0)), 0.0, 0.5); j += 1
+	_row(rx, j, Loc.t("해골 금화"), "coins", float(_res.get("coins", 0)), float(_res.get("coins_total", -1)), 0.5); j += 1
 	var last_start := 0.0
 	for r: Dictionary in _rows:
 		last_start = maxf(last_start, r.start)
@@ -203,7 +203,7 @@ func _fill() -> void:
 	# 파티 (협동)
 	if coop:
 		var ph := _label(_card, 10, CY)
-		ph.text = "파티"
+		ph.text = Loc.t("파티")
 		ph.position = Vector2(lx, 201)
 		ph.size = Vector2(80, 14)
 		var n := party.size()
@@ -233,13 +233,13 @@ func _fill() -> void:
 	spn.add_theme_stylebox_override("panel", ssb)
 	_stamp.add_child(spn)
 	var sl := _label(_stamp, 14, Color(1.0, 0.9, 0.55), 4, Color(0.4, 0.02, 0.1))
-	sl.text = "최고 기록!"
+	sl.text = Loc.t("최고 기록!")
 	sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	sl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	# 계속 버튼 (터치용 32px). 누르기는 _input 이 받는다 — 버튼은 보이는 과녁
-	_btn = _button(_card, "정비로 [Enter]", GD)
+	_btn = _button(_card, Loc.t("정비로 [Enter]"), GD)
 	_btn.position = Vector2(CARD_W * 0.5 - 100, btn_y)
 	_btn.size = Vector2(200, 32)
 	_hint = _label(_card, 8, MUTE)
@@ -308,7 +308,7 @@ func _party_chip(pos: Vector2, w: float, p: Dictionary) -> void:
 	var nm := _label(pn, 11, CY if me else Color.WHITE)
 	nm.clip_text = true
 	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	nm.text = str(p.get("name", "?")) + (" (나)" if me else "")
+	nm.text = str(p.get("name", "?")) + (Loc.t(" (나)") if me else "")
 	nm.position = Vector2(6, 2)
 	nm.size = Vector2(w - 12, 15)
 	var downs := int(p.get("downs", 0))
@@ -316,7 +316,7 @@ func _party_chip(pos: Vector2, w: float, p: Dictionary) -> void:
 	var cls := str(p.get("class_name", ""))
 	info.clip_text = true
 	info.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	info.text = "%sLv %d · 쓰러짐 %d" % [(cls + " · ") if cls != "" else "", int(p.get("level", 0)), downs]
+	info.text = Loc.f("%sLv %d · 쓰러짐 %d", [(cls + " · ") if cls != "" else "", int(p.get("level", 0)), downs])
 	info.position = Vector2(6, 18)
 	info.size = Vector2(w - 12, 13)
 
@@ -367,7 +367,7 @@ func _apply() -> void:
 		_btn.modulate = Color(1, 1, 1, 1).lerp(Color(1.25, 1.15, 0.9), 0.5 + 0.5 * sin(_t * 4.0))
 	else:
 		_btn.modulate = Color(1, 1, 1, 0.45)
-	_hint.text = "누르면 정비로 갑니다" if _finished else "누르면 건너뜁니다"
+	_hint.text = Loc.t("누르면 정비로 갑니다") if _finished else Loc.t("누르면 건너뜁니다")
 
 
 func _apply_class_bar() -> void:
@@ -429,7 +429,7 @@ func _fmt(kind: String, target: float, extra: float, k: float) -> String:
 			# extra = 보유 (없으면 -1)
 			if extra < 0.0:
 				return "+%d" % v
-			return "+%d  (보유 %d)" % [v, int(extra) - int(target) + v]
+			return Loc.f("+%d  (보유 %d)", [v, int(extra) - int(target) + v])
 	return "%d" % v
 
 

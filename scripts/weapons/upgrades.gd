@@ -147,17 +147,20 @@ static func stat_text(w: Weapon) -> String:
 
 
 static func _fmt_stat(v: float, unit: String) -> String:
+	# 무기 stats() 의 단위 글도 번역되어 오므로 한국어 단위로 되돌려 고른다
+	if Loc.en():
+		unit = {Loc.t("초"): "초", Loc.t("/초"): "/초", Loc.t("배"): "배"}.get(unit, unit)
 	match unit:
 		"%":
 			return "%d%%" % int(round(v * 100.0))
 		"초":
-			return ("%.2f초" if v < 2.0 else "%.1f초") % v
+			return (Loc.t("%.2f초") if v < 2.0 else Loc.t("%.1f초")) % v
 		"/초":
-			return ("%.1f/초" if v < 10.0 else "%d/초") % (v if v < 10.0 else int(round(v)))
+			return (Loc.t("%.1f/초") if v < 10.0 else Loc.t("%d/초")) % (v if v < 10.0 else int(round(v)))
 		"px":
 			return "%d" % int(round(v))
 		"배":
-			return "%.2f배" % v
+			return Loc.f("%.2f배", v)
 		_:
 			if absf(v - round(v)) < 0.05 or absf(v) >= 10.0:
 				return "%d%s" % [int(round(v)), unit]
@@ -209,19 +212,19 @@ static func spent_points(player: Node2D) -> int:
 static func talent_lock(player: Node2D, nid: String) -> String:
 	var f := Meta.find_node(player.class_id, nid)
 	if f.is_empty():
-		return "없는 칸"
+		return Loc.t("없는 칸")
 	if player.talents.has(nid):
-		return "배움"
+		return Loc.t("배움")
 	var i: int = f[1]
 	if i > 0 and not player.talents.has(Meta.node_id(f[0].id, i - 1)):
-		return "먼저 「%s」" % str(f[0].nodes[i - 1][0])
+		return Loc.f("먼저 「%s」", str(f[0].nodes[i - 1][0]))
 	if Meta.is_cap(f[0], i):
 		for t: String in player.talents:
 			var g := Meta.find_node(player.class_id, t)
 			if not g.is_empty() and Meta.is_cap(g[0], g[1]):
-				return "궁극은 하나만 (메뉴 성장 화면에서 바꾸기)"
+				return Loc.t("궁극은 하나만 (메뉴 성장 화면에서 바꾸기)")
 	if player.pending_levels < int(Meta.COST[i]):
-		return "스킬 포인트 %d 필요" % int(Meta.COST[i])
+		return Loc.f("스킬 포인트 %d 필요", int(Meta.COST[i]))
 	return ""
 
 
@@ -252,9 +255,9 @@ static func unspend(player: Node2D, id: String) -> String:
 	var f := Meta.find_node(player.class_id, id)
 	if not f.is_empty():
 		if not player.talents.has(id):
-			return "배우지 않은 칸"
+			return Loc.t("배우지 않은 칸")
 		if f[1] < 4 and player.talents.has(Meta.node_id(f[0].id, f[1] + 1)):
-			return "아래 「%s」부터 내려놓으세요" % str(f[0].nodes[f[1] + 1][0])
+			return Loc.f("아래 「%s」부터 내려놓으세요", str(f[0].nodes[f[1] + 1][0]))
 		player.talents.erase(id)
 		refund = int(Meta.COST[f[1]])
 		undo = func() -> void: player.talents.append(id)
@@ -278,13 +281,13 @@ static func unspend(player: Node2D, id: String) -> String:
 			if player.weapons[k].id == id:
 				at = k
 		if at < 0:
-			return "배우지 않은 칸"
+			return Loc.t("배우지 않은 칸")
 		var w: Weapon = player.weapons[at]
 		if w.awakened:
-			return "각성한 스킬은 내릴 수 없음 (각성이 사라짐)"
+			return Loc.t("각성한 스킬은 내릴 수 없음 (각성이 사라짐)")
 		var sk: Array = ClassDefs.DEFS.get(player.class_id, {}).get("skills", [])
 		if w.lv <= 1 and (not sk.is_empty() and id == str(sk[0]) or player.weapons.size() <= 1):
-			return "시작 스킬은 1레벨 아래로 내릴 수 없음"
+			return Loc.t("시작 스킬은 1레벨 아래로 내릴 수 없음")
 		var aw: bool = w.awakened
 		w.lv -= 1
 		if w.lv < Weapon.MAX_LEVEL:
@@ -322,9 +325,9 @@ static func _tree_broken(player: Node2D) -> Array:
 			continue
 		var rq: Array = node_req(player, o[0], o[1])
 		if str(rq[1]) != "" and not _has_node(player, str(rq[1])):
-			out.append("「%s」 칸이 이 칸을 필요로 함 (그것부터 내리세요)" % _node_name(o[1]))
+			out.append(Loc.f("「%s」 칸이 이 칸을 필요로 함 (그것부터 내리세요)", _node_name(o[1])))
 		elif sp - int(o[2]) < int(rq[0]):
-			out.append("「%s」 칸의 조건(트리 %d포인트)이 깨져서 못 내림" % [_node_name(o[1]), int(rq[0])])
+			out.append(Loc.f("「%s」 칸의 조건(트리 %d포인트)이 깨져서 못 내림", [_node_name(o[1]), int(rq[0])]))
 	return out
 
 
@@ -346,9 +349,9 @@ static func lock_reason(player: Node2D, kind: String, id: String) -> String:
 	var rq := node_req(player, kind, id)
 	var has := kind != "train" and _has_node(player, id)
 	if not has and spent_points(player) < int(rq[0]):
-		return "트리에 %d포인트 더 찍어야 열림" % (int(rq[0]) - spent_points(player))
+		return Loc.f("트리에 %d포인트 더 찍어야 열림", (int(rq[0]) - spent_points(player)))
 	if not has and str(rq[1]) != "" and not _has_node(player, str(rq[1])):
-		return "먼저 「%s」" % _node_name(str(rq[1]))
+		return Loc.f("먼저 「%s」", _node_name(str(rq[1])))
 	match kind:
 		"weapon":
 			var w: Weapon = null
@@ -356,13 +359,13 @@ static func lock_reason(player: Node2D, kind: String, id: String) -> String:
 				if x.id == id:
 					w = x
 			if w == null:
-				return "스킬 칸 6개 가득" if player.weapons.size() >= MAX_WEAPONS else ""
-			return "최고 레벨" if w.lv >= Weapon.MAX_LEVEL else ""
+				return Loc.t("스킬 칸 6개 가득") if player.weapons.size() >= MAX_WEAPONS else ""
+			return Loc.t("최고 레벨") if w.lv >= Weapon.MAX_LEVEL else ""
 		"passive":
 			var lv: int = player.passives.get(id, 0)
 			if lv >= int(PASSIVES[id].get("max", PASSIVE_MAX)):
-				return "최고 레벨"
-			return "패시브 칸 6개 가득" if lv == 0 and player.passives.size() >= MAX_PASSIVES else ""
+				return Loc.t("최고 레벨")
+			return Loc.t("패시브 칸 6개 가득") if lv == 0 and player.passives.size() >= MAX_PASSIVES else ""
 	return ""
 
 
@@ -416,9 +419,9 @@ static func node_detail(player: Node2D, kind: String, id: String, w: Weapon) -> 
 			var note := ""
 			if AWAKEN.has(id):
 				var a: Dictionary = AWAKEN[id]
-				note = "각성 「%s」: %s · 조건: 8레벨 + 패시브 「%s」 1 이상에서 보물 상자" % [a.name, a.desc, PASSIVES[a.passive].name]
+				note = Loc.f("각성 「%s」: %s · 조건: 8레벨 + 패시브 「%s」 1 이상에서 보물 상자", [a.name, a.desc, PASSIVES[a.passive].name])
 				if w != null and w.awakened:
-					note = "각성함 「%s」: %s" % [a.name, a.desc]
+					note = Loc.f("각성함 「%s」: %s", [a.name, a.desc])
 			return {"about": about, "now": now, "next": nxt, "note": note}
 		"passive":
 			var d: Array = PASSIVE_LONG.get(id, ["", 0.0, ""])
@@ -426,19 +429,19 @@ static func node_detail(player: Node2D, kind: String, id: String, w: Weapon) -> 
 			var mx := int(PASSIVES[id].get("max", PASSIVE_MAX))
 			var per: float = d[1]
 			var fmt := str(d[2])
-			var now := ("지금: " + fmt % _num(per * lv)) if lv > 0 else "아직 배우지 않음"
-			var nxt := ("Lv %d: " % (lv + 1) + fmt % _num(per * (lv + 1))) if lv < mx else "최고 레벨"
+			var now := (Loc.t("지금: ") + fmt % _num(per * lv)) if lv > 0 else Loc.t("아직 배우지 않음")
+			var nxt := ("Lv %d: " % (lv + 1) + fmt % _num(per * (lv + 1))) if lv < mx else Loc.t("최고 레벨")
 			var pairs := _awaken_pairs(id)
-			var note := ("각성 짝: " + ", ".join(pairs)) if not pairs.is_empty() else ""
-			return {"about": "%s 레벨마다 %s." % [d[0], fmt % _num(per)], "now": now, "next": nxt, "note": note}
+			var note := (Loc.t("각성 짝: ") + ", ".join(pairs)) if not pairs.is_empty() else ""
+			return {"about": Loc.f("%s 레벨마다 %s.", [d[0], fmt % _num(per)]), "now": now, "next": nxt, "note": note}
 		"train":
 			var def: Dictionary = TRAIN[id]
 			var n := int(player.train.get(id, 0))
 			var v := float(def.v) * 100.0
 			var label := str(def.desc).substr(0, str(def.desc).rfind(" "))
 			var sign := "-" if def.mod == "armor" else "+"
-			return {"about": "빌드가 다 찬 뒤 포인트를 쓰는 자리. 한 번 찍을 때마다 %s 이 영구히 %s%s%% (끝없이 찍을 수 있음)." % [label, sign, _num(v)],
-				"now": "지금: %s %s%s%% (%d번)" % [label, sign, _num(v * n), n], "next": "다음: %s %s%s%%" % [label, sign, _num(v * (n + 1))], "note": ""}
+			return {"about": Loc.f("빌드가 다 찬 뒤 포인트를 쓰는 자리. 한 번 찍을 때마다 %s 이 영구히 %s%s%% (끝없이 찍을 수 있음).", [label, sign, _num(v)]),
+				"now": Loc.f("지금: %s %s%s%% (%d번)", [label, sign, _num(v * n), n]), "next": Loc.f("다음: %s %s%s%%", [label, sign, _num(v * (n + 1))]), "note": ""}
 	return {}
 
 
@@ -475,7 +478,7 @@ static func tree_nodes(player: Node2D) -> Array:
 			"detail": node_detail(player, "passive", id, null)})
 	for id: String in TRAIN:
 		var def: Dictionary = TRAIN[id]
-		out.append({"kind": "train", "id": id, "group": "train", "name": def.name, "desc": def.desc + " (끝없이 찍을 수 있음)", "stats": "",
+		out.append({"kind": "train", "id": id, "group": "train", "name": def.name, "desc": def.desc + Loc.t(" (끝없이 찍을 수 있음)"), "stats": "",
 			"color": def.color, "icon": def.icon, "cur": int(player.train.get(id, 0)), "bonus": 0, "max": 0,
 			"req": [TRAIN_REQ, ""], "lock": lock_reason(player, "train", id), "elem": "",
 			"detail": node_detail(player, "train", id, null)})
@@ -491,8 +494,8 @@ static func tree_nodes(player: Node2D) -> Array:
 				"name": str(nd[0]), "desc": str(nd[1]), "stats": "", "color": "gold", "icon": "", "mods": nd[2],
 				"cur": 1 if has else 0, "bonus": 0, "max": 1, "cost": int(Meta.COST[i]), "cap": Meta.is_cap(bd, i),
 				"req": [0, Meta.node_id(bd.id, i - 1) if i > 0 else ""], "lock": "" if not has and talent_lock(player, nid) == "" else talent_lock(player, nid),
-				"elem": "", "detail": {"about": str(nd[1]), "now": "배움" if has else "", "next": "",
-				"note": ("비용 %d포인트" % int(Meta.COST[i])) + (" · 궁극 노드는 하나만 배울 수 있음" if Meta.is_cap(bd, i) else "")}})
+				"elem": "", "detail": {"about": str(nd[1]), "now": Loc.t("배움") if has else "", "next": "",
+				"note": (Loc.f("비용 %d포인트", int(Meta.COST[i]))) + (Loc.t(" · 궁극 노드는 하나만 배울 수 있음") if Meta.is_cap(bd, i) else "")}})
 	return out
 
 
@@ -610,8 +613,8 @@ static func roll(player: Node2D, n: int, rng: RandomNumberGenerator, exclude := 
 		var t: String = tids.pop_at(rng.randi() % tids.size())
 		picks.append(train_option(player, t))
 	var fillers := [
-		{"kind": "heal", "id": "heal", "name": "회복", "desc": "체력 30% 회복", "color": "cyan", "icon": ICON + "items/potion.png", "level": 0},
-		{"kind": "gold", "id": "gold", "name": "해골 금화", "desc": "금화 +25", "color": "magenta", "icon": ICON + "items/coin.png", "level": 0},
+		{"kind": "heal", "id": "heal", "name": Loc.t("회복"), "desc": Loc.t("체력 30% 회복"), "color": "cyan", "icon": ICON + "items/potion.png", "level": 0},
+		{"kind": "gold", "id": "gold", "name": Loc.t("해골 금화"), "desc": Loc.t("금화 +25"), "color": "magenta", "icon": ICON + "items/coin.png", "level": 0},
 	]
 	var f := 0
 	while picks.size() < n:
@@ -626,8 +629,8 @@ static func skill_sheet(player: Node2D) -> Array:
 	var out: Array = []
 	var cd: Dictionary = player.cdef
 	if cd.has("ult_name"):
-		out.append({"icon": "", "name": "궁극기 · " + str(cd.ult_name), "level": 0, "max": 0,
-			"desc": ClassTip.ULT_LINE.get(cd.get("ult", ""), ""), "stats": "궁극기 게이지가 차면 Q / 오른쪽 클릭"})
+		out.append({"icon": "", "name": Loc.t("궁극기 · ") + str(cd.ult_name), "level": 0, "max": 0,
+			"desc": ClassTip.ULT_LINE.get(cd.get("ult", ""), ""), "stats": Loc.t("궁극기 게이지가 차면 Q / 오른쪽 클릭")})
 	for w: Weapon in player.weapons:
 		var def: Dictionary = WEAPONS.get(w.id, {})
 		var tmp := make_weapon(w.id)
@@ -637,8 +640,8 @@ static func skill_sheet(player: Node2D) -> Array:
 		var name: String = def.get("name", w.id)
 		var icon: String = def.get("icon", "")
 		if w.awakened and AWAKEN.has(w.id):
-			name = "%s (각성: %s)" % [name, AWAKEN[w.id].name]
-			desc += "  각성: " + str(AWAKEN[w.id].desc)
+			name = Loc.f("%s (각성: %s)", [name, AWAKEN[w.id].name])
+			desc += Loc.t("  각성: ") + str(AWAKEN[w.id].desc)
 			icon = awaken_icon(w.id)
 		var parts: PackedStringArray = []
 		for st: Array in w.stats():
@@ -649,7 +652,7 @@ static func skill_sheet(player: Node2D) -> Array:
 		var def: Dictionary = PASSIVES.get(id, {})
 		var lv: int = player.passives[id]
 		out.append({"icon": def.get("icon", ""), "name": def.get("name", id), "level": lv,
-			"max": def.get("max", PASSIVE_MAX), "desc": "레벨마다 " + str(def.get("desc", "")), "stats": _passive_total(str(def.get("desc", "")), lv)})
+			"max": def.get("max", PASSIVE_MAX), "desc": Loc.t("레벨마다 ") + str(def.get("desc", "")), "stats": _passive_total(str(def.get("desc", "")), lv)})
 	return out
 
 
@@ -662,4 +665,4 @@ static func _passive_total(desc: String, lv: int) -> String:
 	var m := ms[0]
 	var v := float(m.get_string(2)) * lv
 	var num := ("%d" % int(round(v))) if absf(v - round(v)) < 0.01 else ("%.1f" % v)
-	return "지금 " + desc.substr(0, m.get_start()) + m.get_string(1) + num + desc.substr(m.get_end())
+	return Loc.t("지금 ") + desc.substr(0, m.get_start()) + m.get_string(1) + num + desc.substr(m.get_end())

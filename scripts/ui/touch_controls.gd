@@ -138,7 +138,7 @@ func _draw() -> void:
 		draw_circle(_stick_base + (_stick_pos - _stick_base).limit_length(STICK_R), 12.0, Color(0.6, 0.9, 1.0, 0.55))
 	else:
 		var s := get_viewport_rect().size
-		draw_string(_font, Vector2(14, s.y - 12), "왼쪽을 눌러 이동", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.8, 0.8, 0.9, 0.35))
+		draw_string(_font, Vector2(14, s.y - 12), Loc.t("왼쪽을 눌러 이동"), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.8, 0.8, 0.9, 0.35))
 	# 궁극기: 게이지가 둘레를 채운다
 	var uc := _ult_center()
 	var ready: bool = p.ult_charge >= 100.0 and p.ult_t <= 0.0
@@ -147,7 +147,7 @@ func _draw() -> void:
 	draw_arc(uc, ULT_R - 2.0, -PI * 0.5, -PI * 0.5 + TAU * k, 48, Color(1.0, 0.31, 0.72), 3.0)
 	if ready:
 		draw_circle(uc, ULT_R - 5.0, Color(1.0, 0.31, 0.72, 0.35 + 0.15 * sin(Time.get_ticks_msec() * 0.008)))
-	draw_string(_font, uc + Vector2(-ULT_R, 4), "궁극기", HORIZONTAL_ALIGNMENT_CENTER, ULT_R * 2.0, 10, Color.WHITE if ready else Color(0.8, 0.75, 0.85))
+	draw_string(_font, uc + Vector2(-ULT_R, 4), Loc.t("궁극기"), HORIZONTAL_ALIGNMENT_CENTER, ULT_R * 2.0, 10, Color.WHITE if ready else Color(0.8, 0.75, 0.85))
 	# 순간이동: 재사용 대기 동안 어둡게
 	var bc := _blink_center()
 	var cd: float = p.blink_cd / Player.BLINK_CD
@@ -164,7 +164,7 @@ func _draw() -> void:
 	var pk := 1.0 if has and p.potion_cd <= 0.0 else (0.6 if has else 0.35)
 	draw_circle(oc, POTION_R, Color(0.06, 0.14, 0.08, 0.75 * pk))
 	draw_arc(oc, POTION_R - 1.5, 0.0, TAU, 32, Color(0.4, 1.0, 0.55, pk), 2.0)
-	draw_string(_font, oc + Vector2(-POTION_R, -1), "물약", HORIZONTAL_ALIGNMENT_CENTER, POTION_R * 2.0, 8, Color(1, 1, 1, pk))
+	draw_string(_font, oc + Vector2(-POTION_R, -1), Loc.t("물약"), HORIZONTAL_ALIGNMENT_CENTER, POTION_R * 2.0, 8, Color(1, 1, 1, pk))
 	draw_string(_font, oc + Vector2(-POTION_R, 9), "%d/%d" % [p.potions, Player.POTION_MAX], HORIZONTAL_ALIGNMENT_CENTER, POTION_R * 2.0, 8, Color(0.6, 1.0, 0.7, pk))
 	# 일시정지
 	var pc := _pause_center()

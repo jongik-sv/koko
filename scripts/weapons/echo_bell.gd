@@ -22,13 +22,13 @@ func fire() -> void:
 
 func stats() -> Array:
 	return [
-		["피해", dmg((8.0 + level * 4.0) * (0.75 if solo() else 1.0)), ""],
-		["반경", (60.0 + level * 4.0) * area(), "px"],
-		["재사용", base_cooldown() * cd_mult(), "초"],
+		[Loc.t("피해"), dmg((8.0 + level * 4.0) * (0.75 if solo() else 1.0)), ""],
+		[Loc.t("반경"), (60.0 + level * 4.0) * area(), "px"],
+		[Loc.t("재사용"), base_cooldown() * cd_mult(), Loc.t("초")],
 	]
 
 
 func next_desc() -> String:
 	if level == 0:
-		return "종소리가 동료 주변에도 울립니다. 혼자면 두 번째 충격파."
-	return "충격파 피해 +4, 범위 +4"
+		return Loc.t("종소리가 동료 주변에도 울립니다. 혼자면 두 번째 충격파.")
+	return Loc.t("충격파 피해 +4, 범위 +4")

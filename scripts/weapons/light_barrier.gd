@@ -15,13 +15,13 @@ func fire() -> void:
 
 func stats() -> Array:
 	return [
-		["보호막", 12.0 + level * 5.0, ""],
-		["지속", 6.0 * player.duration(), "초"],
-		["재사용", base_cooldown() * cd_mult(), "초"],
+		[Loc.t("보호막"), 12.0 + level * 5.0, ""],
+		[Loc.t("지속"), 6.0 * player.duration(), Loc.t("초")],
+		[Loc.t("재사용"), base_cooldown() * cd_mult(), Loc.t("초")],
 	]
 
 
 func next_desc() -> String:
 	if level == 0:
-		return "파티 전원에게 6초 동안 피해를 막는 보호막."
-	return "보호막 +5, 재사용 대기 감소"
+		return Loc.t("파티 전원에게 6초 동안 피해를 막는 보호막.")
+	return Loc.t("보호막 +5, 재사용 대기 감소")

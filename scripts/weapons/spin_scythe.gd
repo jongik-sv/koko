@@ -48,14 +48,14 @@ func update(delta: float) -> void:
 
 func stats() -> Array:
 	return [
-		["피해", dmg(9.0 + level * 3.5), ""],
-		["치명타", 0.01 * level, "%"],
-		["반경", (30.0 + level * 2.0) * area(), "px"],
-		["낫", count(), "개"],
+		[Loc.t("피해"), dmg(9.0 + level * 3.5), ""],
+		[Loc.t("치명타"), 0.01 * level, "%"],
+		[Loc.t("반경"), (30.0 + level * 2.0) * area(), "px"],
+		[Loc.t("낫"), count(), Loc.t("개")],
 	]
 
 
 func next_desc() -> String:
 	if level == 0:
-		return "몸 주위를 크게 도는 낫. 레벨마다 치명타 +1%."
-	return "피해 +3.5, 회전 속도·치명타 증가" + (", 낫 +1" if (level + 1) % 4 == 0 else "")
+		return Loc.t("몸 주위를 크게 도는 낫. 레벨마다 치명타 +1%.")
+	return Loc.t("피해 +3.5, 회전 속도·치명타 증가") + (Loc.t(", 낫 +1") if (level + 1) % 4 == 0 else "")

@@ -39,14 +39,14 @@ func fire() -> void:
 
 func stats() -> Array:
 	return [
-		["피해", dmg(18.0 + level * 6.0), ""],
-		["폭발 반경", (12.0 + level * 1.0) * area(), "px"],
-		["시체", 1 + level / 2 + amount(), "개"],
-		["재사용", base_cooldown() * cd_mult(), "초"],
+		[Loc.t("피해"), dmg(18.0 + level * 6.0), ""],
+		[Loc.t("폭발 반경"), (12.0 + level * 1.0) * area(), "px"],
+		[Loc.t("시체"), 1 + level / 2 + amount(), Loc.t("개")],
+		[Loc.t("재사용"), base_cooldown() * cd_mult(), Loc.t("초")],
 	]
 
 
 func next_desc() -> String:
 	if level == 0:
-		return "근처에서 쓰러진 적의 시체를 터뜨려 주변을 날려 버립니다."
-	return "피해 +6, 범위 +1" + (", 동시에 터뜨리는 시체 +1" if (level + 1) % 2 == 0 else "")
+		return Loc.t("근처에서 쓰러진 적의 시체를 터뜨려 주변을 날려 버립니다.")
+	return Loc.t("피해 +6, 범위 +1") + (Loc.t(", 동시에 터뜨리는 시체 +1") if (level + 1) % 2 == 0 else "")
