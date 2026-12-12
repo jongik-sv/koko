@@ -90,7 +90,7 @@ func collect_all() -> void:
 	for p: Pickup in active:
 		if not p.alive:
 			continue
-		var pl: Node2D = game.nearest_player(p.pos, p.kind == "chest") # 상자는 AI 동료가 줍지 않는다
+		var pl: Node2D = game.nearest_player(p.pos, p.kind != "potion", p.kind == "potion") # AI 동료는 물약만 (다쳤을 때)
 		if pl == null:
 			p.alive = false
 			continue
@@ -130,7 +130,7 @@ func update(delta: float) -> void:
 			_pool.append(p)
 			continue
 		i += 1
-		var pl: Node2D = game.nearest_player(p.pos, p.kind == "chest") # 상자는 AI 동료가 줍지 않는다
+		var pl: Node2D = game.nearest_player(p.pos, p.kind != "potion", p.kind == "potion") # AI 동료는 물약만 (다쳤을 때)
 		if p.to != null and is_instance_valid(p.to) and p.to.alive:
 			pl = p.to
 		if pl == null:
@@ -211,11 +211,12 @@ func _make_beam() -> Node2D:
 	return root
 
 
-func nearest_gem(pos: Vector2, max_r: float, no_chest := false) -> Variant:
+## ai: AI 동료가 찾아갈 것 = 물약만 (2026-12-12)
+func nearest_gem(pos: Vector2, max_r: float, ai := false) -> Variant:
 	var best: Variant = null
 	var bd := max_r * max_r
 	for p: Pickup in active:
-		if p.alive and not (no_chest and p.kind == "chest"):
+		if p.alive and (p.kind == "potion" or not ai):
 			var d := p.pos.distance_squared_to(pos)
 			if d < bd:
 				bd = d

@@ -96,8 +96,9 @@ func _stop_if_silent(idx: int) -> void:
 func _process(_delta: float) -> void:
 	# 음량은 여기서만 쓴다. 소리 끄기면 완전히 줄인다
 	# (Sfx 자동 로드를 이름으로 직접 쓰지 않고 찾아 읽는다 — 스크립트 단독 실행에서도 컴파일되게)
-	var sfx := get_node_or_null(^"/root/Sfx")
-	var on: bool = sfx == null or bool(sfx.get("enabled"))
+	# 2026-12-12 배경음은 효과음과 따로 끈다 (Save.mute_music)
+	var sv := get_node_or_null(^"/root/Save")
+	var on: bool = sv == null or bool(sv.call("music_on"))
 	for i in _players.size():
 		var p := _players[i]
 		if not p.playing:

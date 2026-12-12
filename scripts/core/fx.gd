@@ -151,7 +151,16 @@ func _frames(prefix: String, n: int, fps: float) -> SpriteFrames:
 	return f
 
 
+var perf_us := 0 # 진단 (hud._perf_line)
+
+
 func _process(delta: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	_process_body(delta)
+	perf_us += Time.get_ticks_usec() - t0
+
+
+func _process_body(delta: float) -> void:
 	_pops = 0
 	# 피해 숫자: 크게 튀어나왔다가(팝) 작아지며 포물선으로 떨어진다
 	var i := 0

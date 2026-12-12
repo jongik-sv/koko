@@ -117,7 +117,7 @@ const DEFS := {
 		"name": "그림자 술사", "tex": DIR + "shadow_purple.png", "scale": 0.55,
 		"hp": 26.0, "speed": 36.0, "dmg": 8.0, "radius": 9.0, "xp": 4,
 		"tint": Color(0.8, 0.4, 1.0), "mod": Color(1.2, 0.9, 1.3),
-		"ranged": {"range": 190.0, "cd": 3.6, "shot_speed": 55.0, "shot_dmg": 6.0, "count": 3, "spread": 0.35, "look": "dark", "status": "vuln"},
+		"ranged": {"range": 190.0, "cd": 3.6, "shot_speed": 130.0, "shot_dmg": 6.0, "count": 3, "spread": 0.35, "look": "dark", "status": "vuln"}, # 2026-12-12 사용자: "적의 3개 나오는 투사체도 빠르게" 55 -> 130
 	},
 	"ember_shaman": {
 		"name": "잿불 주술사", "tex": DIR + "shadow_red.png", "art": DIR + "ember_shaman.png", "scale": 0.7,

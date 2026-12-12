@@ -10,7 +10,7 @@ extends Node2D
 
 const KINDS := {
 	"life": {"name": "생명의 사당", "color": Color(0.4, 1.0, 0.55), "icon": "res://assets/sprites/items/potion.png",
-		"desc": "체력 50% 회복"},
+		"desc": "체력 50% 회복, 25초 동안 초당 2% 회복"},
 	"gale": {"name": "질풍의 사당", "color": Color(0.35, 0.85, 1.0), "icon": "res://assets/sprites/icons/status_shock.png",
 		"desc": "공격 속도 +30%", "buff": {"haste": 0.3}},
 	"might": {"name": "용맹의 사당", "color": Color(1.0, 0.42, 0.3), "icon": "res://assets/sprites/icons/status_physical.png",
@@ -131,8 +131,12 @@ func _activate(s: Dictionary, who: Player) -> void:
 	var text := "%s: %s" % [k.name, k.desc]
 	match String(s.kind):
 		"life":
+			# 2026-12-12 (사용자: "생명의 사당 효과는 체력 회복 효과가 있으면 좋겠어"): 즉시 50% 에 더해
+			# 다른 사당처럼 25초 버프로 초당 최대 체력 2% 회복 (가득 찬 채로 켜도 효과가 남는다)
 			for p in got:
 				p.heal(p.max_hp * 0.5)
+				p.apply_buff("shrine_life", BUFF_T, {"regen": 0.02})
+			text += Loc.f(" (%d초)", int(BUFF_T))
 		"magnet":
 			game.pickups.pull_all_loot(who)
 			got.assign(game.players) # 맵 전체 효과라 모두에게 알린다

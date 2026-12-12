@@ -28,7 +28,7 @@ const STAGES := {
 			{"tex": PROP + "obelisk.png", "weight": 0.5},
 			{"tex": PROP + "root_block.png", "weight": 0.8},
 		],
-		# 판은 5분 스테이지 10개 (Game.STAGE_LEN, Game.MAX_STAGE). 엘리트·보스 시각은 Game.ELITES.
+		# 판은 3분 스테이지 10개 (Game.STAGE_LEN, Game.MAX_STAGE). 아래 초는 예전 5분 스테이지 초 (Game.PACE 로 줄여 흐른다). 엘리트·보스 시각은 Game.ELITES.
 		# 아래 spawns 는 예전 20분 표: 1~4스테이지가 5분씩 따라가고, 5스테이지부터는 15~20분 구성 (Game._pick_kind).
 		# [시작 초, 끝 초, 적 종류, 가중치]
 		# 0~5분 그림자+박쥐, 5~10분 슬라임+해골, 10~15분 유령+가고일, 15~20분 암흑 기사 분대.

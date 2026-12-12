@@ -197,6 +197,9 @@ func _admit(id: int) -> void:
 	roster[id] = {"class": _pending_class.get(id, "mage"), "name": "P%d" % (_next_name())}
 	if _pending_meta.has(id):
 		roster[id].meta = _pending_meta[id]
+		var nm := Save.clean_name(str(Dictionary(_pending_meta[id]).get("name", "")))
+		if nm != "":
+			roster[id].name = nm # 캐릭터 이름 (2026-12-12)
 	_pending_class.erase(id)
 	_pending_meta.erase(id)
 	_push_roster()
@@ -296,8 +299,10 @@ func _back_to_menu(msg: String) -> void:
 
 ## 내 직업 고르기 (방장은 바로, 참가자는 방장에게 요청). 이 직업의 성장(스킬트리·성소)도 함께 보낸다.
 func choose_class(cls: String) -> void:
+	Save.set_class(cls) # 직업별 가방 (2026-12-12): 메뉴 가방·상점은 고른 직업 것을 보인다
 	var lo: Dictionary = Save.loadout(cls)
 	lo["hero"] = Save.hero(cls) # 키운 캐릭터 (2026-12-10). 방장이 이걸로 내 캐릭터를 만든다
+	lo["name"] = Save.char_name(cls) # 캐릭터 이름 (2026-12-12): 명단·파티창에
 	# 시험: 자동 플레이 참가자는 방장이 대신 움직인다 (참가자 쪽에는 적 정보가 없어 피할 수 없다)
 	if "--autoplay" in OS.get_cmdline_user_args():
 		lo["bot"] = true
@@ -325,6 +330,9 @@ func _set_class(id: int, cls: String, lo: Dictionary) -> void:
 		return
 	roster[id].class = cls
 	roster[id].meta = lo
+	var nm := Save.clean_name(str(lo.get("name", "")))
+	if nm != "":
+		roster[id].name = nm
 	if id == 1 and is_authority():
 		_clamp_diff() # 방장 직업이 바뀌면 레벨 제한도 그 캐릭터 기준으로
 	_push_roster()

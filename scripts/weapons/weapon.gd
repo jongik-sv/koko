@@ -114,6 +114,22 @@ func amount() -> int:
 	return player.amount() + int(player.m("amt:" + id))
 
 
+## 투사체 묶기 (2026-12-12 사용자: "금서랑 비전화살도 엄청 많아", 폰 22fps · 투사체 188):
+## 원래 발 수 raw 를 old_div 로 나눠 쏘던 것을 new_div 로 더 묶는다. 쏘는 수는 ceil(raw / new_div),
+## 총 피해(= ceil(raw / old_div) * old_div 발 몫)는 그대로 두고 한 발 피해 배율로 옮긴다
+func pack_n(raw: float, new_div: float) -> int:
+	return maxi(1, ceili(raw / new_div))
+
+
+func pack_mult(raw: float, old_div: float, new_div: float) -> float:
+	return float(ceili(raw / old_div)) * old_div / float(pack_n(raw, new_div))
+
+
+## 묶여 세진 한 발은 조금 크게 보이게 (배율 2 -> x1.1, 6 -> x1.3, 최대 x1.4)
+func pack_scale(mult: float) -> float:
+	return minf(1.0 + 0.05 * maxf(mult - 1.0, 0.0), 1.4)
+
+
 ## 각성 전이면 a, 후면 b
 func aw(a: Variant, b: Variant) -> Variant:
 	return b if awakened else a

@@ -431,7 +431,7 @@ func _affix_death(e: Enemy) -> void:
 	if "volatile" in e.affixes:
 		var ad: Dictionary = AF.volatile
 		var r: float = ad.r_e if e.champ else ad.r
-		var t: float = ad.delay
+		var t: float = ad.delay * Game.tele_mult()
 		var dmg: float = e.dmg * float(ad.mult) * _shot_scale(e)
 		game.fx.telegraph(e.pos, r, t)
 		add_danger(e.pos, r, t + 0.15)
@@ -497,9 +497,10 @@ func _update_still(delta: float) -> void:
 		st[3] += 1
 		# hit_players 가 스테이지 배율을 곱하므로 여기서 나눠 둔다 (최대 체력 비율 그대로)
 		var dmg: float = p.max_hp * STILL_DMG * mult / maxf(_stage_dmg(), 0.01)
-		game.fx.telegraph(p.position, STILL_HIT_R, STILL_WARN)
-		add_danger(p.position, STILL_HIT_R, STILL_WARN + 0.15)
-		_blasts.append([p.position, STILL_HIT_R, STILL_WARN, dmg, "still", true])
+		var sw := STILL_WARN * Game.tele_mult()
+		game.fx.telegraph(p.position, STILL_HIT_R, sw)
+		add_danger(p.position, STILL_HIT_R, sw + 0.15)
+		_blasts.append([p.position, STILL_HIT_R, sw, dmg, "still", true])
 
 
 func _reviving(p: Player) -> bool:
@@ -789,7 +790,7 @@ func _ranged_ai(e: Enemy, target: Node2D, dir: Vector2, dist: float, delta: floa
 				# 바닥 공격: 대상 발밑에 예고 원 -> 잠시 뒤 터진다. 움직이면 피한다
 				if _blasts.size() < MAX_BLASTS:
 					var gr: float = rd.get("ground_r", 30.0)
-					var gt: float = rd.get("ground_t", 1.0)
+					var gt: float = float(rd.get("ground_t", 1.0)) * Game.tele_mult()
 					var at: Vector2 = target.position
 					# 같은 사람 발밑에 이미 바닥 공격 예고가 있으면 이번엔 쉰다 (여럿이 겹쳐 쫓아오지 않게)
 					for b: Array in _blasts:
@@ -895,9 +896,9 @@ func _dive_ai(e: Enemy, target: Node2D, dist: float, spd: float, delta: float) -
 					return spd
 				_diving += 1
 				e.charge_state = 1
-				e.charge_t = 0.8
+				e.charge_t = 0.8 * Game.tele_mult()
 				e.tgt = target.position
-				game.fx.telegraph(e.tgt, r, 0.8 + 0.18)
+				game.fx.telegraph(e.tgt, r, e.charge_t + 0.18)
 		1:
 			e.charge_t -= delta
 			e.lift = move_toward(e.lift, 18.0, 40.0 * delta)
@@ -955,6 +956,9 @@ func hit_players(pos: Vector2, r: float, amount: float, tag := "", status := "",
 ## elem: 속성 (Elem). proc 가 true 면 상태이상을 걸고 반응을 일으킨다.
 ## 지속 피해(화상·중독·출혈 틱)와 반응 피해는 proc=false 로 불러 연쇄를 막는다.
 ## 피해 주기. src(때린 사람)가 내가 아니면 그 사이 이펙트(반응·숫자·처치 터짐)를 내 화면에서 옅게 한다 (Fx.other)
+const KNOCK_MAX := 260.0
+
+
 func damage(e: Enemy, amount: float, from_pos := Vector2.INF, knock := 0.0, crit := false, dot := false, src: Node2D = null, elem := "", proc := true) -> void:
 	var keep: bool = game.fx.other
 	var keep_peer: int = game.fx.src_peer
@@ -1019,6 +1023,10 @@ func _damage(e: Enemy, amount: float, from_pos := Vector2.INF, knock := 0.0, cri
 		e.flash = 0.12 if _big(e) or e.ai != null else 0.08
 	if knock > 0.0 and from_pos != Vector2.INF and not e.elite and "iron" not in e.affixes:
 		e.knock += (e.pos - from_pos).normalized() * knock
+		# 2026-12-12 (사용자: "갑자기 적들이 엄청 뒤로 튕겨져 나가는 이유는 뭘까?", "화염탄 중복 효과 아닐까?"):
+		# 화염구 폭발 + 감전된 적마다 터지는 과부하(160)가 한 적에 여러 번 겹쳐 밀림이 끝없이 쌓였다 (측정 최대 4063 = 수천 px).
+		# 쌓여도 KNOCK_MAX 까지만 (약 50px 밀림)
+		e.knock = e.knock.limit_length(KNOCK_MAX)
 	game.fx.damage_number(e.pos + Vector2(0, -e.radius * 2.0), amount, crit, dot, elem)
 	if proc and elem != "" and e.hp > 0.0:
 		_apply_status(e, elem, amount, knock, src)
@@ -1047,7 +1055,7 @@ func _kill(e: Enemy) -> void:
 	if e.def.has("death_blast") and _blasts.size() < MAX_BLASTS:
 		var db: Dictionary = e.def.death_blast
 		var br: float = db.r
-		var bt: float = db.delay
+		var bt: float = float(db.delay) * Game.tele_mult()
 		game.fx.telegraph_soft(e.pos, br, bt)
 		add_danger(e.pos, br, bt + 0.15)
 		# 몸을 남겨 부풀게 한다 (2026-12-09, 사용자: "부푼 시체는 터지는 모습을 리얼하게"). 협동은 적 그림처럼 동기화된다
@@ -1652,7 +1660,7 @@ func _shoot(pos: Vector2, vel: Vector2, dmg: float, status: String, look := "fro
 		"dark":
 			s.scale = Vector2.ONE * 1.6
 			s.self_modulate = Color(1.6, 0.5, 2.0)
-			life = 4.6 # 느린 구슬 (55px/s) 이 사거리 끝까지 가게
+			life = 2.0 # 구슬 130px/s 로 사거리(190) 조금 넘게 (예전 55px/s · 4.6초)
 	if SHOT_LOOKS.has(look):
 		var lk: Array = SHOT_LOOKS[look]
 		var arr: Array[Texture2D] = _look_tex.get(look, [] as Array[Texture2D])

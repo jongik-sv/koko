@@ -269,6 +269,7 @@ func apply_buff(id: String, t: float, values: Dictionary) -> void:
 ## HUD 에 보여 줄 버프·디버프: id -> [이름, 설명, 아이콘, 디버프인가]. 몇 분의 1초마다 다시 걸리는 오라(찬송·종·낫)는 빼고
 ## 시간이 정해진 것만. 줄에는 아이콘과 남은 초만, 이름·설명은 마우스를 올리거나 누르면 (2026-12-09, 사용자 요청)
 const BUFF_SHOW := {
+	"shrine_life": ["생명의 사당", "초당 체력 2% 회복", "res://assets/sprites/icons/stat_hp.png", false],
 	"shrine_gale": ["질풍의 사당", "공격 속도 +30%", "res://assets/sprites/icons/status_shock_s.png", false],
 	"shrine_might": ["용맹의 사당", "피해 +25%", "res://assets/sprites/icons/status_physical_s.png", false],
 	"shrine_swift": ["질주의 사당", "이동 속도 +25%", "res://assets/sprites/icons/status_stagger_s.png", false],
@@ -329,7 +330,13 @@ func set_meta_mods(md: Dictionary) -> void:
 	revives_left = int(m("revive"))
 	recalc()
 	hp = max_hp
-	for k: String in mods:
+	give_start_weapons(mods)
+
+
+## 특성의 '…을 들고 시작'(start:<무기>) 무기를 없으면 준다. 메뉴 성장 화면에서 찍을 때도 바로 (2026-12-12 사용자:
+## "특성 성장트리에서 정전기장을 배웠는데 뇌운을 들고 시작 이라고 되어 있는데 뇌운이 없는데" -> 판을 시작해야 들어와서 메뉴 스킬 탭에 안 보였다)
+func give_start_weapons(md: Dictionary) -> void:
+	for k: String in md:
 		if k.begins_with("start:"):
 			var wid := k.get_slice(":", 1)
 			if Upgrades.WEAPONS.has(wid) and not weapons.any(func(w: Weapon) -> bool: return w.id == wid) and weapons.size() < Upgrades.MAX_WEAPONS:
@@ -343,11 +350,7 @@ func refresh_mods(md: Variant = null) -> void:
 		meta_mods = md
 	mods = Equipment.merge(Equipment.merge(meta_mods, Upgrades.train_mods(train)), Equipment.mods_of(equip))
 	recalc()
-	for k: String in mods:
-		if k.begins_with("start:"):
-			var wid := k.get_slice(":", 1)
-			if Upgrades.WEAPONS.has(wid) and not weapons.any(func(w: Weapon) -> bool: return w.id == wid) and weapons.size() < Upgrades.MAX_WEAPONS:
-				add_weapon(wid)
+	give_start_weapons(mods)
 
 
 ## 장비 추가 옵션 '금화 획득'·'경험치' 의 소수 부분을 모아 둔다 (2026-12-08)
@@ -397,11 +400,24 @@ func magnet_radius() -> float:
 	return 44.0 * (1.0 + 0.25 * _p("attract") + buff("magnet") + m("magnet"))
 
 
+## 받는 피해 감소 상한: 직업·갑주 패시브·장비·단련(굳건함)·버프를 다 합쳐도 80% 까지 (100% 무적이 되지 않게)
+const ARMOR_CAP := 0.8
+
+
+## 받는 피해 감소를 어디서 얼마나 받는지 (스킬 트리 굳건함 설명용): 직업(기사 위기 2배 포함)·갑주 패시브·장비와 특성·단련·버프, 합(상한 전)
+func armor_parts() -> Dictionary:
+	var c: float = cdef.armor * (2.0 if class_id == "knight" and hp < max_hp * 0.3 else 1.0)
+	var tr: float = float(Upgrades.train_mods(train).get("armor", 0.0))
+	var out := {"class": c, "passive": 0.04 * _p("armor"), "gear": m("armor") - tr, "train": tr, "buff": buff("armor")}
+	out["raw"] = c + float(out.passive) + float(out.gear) + tr + float(out.buff)
+	return out
+
+
 func armor() -> float:
 	var a: float = cdef.armor
 	if class_id == "knight" and hp < max_hp * 0.3:
 		a *= 2.0
-	return minf(a + 0.04 * _p("armor") + buff("armor") + m("armor"), 0.8)
+	return minf(a + 0.04 * _p("armor") + buff("armor") + m("armor"), ARMOR_CAP)
 
 
 func crit_chance() -> float:
@@ -482,6 +498,12 @@ static func offline(cls: String, h: Dictionary) -> Player:
 		if not sk.is_empty():
 			p.add_weapon(str(sk[0]))
 	p.talents = Array(Save.cls(cls).nodes).duplicate()
+	# 판 안과 같게 장비·특성·성소·단련 효과를 합쳐 둔다 (2026-12-12 사용자: "받은 피해 감소 합계가 제대로 계산이 안된다":
+	# 예전엔 mods 가 비어 메뉴 스킬 트리의 굳건함·피해 감소 합계에 장비·단련이 빠지고 장비 칸이 음수로 나왔다)
+	p.equip = Equipment.rebuild_equip(Save.equipped_items(cls))
+	p.sanct_lo = Dictionary(Save.loadout(cls).get("sanct", {})).duplicate()
+	p.refresh_mods(Meta.mods_for(cls, {"nodes": p.talents, "sanct": p.sanct_lo}))
+	p.hp = p.max_hp
 	return p
 
 
@@ -513,16 +535,23 @@ func load_hero(h: Dictionary) -> bool:
 	return true
 
 
+var _zone_told := -1
+
+
 func add_xp(v: int) -> void:
 	if not alive:
 		return
 	# 장비 경험치 보너스 + 난이도별 보석 경험치 배율 (2026-12-08, 사용자: "보석 경험치도 난이도마다 다르게")
 	var bonus: float = m("xp") + float(Game.DIFFS[Game.difficulty].gem) - 1.0
-	if bonus != 0.0 and v > 0:
-		_xp_frac += v * bonus
-		var extra := floori(_xp_frac)
-		_xp_frac -= extra
-		v = maxi(v + extra, 0)
+	# 낮은 사냥터 감쇠 (Game.zone_xp_mult): 판마다 처음 깎일 때 한 번 알린다
+	var zm: float = game.zone_xp_mult(level) if game != null and v > 0 else 1.0
+	if zm < 1.0 and follow == null and _zone_told != game.stage_no:
+		_zone_told = game.stage_no
+		_tell(Loc.f("사냥터보다 레벨이 높아 경험치 %d%%만 받습니다 (적정 Lv %d)", [roundi(zm * 100.0), game.zone_level()]))
+	if (bonus != 0.0 or zm < 1.0) and v > 0:
+		_xp_frac += v * (1.0 + bonus) * zm
+		v = maxi(floori(_xp_frac), 0)
+		_xp_frac -= v
 	xp += v
 	while xp >= xp_next:
 		xp -= xp_next
@@ -613,7 +642,7 @@ func take_damage(amount: float) -> void:
 	# AI 동료는 장비·단련이 없어 등급 피해 배율(RANK_DMG)을 빼고, 등급마다 3배 더 덜 받는다 (사다리 시각 몫으로 피해가 더 오르므로)
 	# (2026-12-11, 사용자: "AI 파티원도 금방 죽어". 어려움 8 AI 기사: 등급 배율만 빼면 5분에 8번, ×1.5 더 빼도 5번 쓰러짐. 보통 8 은 0번)
 	if follow != null and game.has_method("rank_dmg"):
-		a /= game.rank_dmg() * (1.0 + 2.0 * game.ladder_rank())
+		a /= game.rank_dmg() * (1.0 + Game.AI_RANK_TAKE * mini(game.ladder_rank(), 1))
 	a *= 1.0 + (0.1 if st_shock_t > 0.0 else 0.0) + (0.15 if st_vuln_t > 0.0 else 0.0)
 	if shield > 0.0:
 		var absorbed := minf(shield, a)
@@ -731,8 +760,8 @@ func tick(delta: float) -> void:
 	if not alive:
 		return
 	# 장비 추가 옵션: 초당 최대 체력의 regen 만큼 회복 (숫자는 띄우지 않는다)
-	if m("regen") > 0.0 and hp < max_hp:
-		heal(max_hp * m("regen") * delta, false)
+	if m("regen") + buff("regen") > 0.0 and hp < max_hp:
+		heal(max_hp * (m("regen") + buff("regen")) * delta, false)
 	_hurt_sfx_cd -= delta
 	invuln_t = maxf(invuln_t - delta, 0.0)
 	taunt_t = maxf(taunt_t - delta, 0.0)
@@ -1712,7 +1741,12 @@ func _bot_input(delta: float) -> Vector2:
 		if _tmp.size() >= (7 if ai else 5) and blink_cd <= 0.0:
 			blink(away.normalized() * BLINK_DIST)
 		return (away.normalized() + away.normalized().orthogonal() * 0.6 + _bot_dir * 0.2 + lead * 1.2).limit_length(1.0)
-	var gem: Variant = game.pickups.nearest_gem(position, 300.0, follow != null) # AI 동료는 상자를 찾아가지 않는다
+	# AI 동료는 다쳤을 때 물약만 찾아간다 (보석·자석·금화·상자는 사람 몫, 2026-12-12 "AI 팀원들은 포션만 먹게")
+	var gem: Variant = null
+	if follow == null:
+		gem = game.pickups.nearest_gem(position, 300.0)
+	elif hp < max_hp * 0.8:
+		gem = game.pickups.nearest_gem(position, 300.0, true)
 	if follow != null and is_instance_valid(follow):
 		# AI 파티원: 보석은 따라다니는 사람 근처 것만 줍고, 할 일이 없으면 그 사람 곁(자리 하나씩)으로
 		if gem != null and (gem as Vector2).distance_to(follow.position) > FOLLOW_FAR * 0.8:

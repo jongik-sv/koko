@@ -22,6 +22,7 @@ var _warn_tw: Tween
 var _warn_armed := false # 난이도를 낮췄다고 알린 뒤 한 번 더 누르면 출발
 var _want_diff := 1 # 고른 난이도 (잠긴 스테이지로 옮기면 Game.difficulty 만 낮추고, 다시 열린 곳으로 가면 돌아온다)
 var _ai_btns: Array[Button] = [] # AI 파티원 수 (출발 화면)
+var _ai_label: Label # AI 파티원 안내 + 남은 파티 소환권
 var _solo_only: Array[Control] = [] # 협동 로비에서 열 때 숨기는 것 (난이도·시작 스테이지는 방장 로비에서 정한다)
 var _back_btn: Button
 var _lobby_mode := false
@@ -30,7 +31,9 @@ var _stage_root: Control
 var _picker: StagePicker
 var _stage_cls := ""
 var _stage_cls_label: Label
+var _name_edit: LineEdit # 캐릭터 이름 (직업마다)
 var _stage_diff_label: Label
+var _ground: GroundSelect # 사냥터 고르기 (직업 → 사냥터 → 스테이지, 2026-12-12)
 ## 시작 스킬 지정 (2026-12-08): 중간 스테이지 시작 때 쌓인 레벨업 카드를 고르지 않고 이 순서로 채운다
 
 
@@ -160,6 +163,12 @@ func _ready() -> void:
 	_root.add_child(bb)
 	_root.hide()
 	_build_stage_page()
+	_ground = GroundSelect.new()
+	add_child(_ground)
+	_ground.picked.connect(func(_id: String) -> void: _open_stage_page(_stage_cls))
+	_ground.back.connect(func() -> void:
+		_ground.hide()
+		_root.show())
 
 
 ## 둘째 장: 스테이지 지도 (깬 스테이지 + 다음 하나에서 시작)
@@ -199,6 +208,30 @@ func _build_stage_page() -> void:
 	_stage_cls_label = _label(_stage_root, 10, Color.WHITE)
 	_stage_cls_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_place(_stage_cls_label, Control.PRESET_TOP_RIGHT, Vector2(-190, 10), Vector2(176, 14))
+	# 캐릭터 이름 (2026-12-12 사용자: "캐릭터명도 자기가 정하도록 하자. 그래서 파티창에 표시되도록 하자")
+	_name_edit = LineEdit.new()
+	_name_edit.max_length = Save.NAME_MAX
+	_name_edit.placeholder_text = Loc.t("캐릭터 이름 (비우면 직업 이름)")
+	_name_edit.add_theme_font_size_override("font_size", 9)
+	_name_edit.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	for nst in ["normal", "focus"]:
+		var nsb := StyleBoxFlat.new()
+		nsb.bg_color = Color(0.08, 0.07, 0.14, 0.95)
+		nsb.border_color = Color(0.55, 0.85, 1.0) if nst == "focus" else Color(0.35, 0.33, 0.5)
+		nsb.set_border_width_all(1)
+		nsb.set_corner_radius_all(4)
+		nsb.content_margin_left = 6
+		nsb.content_margin_right = 6
+		_name_edit.add_theme_stylebox_override(nst, nsb)
+	# 오른쪽 아래 (2026-12-12 사용자: 오른쪽 위에 두니 난이도 단추와 "겹쳤어")
+	_place(_name_edit, Control.PRESET_BOTTOM_RIGHT, Vector2(-150, -30), Vector2(140, 20))
+	var nl := _label(_stage_root, 9, Color(0.7, 0.68, 0.8))
+	nl.text = Loc.t("캐릭터 이름")
+	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_place(nl, Control.PRESET_BOTTOM_RIGHT, Vector2(-150, -44), Vector2(140, 12))
+	_name_edit.text_changed.connect(func(t: String) -> void: Save.set_char_name(_stage_cls, t))
+	_name_edit.text_submitted.connect(func(_t: String) -> void: _name_edit.release_focus())
+	_stage_root.add_child(_name_edit)
 	# 난이도 (왼쪽 위: 효과·잠금 설명, 오른쪽 위: 버튼). 별: 쉬움·보통으로 깨면 어려움, 어려움으로 깨면 매우 어려움
 	_stage_diff_label = _label(_stage_root, 9, Color(0.7, 0.68, 0.8))
 	_place(_stage_diff_label, Control.PRESET_TOP_LEFT, Vector2(10, 10), Vector2(200, 12))
@@ -228,7 +261,7 @@ func _build_stage_page() -> void:
 		_warn(Loc.f("%d스테이지는 아직 잠겨 있습니다\n%d스테이지를 먼저 깨면 열립니다", [n, _picker.max_open])))
 	# AI 파티원: 실제 사람 없이 나를 따라다니며 함께 싸운다 (적도 인원만큼 강해진다)
 	var al := _label(_stage_root, 9, Color(0.7, 0.68, 0.8))
-	al.text = Loc.t("AI 파티원 (따라다니며 함께 싸움, 적도 그만큼 강해짐)")
+	_ai_label = al
 	al.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_place(al, Control.PRESET_CENTER_BOTTOM, Vector2(-150, -100), Vector2(300, 12))
 	Game.ai_party = clampi(int(Save.data.get("ai_party", Game.ai_party)), 0, 3)
@@ -278,18 +311,45 @@ func _open_stage_page(cls: String) -> void:
 	_stage_cls_label.text = Loc.f("직업  %s  Lv %d · 스킬 포인트 %d", [d.name, Save.hero_level(cls), Save.points_left(cls)])
 	_refresh_diff()
 	_stage_cls_label.label_settings.font_color = d.color
+	_name_edit.text = Save.char_name(cls)
+	_set_ai(Game.ai_party, false) # 남은 파티 소환권 다시 보여 주기
 	if _picker != null:
 		_picker.hero_lv = Save.hero_level(cls)
 	_root.hide()
 	_stage_root.show()
 	_picker.stars = Save.all_stars()
 	_picker.setup(Save.best_stage(), Save.max_start_stage(), Game.start_stage)
+	# 2026-12-12 (사용자: "게임 시작하러 들어가면 도전 할 수 있는 최고 스테이지를 자동 선택하게 해줘"):
+	# 이 직업이 지금 할 수 있는 가장 높은 사다리 칸(난이도 x 10 + 스테이지)을 고른다
+	var best := _best_rung()
+	_picker.setup(Save.best_stage(), Save.max_start_stage(), best.x)
+	_want_diff = best.y
 	_refresh_diff()
+
+
+## 고를 수 있는 스테이지 중 (그 스테이지에서 열린 가장 높은 난이도) 사다리 칸이 가장 높은 곳: (스테이지, 난이도)
+func _best_rung() -> Vector2i:
+	var out := Vector2i(1, 0)
+	var top := -1
+	for n in range(1, _picker.max_open + 1):
+		var d := _max_diff(n)
+		if d * 10 + n > top:
+			top = d * 10 + n
+			out = Vector2i(n, d)
+	return out
 
 
 func _stage_back() -> void:
 	_stage_root.hide()
-	_root.show()
+	_open_ground(_stage_cls)
+
+
+## 사냥터 고르기 열기 (스테이지 지도에서 돌아올 때도)
+func _open_ground(cls: String) -> void:
+	_stage_cls = cls
+	var d: Dictionary = ClassDefs.DEFS[cls]
+	_root.hide()
+	_ground.open_for(Loc.f("직업  %s  Lv %d", [d.name, Save.hero_level(cls)]), d.color, Save.hero_level(cls))
 
 
 ## 사다리 잠금 + 이 직업 캐릭터 레벨 제한
@@ -322,6 +382,10 @@ func _go_back() -> void:
 	if _stage_root != null and _stage_root.visible:
 		_stage_back()
 		return
+	if _ground != null and _ground.visible:
+		_ground.hide()
+		_root.show()
+		return
 	_open = false
 	_root.hide()
 	back.emit()
@@ -343,7 +407,13 @@ func _style_group(btns: Array[Button], sel: int, colors: Array) -> void:
 
 
 func _set_ai(i: int, save := true) -> void:
+	if Save.tickets() <= 0:
+		i = 0 # 파티 소환권이 없으면 AI 파티원을 못 부른다
 	Game.ai_party = i
+	if _ai_label != null:
+		_ai_label.text = Loc.f("AI 파티원 (적도 그만큼 강해짐) · 판마다 파티 소환권 1장, 남은 %d장", Save.tickets())
+	for k in _ai_btns.size():
+		_ai_btns[k].disabled = k > 0 and Save.tickets() <= 0
 	_style_group(_ai_btns, i, [Color(0.75, 0.72, 0.85), Color(0.45, 1.0, 0.8), Color(0.45, 1.0, 0.8), Color(0.45, 1.0, 0.8)])
 	if save:
 		Save.data["ai_party"] = i
@@ -485,10 +555,10 @@ func _select(i: int) -> void:
 
 
 func _pick(i: int) -> void:
-	if not _open or (_stage_root != null and _stage_root.visible):
+	if not _open or (_stage_root != null and _stage_root.visible) or (_ground != null and _ground.visible):
 		return
 	if not _lobby_mode:
-		_open_stage_page(ClassDefs.ORDER[i])
+		_open_ground(ClassDefs.ORDER[i])
 		return
 	_open = false
 	_root.hide()
@@ -496,7 +566,7 @@ func _pick(i: int) -> void:
 
 
 func _unhandled_input(ev: InputEvent) -> void:
-	if not _open:
+	if not _open or (_ground != null and _ground.visible): # 사냥터 화면은 제 입력을 스스로 받는다
 		return
 	if _stage_root != null and _stage_root.visible:
 		# 스테이지 지도: ←→ 는 지도가 받는다

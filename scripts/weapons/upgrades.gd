@@ -441,8 +441,21 @@ static func node_detail(player: Node2D, kind: String, id: String, w: Weapon) -> 
 			var label := str(def.desc).substr(0, str(def.desc).rfind(" "))
 			var sign := "-" if def.mod == "armor" else "+"
 			return {"about": Loc.f("빌드가 다 찬 뒤 포인트를 쓰는 자리. 한 번 찍을 때마다 %s 이 영구히 %s%s%% (끝없이 찍을 수 있음).", [label, sign, _num(v)]),
-				"now": Loc.f("지금: %s %s%s%% (%d번)", [label, sign, _num(v * n), n]), "next": Loc.f("다음: %s %s%s%%", [label, sign, _num(v * (n + 1))]), "note": ""}
+				"now": Loc.f("지금: %s %s%s%% (%d번)", [label, sign, _num(v * n), n]),
+				"next": Loc.f("다음: %s %s%s%%", [label, sign, _num(v * (n + 1))]),
+				# 받는 피해 감소는 직업·갑주·장비·단련·버프를 다 합쳐 80% 까지만 (Player.armor). 넘친 몫은 버려지므로 알려 준다
+				"note": _armor_note(player) if def.mod == "armor" else ""}
 	return {}
+
+
+## 굳건함 설명 밑줄: 받는 피해 감소가 어디서 얼마나 오는지와 상한 (2026-12-12 사용자: 굳건함 0번인데 "실제 -80%" 가 "이게 몇%란 말이야?")
+static func _armor_note(player: Node2D) -> String:
+	var pa: Dictionary = player.armor_parts()
+	var pc := func(k: String) -> int: return roundi(float(pa[k]) * 100.0)
+	var raw: int = pc.call("raw")
+	var cap := roundi(Player.ARMOR_CAP * 100.0)
+	var head := Loc.f("받는 피해 감소 합계 -%d%%", raw) + (Loc.f(" → 상한 %d%%만 적용 (굳건함을 더 찍어도 그대로)", cap) if raw >= cap else Loc.f(" (상한 %d%%)", cap))
+	return head + "\n" + Loc.f("= 직업 %d + 갑주 패시브 %d + 장비·특성 %d + 굳건함 %d + 버프 %d", [pc.call("class"), pc.call("passive"), pc.call("gear"), pc.call("train"), pc.call("buff")])
 
 
 ## 트리 화면 전체 (방장·혼자가 계산해 참가자에게 보낸다). 순서: 직업 스킬 4 → 공용 스킬 7 → 패시브 10 → 단련 5.
@@ -478,7 +491,13 @@ static func tree_nodes(player: Node2D) -> Array:
 			"detail": node_detail(player, "passive", id, null)})
 	for id: String in TRAIN:
 		var def: Dictionary = TRAIN[id]
-		out.append({"kind": "train", "id": id, "group": "train", "name": def.name, "desc": def.desc + Loc.t(" (끝없이 찍을 수 있음)"), "stats": "",
+		var tdesc: String = def.desc + Loc.t(" (끝없이 찍을 수 있음)")
+		if def.mod == "armor":
+			# 굳건함: 받는 피해 감소는 다 합쳐 상한까지만 (넘친 포인트는 버려진다)
+			var ar: float = player.armor()
+			tdesc = def.desc + Loc.f(" · 받는 피해 감소 합계 -%d%% (상한 %d%%)", [roundi(ar * 100.0), roundi(Player.ARMOR_CAP * 100.0)]) + \
+				(Loc.t(" (상한 도달: 더 찍어도 그대로)") if ar >= Player.ARMOR_CAP - 0.0001 else "")
+		out.append({"kind": "train", "id": id, "group": "train", "name": def.name, "desc": tdesc, "stats": "",
 			"color": def.color, "icon": def.icon, "cur": int(player.train.get(id, 0)), "bonus": 0, "max": 0,
 			"req": [TRAIN_REQ, ""], "lock": lock_reason(player, "train", id), "elem": "",
 			"detail": node_detail(player, "train", id, null)})

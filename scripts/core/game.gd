@@ -65,10 +65,14 @@ const CATCHUP_AWAKEN := [0, 0, 0, 0, 0, 0, 1, 1, 2, 2]
 ## 보통 10 끝 64, 어려움 끝 68·72·75·78·81·83·86·89·91·94, 매우 어려움 끝 97·99·102·104·106·108·110·112·114·115.
 ## 각 칸 시작 레벨 = 앞 칸 끝 레벨
 const LADDER_LEVEL := [64, 68, 72, 75, 78, 81, 83, 86, 89, 91, 94, 97, 99, 102, 104, 106, 108, 110, 112, 114]
-const STAGE_LEN := 300.0
+## 스테이지 길이 (2026-12-12 사용자: "게임 시간을 3분으로 조정하자. 5분은 지루하다" -> 300 → 180초).
+## 판은 예전 5분 판을 그대로 줄인 것: 난이도·적 구성·엘리트 시각은 '예전 초'(PACE 배) 로 흐르고,
+## 처치 수가 줄어드는 몫만큼 보석·드롭·숙련 보상을 PACE 배로 준다. 시험: --stagelen=300 (예전 판)
+static var STAGE_LEN := 180.0
+static var PACE := 300.0 / 180.0
 ## 경기장: 화면(640×360) 2×2. 가장자리는 벽
 const ARENA := Rect2(-640.0, -360.0, 1280.0, 720.0)
-## 스테이지 안 엘리트: [분, 종류]. 5분(STAGE_LEN)이 되면 매 스테이지 보스가 나오고, 쓰러뜨려야 스테이지가 끝난다
+## 스테이지 안 엘리트: [예전 초, 종류] (실제 시각은 / PACE). 스테이지 끝(STAGE_LEN)이 되면 매 스테이지 보스가 나오고, 쓰러뜨려야 스테이지가 끝난다
 const ELITES := [[60.0, "skeleton_brute"], [120.0, "gargoyle_alpha"], [180.0, "skeleton_brute"], [240.0, "knight_elite"]]
 ## 스테이지 보스 순서 (6스테이지부터 다시 처음부터, 체력은 계속 오른다)
 const BOSS_ORDER := ["boss_treant", "boss_frost_witch", "boss_web_queen", "boss_cinder_colossus", "boss_bone_monarch"]
@@ -229,6 +233,13 @@ func _ready() -> void:
 			_boss_arg = a.get_slice("=", 1)
 		elif a == "--manual-shop":
 			_manual_shop = true
+		elif a == "--chests":
+			_test_chests = true
+		elif a.begins_with("--aitake="):
+			AI_RANK_TAKE = float(a.get_slice("=", 1))
+		elif a.begins_with("--stagelen="):
+			STAGE_LEN = float(a.get_slice("=", 1))
+			PACE = 300.0 / STAGE_LEN
 		elif a.begins_with("--hpgrow="):
 			hp_grow = float(a.get_slice("=", 1))
 		elif a.begins_with("--crowd="):
@@ -317,7 +328,8 @@ func _ready() -> void:
 		_quick_restart = false
 		start_run(last_class)
 	else:
-		class_ui.open(last_class)
+		# 메뉴 가방에서 고른 직업이 먼저 골라져 있게 (직업별 가방 2026-12-12)
+		class_ui.open(Save.cur() if not Save.disabled else last_class)
 
 
 ## 마우스 오른쪽 버튼 = 궁극기(키보드 Q), 순간이동 = Space / F / 패드 B (입력 맵에 한 번만 추가)
@@ -373,7 +385,27 @@ func _party_step(first: float, more: float) -> float:
 
 
 func party_dmg() -> float:
-	return _party_step(0.15, 0.05)
+	return _party_step(0.15, 0.05) * (1.0 + VH_AI_DMG * ai_allies() if ladder_rank() >= 2 else 1.0)
+
+
+## 매우 어려움: AI 동료 1명마다 적 피해 +VH_AI_DMG (2026-12-12 사용자: "지금 매우 어려움이 쉽다. 적의 데미지 조정을 해야겠어").
+## 측정(Lv 73 마법사, 매우 어려움 6, 분당 받은 피해 / 최대 체력): 혼자 6.0, AI 3명과 0.2~1.7. 동료가 맞아 주고 치유해서
+## 혼자일 때만 셌다 -> 혼자는 그대로 두고 AI 동료가 있을 때만 올린다
+const VH_AI_DMG := 0.4
+## AI 동료가 받는 피해: 피해 / (등급 배율 × (1 + 이 값 × min(단계, 1))). 시험: --aitake=
+## 2026-12-12 사용자: "동료가 무적 모드인것 같아". 예전엔 매우 어려움에서 단계 2 를 곱해 1/16 (Lv 83 마법사 실제 저장, 매우 어려움 3,
+## 2분: AI 받은 피해 기사 0·종지기 0·사제 29). 어려움(1/5.25)은 그대로 두고 매우 어려움을 1/9.6 으로: 같은 시험 AI 최저 체력 27~92%, 쓰러짐 0
+static var AI_RANK_TAKE := 2.0
+## 시험: 깬 판에서도 보물 상자를 떨군다 (--chests)
+var _test_chests := false
+
+
+func ai_allies() -> int:
+	var n := 0
+	for p in players:
+		if p.follow != null:
+			n += 1
+	return n
 
 
 func party_tough() -> float:
@@ -390,6 +422,29 @@ func party_hp_n(boss := false) -> float:
 	for p in players:
 		n += (0.0 if boss else AI_POWER) if p.follow != null else 1.0
 	return maxf(n, 1.0)
+
+
+## 사냥터 적정 레벨: 칸(rung 1~30)을 끝낼 때 레벨. 보통 1~4 는 3분 판 무적 봇(마법사) 측정 14·24·31·37 (2026-12-12),
+## 5~10 은 보통 10 끝 64 까지 이은 값, 어려움·매우 어려움은 LADDER_LEVEL 의 끝 레벨 (위 측정)
+const ZONE_LEVEL := [14, 24, 31, 37, 42, 47, 52, 56, 60, 64,
+	68, 72, 75, 78, 81, 83, 86, 89, 91, 94,
+	97, 99, 102, 104, 106, 108, 110, 112, 114, 115]
+## 고레벨이 낮은 사냥터에서 잡으면 보석 경험치를 덜 받는다 (2026-12-12 사용자: "고레벨이 저레벨 사냥터에서 잡으면 경험치가 적게 들어오게 하자").
+## 적정 레벨 +5 까지는 그대로, 그 위로 1레벨마다 -10%, 가장 적게 10%. 마지막 칸(매우 어려움 10)은 더 갈 곳이 없으니 깎지 않는다
+const ZONE_GRACE := 5
+const ZONE_STEP := 0.1
+const ZONE_MIN := 0.1
+
+
+func zone_level() -> int:
+	return int(ZONE_LEVEL[clampi(rung(), 1, ZONE_LEVEL.size()) - 1])
+
+
+func zone_xp_mult(lv: int) -> float:
+	if rung() >= ZONE_LEVEL.size():
+		return 1.0
+	var over := lv - zone_level() - ZONE_GRACE
+	return 1.0 if over <= 0 else maxf(1.0 - over * ZONE_STEP, ZONE_MIN)
 
 
 func party_xp() -> float:
@@ -430,8 +485,9 @@ func rung() -> int:
 	return ladder_rank() * MAX_STAGE + clampi(stage_no, 1, MAX_STAGE)
 
 
+## 난이도 시계: 예전 5분 판의 초로 (PACE 배)
 func vtime() -> float:
-	return time + ladder_rank() * MAX_STAGE * STAGE_LEN
+	return (time + ladder_rank() * MAX_STAGE * STAGE_LEN) * PACE
 
 
 ## 10칸 뒤로는 칸마다 체력 ×1.03, 피해 ×1.02 (시각 몫 1 + vtime/300 이 따로 오른다)
@@ -441,8 +497,19 @@ func vtime() -> float:
 ## 실제 캐릭터(Lv 55, 장비·단련 카드)는 어려움 1 보스를 15초에 잡고 체력이 전혀 안 깎였다 → 등급마다 적 체력(보스 포함)·피해를 따로 크게 곱한다.
 ## [쉬움·보통, 어려움, 매우 어려움]
 ## 2026-12-11 사용자 (×4·×2.2 를 해 보고): "우와 지금은 너무 어려운데" → 어려움 체력 ×2.5·피해 ×1.6, 매우 어려움 ×6·×2.4
+## 바닥 예고 원(장판)이 터지기까지 시간 배율 [쉬움, 보통, 어려움, 매우 어려움]
+## (2026-12-12 사용자: "쉬움, 보통, 어려움, 매우 어려움 올라갈때마다 바닥에 장판이 빨리 터지도록 하자")
+const TELE_MULT := [1.15, 1.0, 0.85, 0.7]
+
+
+static func tele_mult() -> float:
+	return float(TELE_MULT[clampi(difficulty, 0, TELE_MULT.size() - 1)])
+
+
 const RANK_HP := [1.0, 2.5, 6.0]
-const RANK_DMG := [1.0, 1.6, 2.4]
+## 2026-12-12 사용자 ("매우 어려움 크게, 어려움도 조금"): 지금 장비로는 버거워서 태고 두세 개는 있어야 하게. 어려움 1.6 → 1.75, 매우 어려움 2.4 → 3.2
+## 측정 (마법사 Lv 79 실제 장비, AI 3, 매우 어려움 6, 분당 받은 피해 / 최대 체력): 3.5·0.8 → 4.1·1.7 (최저 체력 0%), 태고 3개(갑옷·바지·신발) 1.25·0.73
+const RANK_DMG := [1.0, 1.75, 3.2]
 
 
 ## 2026-12-12 사용자 (마법사 Lv 70, 어려움 10): "어려움이 거의 없었어". 어려움은 Lv 55~85 를 받는데 등급 안에서는 칸마다 ×1.03 뿐이라
@@ -495,7 +562,7 @@ func _start_online() -> void:
 		var id: int = ids[i]
 		var p := _spawn_player(id, Net.session.roster[id].class)
 		p.position = Vector2.RIGHT.rotated(TAU * i / ids.size()) * 30.0 if ids.size() > 1 else Vector2.ZERO
-		p.display_name = "%s (%s)" % [Net.session.roster[id].name, p.cdef.name]
+		p.display_name = Save.shown_name(str(Net.session.roster[id].name), p.class_id)
 	camera.position = local_player.position
 	camera.reset_smoothing()
 	hud.show()
@@ -627,6 +694,7 @@ func _coop_levelups(_delta: float) -> void:
 ## 직업을 고르면 판을 시작한다.
 func start_run(cls: String) -> void:
 	last_class = cls
+	Save.set_class(cls) # 판 안 가방·전리품은 이 직업 가방
 	if time <= 0.0:
 		time = (start_stage - 1) * STAGE_LEN
 	_begin_stage_at(time)
@@ -643,8 +711,15 @@ func start_run(cls: String) -> void:
 	_mark_stage_base()
 	_begin_run_clock()
 	_show_growth()
+	var km := Save.take_kit_msg()
+	if km != "":
+		hud.toast(km)
 	if stage_no > 1 and not _smoke:
 		_begin_pre_start()
+	elif local_player.level <= 1 and local_player.pending_levels > 0 and not _autoplay and not _smoke:
+		# 새 캐릭터: 시작 포인트(Save.START_POINTS)를 바로 찍게 스킬 트리를 연다 (2026-12-12, "처음에 5포인트는 줘야")
+		hud.toast(Loc.f("시작 스킬 포인트 %d · 스킬 트리에서 찍으세요 (K)", local_player.pending_levels))
+		open_tree.call_deferred()
 	print("[game] start stage=%s class=%s seed=%d autoplay=%s start=%.0f start_stage=%d fast=%.1f diff=%d" % [stage_id, cls, GameRng.run_seed, _autoplay, time, start_stage, fast, difficulty])
 
 
@@ -804,6 +879,8 @@ func _spawn_player(peer_id: int, cls: String) -> Player:
 	players.append(p)
 	if peer_id == multiplayer.get_unique_id() or (local_player == null and not _online):
 		local_player = p
+		if not _online:
+			p.display_name = Save.shown_name(Save.char_name(cls), cls) # 캐릭터 이름 (2026-12-12)
 	camera.position = p.position
 	camera.reset_smoothing()
 	return p
@@ -815,6 +892,10 @@ func _spawn_ai_party(my_cls: String) -> void:
 	if _online or _smoke or ai_party <= 0 or local_player == null:
 		return
 	var picks: Array = AI_ORDER.filter(func(c: String) -> bool: return c != my_cls)
+	# 파티 소환권: 판마다 1장으로 고른 인원(최대 3명)을 모두 부른다 (2026-12-12 사용자: "1장에 3명 다 소환하게 해줘")
+	if Save.use_tickets(1) < 1:
+		hud.toast(Loc.t("파티 소환권이 없어 AI 파티원을 부르지 못했습니다"))
+		return
 	for i in mini(ai_party, 3):
 		var cls: String = picks[i % picks.size()]
 		var b := _spawn_player(AI_BASE + i, cls)
@@ -949,12 +1030,13 @@ func _catch_up_chests(p: Player) -> void:
 		hud.toast(Loc.f("건너뛴 스테이지의 보물 상자: 강화 %d개", n))
 
 
-## no_ai: AI 동료는 빼고 (상자는 사람만 연다, 2026-12-10 사용자: "AI 동료들은 상자를 안먹게")
-func nearest_player(pos: Vector2, no_ai := false) -> Player:
+## no_ai: AI 동료는 빼고 (상자는 사람만 연다, 2026-12-10 사용자: "AI 동료들은 상자를 안먹게").
+## potion: AI 동료는 다쳤을 때만 (2026-12-12 사용자: "AI 팀원들은 포션만 먹게 해야해": 보석·자석·금화·상자는 사람만)
+func nearest_player(pos: Vector2, no_ai := false, potion := false) -> Player:
 	var best: Player = null
 	var bd := INF
 	for p in players:
-		if p.alive and not (no_ai and p.follow != null):
+		if p.alive and not (p.follow != null and (no_ai or (potion and p.hp >= p.max_hp))):
 			var d := p.position.distance_squared_to(pos)
 			if d < bd:
 				bd = d
@@ -993,7 +1075,19 @@ func alive_count() -> int:
 
 # ---------------------------------------------------------------- 한 틱
 
+## 진단 (hud._perf_line): 게임 계산에 쓴 시간과 횟수
+var perf_logic_us := 0
+var perf_ticks := 0
+
+
 func _physics_process(delta: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	_physics_body(delta)
+	perf_logic_us += Time.get_ticks_usec() - t0
+	perf_ticks += 1
+
+
+func _physics_body(delta: float) -> void:
 	if get_tree().paused or state != State.RUNNING:
 		return
 	if _smoke:
@@ -1270,10 +1364,11 @@ func _begin_stage_at(t: float) -> void:
 	stage_no = int(t / STAGE_LEN) + 1
 	stage_start = (stage_no - 1) * STAGE_LEN
 	_event_i = 0
-	while _event_i < ELITES.size() and float(ELITES[_event_i][0]) <= t - stage_start:
+	while _event_i < ELITES.size() and float(ELITES[_event_i][0]) <= (t - stage_start) * PACE:
 		_event_i += 1
-	# 포위 무리는 반 분마다 (30초, 1분 30초 ...): 정각의 엘리트와 겹치지 않게
-	_next_ring = stage_start + 30.0 + maxf(ceilf((t - stage_start - 30.0) / 60.0), 0.0) * 60.0
+	# 포위 무리는 예전 반 분마다 (30초, 1분 30초 ... 를 PACE 로 줄여서): 엘리트와 겹치지 않게
+	var ring := 60.0 / PACE
+	_next_ring = stage_start + ring * 0.5 + maxf(ceilf((t - stage_start - ring * 0.5) / ring), 0.0) * ring
 	_stage_kills0 = kills
 	_boss_up = t - stage_start >= STAGE_LEN
 	_mark_stage_base()
@@ -1305,7 +1400,7 @@ func _director(delta: float) -> void:
 	_overflow = maxf(want / ALIVE_CAP, 1.0)
 	rate /= _overflow
 	# 스테이지 처음 90초는 상한이 40% → 100% 로 오른다 (정비 뒤 숨 돌릴 틈)
-	var ramp := clampf((0.75 if stage_no == 1 else 0.4) + stage_t() / 150.0, 0.4, 1.0) # 1스테이지는 정비 뒤가 아니라 처음부터 붐빈다
+	var ramp := clampf((0.75 if stage_no == 1 else 0.4) + stage_t() * PACE / 150.0, 0.4, 1.0) # 1스테이지는 정비 뒤가 아니라 처음부터 붐빈다
 	var max_alive := int(minf(want, ALIVE_CAP) * ramp * (BOSS_FIGHT_CAP if _boss_up else 1.0))
 	_spawn_acc += rate * delta
 	while _spawn_acc >= 1.0:
@@ -1316,14 +1411,14 @@ func _director(delta: float) -> void:
 		_spawn_one(_pick_kind(), _spawn_pos())
 	var st := stage_t()
 	if time >= _next_ring:
-		_next_ring += 60.0
+		_next_ring += 60.0 / PACE
 		var count := mini(8 + 2 * mini(rung(), 15), int(ALIVE_CAP) + 10 - enemies.active.size())
 		if count >= 4:
 			for k in count:
 				_spawn_one(stage.ring_kind, _ring_pos(TAU * k / count, 0.85))
 			hud.toast(Loc.t("박쥐 떼가 몰려옵니다!"))
 	# 엘리트: 1·2·3·4분. 보스 스테이지는 4분에 보스
-	while _event_i < ELITES.size() and st >= float(ELITES[_event_i][0]):
+	while _event_i < ELITES.size() and st * PACE >= float(ELITES[_event_i][0]):
 		var kind: String = ELITES[_event_i][1]
 		if stage_no == 1 and kind == "knight_elite":
 			kind = "gargoyle_alpha" # 암흑 기사 대장은 2스테이지부터 (예전 판에서도 10분에 처음)
@@ -1380,7 +1475,7 @@ func _spawn_one(kind: String, pos: Vector2) -> void:
 func _pick_kind() -> String:
 	# 사다리: 어려움 이상은 늘 마지막 구성(암흑 기사 분대 등). 측정(기사 Lv 39, 짝 시드): 실제 스테이지 구성을 따르면
 	# 어려움 1 이 박쥐·그림자라 받는 피해가 보통 10 의 절반(1150 vs 2000/분)이었다
-	var mt := minf(rung() - 1, 3) * STAGE_LEN + minf(stage_t(), STAGE_LEN - 1.0)
+	var mt := minf(rung() - 1, 3) * 300.0 + minf(stage_t() * PACE, 299.0) # stage.spawns 는 예전 5분 스테이지 초
 	var total := 0.0
 	var cand: Array = []
 	# 6스테이지부터 원거리 적 몫을 늘린다 (스테이지마다 +25%: 10스테이지 2.25배)
@@ -1581,8 +1676,10 @@ func _shop_state_for(p: Player) -> Dictionary:
 
 func _stats_text(p: Player) -> String:
 	var eq := Equipment.describe_mods(Equipment.mods_of(p.equip))
-	return Loc.f("Lv %d  체력 %d  피해 +%d%%  치명타 %d%%  방어 %d%%%s", [p.level, int(p.max_hp), int(p.m("might") * 100.0),
-		int(p.crit_chance() * 100.0), int(p.armor() * 100.0), (Loc.t("\n장비: ") + eq) if eq != "" else ""])
+	var pw := Power.of_player(p)
+	return Loc.f("Lv %d  전투력 %s  공격력 %s  방어력 %s  체력 %d  치명타 %d%%%s", [p.level, Power.fmt(int(pw.power)),
+		Power.fmt(int(pw.atk)), Power.fmt(int(pw.def)), int(p.max_hp), int(p.crit_chance() * 100.0),
+		(Loc.t("\n장비: ") + eq) if eq != "" else ""])
 
 
 ## 정비 화면의 버튼 (참가자는 방장에게 보낸다)
@@ -1649,7 +1746,7 @@ func _bot_shop(p: Player) -> void:
 func _sync_bag(st: Dictionary) -> void:
 	if _smoke:
 		return
-	Save.sync_run(Array(st.get("bought", [])), Array(st.get("sold", [])), st.get("equip", {}) if st.get("equip", {}) is Dictionary else {})
+	Save.sync_run(Array(st.get("bought", [])), Array(st.get("sold", [])), st.get("equip", {}) if st.get("equip", {}) is Dictionary else {}, local_player.class_id if local_player != null else "")
 
 
 func _check_shop_ready() -> void:
@@ -1665,7 +1762,7 @@ func _next_stage() -> void:
 	stage_no += 1
 	stage_start = time
 	_event_i = 0
-	_next_ring = stage_start + 30.0
+	_next_ring = stage_start + 30.0 / PACE
 	_stage_kills0 = kills
 	_mark_stage_base()
 	_stage_ending = false
@@ -1685,7 +1782,7 @@ func _next_stage() -> void:
 	if _online:
 		Net.shop_close.rpc()
 	state = State.RUNNING
-	hud.toast((Loc.t("마지막 스테이지 %d!  5분에 최종 보스") if stage_no >= MAX_STAGE else Loc.t("스테이지 %d 시작!  5분에 보스")) % stage_no)
+	hud.toast((Loc.t("마지막 스테이지 %d!  3분에 최종 보스") if stage_no >= MAX_STAGE else Loc.t("스테이지 %d 시작!  3분에 보스")) % stage_no)
 	print("[game] stage %d start t=%.0f" % [stage_no, time])
 
 
@@ -1749,7 +1846,7 @@ var _last_loot := {} # 이번 스테이지 보스 전리품 (정비 화면 안�
 
 
 func on_boss_loot(item: Dictionary) -> void:
-	var it := Save.add_loot(item)
+	var it := Save.add_loot(item, local_player.class_id if local_player != null else "")
 	if it.is_empty():
 		return
 	var t := Equipment.tier_of(it)
@@ -1967,12 +2064,25 @@ func _grant_stage_rewards(st_no := -1) -> String:
 	var lv_from := int(Save.cls(local_player.class_id).level)
 	_stage_best_new = not Save.disabled and st_no > int(Save.data.stats.get("best_stage", 0))
 	_save_hero()
-	var line := _add_run_reward(Save.grant(local_player.class_id, dt, dk, dg, false, false, time - _run_t0, st_no, DIFFS[difficulty].xp))
+	var line := _add_run_reward(Save.grant(local_player.class_id, dt * PACE, roundi(dk * PACE), dg, false, false, time - _run_t0, st_no, DIFFS[difficulty].xp))
 	_stage_grant = [int(Save.last_grant[0]), int(Save.last_grant[1]), lv_from] if line != "" else [0, 0, lv_from]
 	return line
 
 
 # ---------------------------------------------------------------- 처치, 드롭
+
+## 이미 깬 판인지: 이 스테이지를 지금 난이도 이상으로 깬 별이 있으면 (협동은 방장 별, 모든 기기가 같은 답을 내게).
+## 깬 판에서는 보물 상자(스킬 포인트 +1 · 금화 +20 · 각성)를 떨구지 않는다
+## (2026-12-12 사용자: "깬판에서는 더이상 스킬 상자를 안줘야 겠다": 같은 판을 되풀이해 스킬 포인트를 모으지 못하게).
+## 판 안에서 처음 깬 스테이지는 다음에 다시 할 때부터 깬 판이 된다 (보스 상자는 클리어 기록 전에 떨어진다)
+func stage_was_cleared() -> bool:
+	# 매우 어려움 10 도 깬 뒤에는 상자 없음 (2026-12-12 사용자: "매우 어려움 10에서는 계속 드롭되게 하자" 였다가
+	# "매우어려움 10단계도 상자 중복으로 안나오게 해줘")
+	if _test_chests:
+		return false
+	var stars: Array = Net.lobby.get("stars", []) if _online else Save.all_stars()
+	return stage_no >= 1 and stage_no <= stars.size() and int(stars[stage_no - 1]) >= difficulty + 1
+
 
 func _on_enemy_killed(pos: Vector2, kind: String, xp: int, elite: bool) -> void:
 	kills += 1
@@ -2000,23 +2110,26 @@ func _on_enemy_killed(pos: Vector2, kind: String, xp: int, elite: bool) -> void:
 				on_boss_loot(loot)
 			else:
 				Net.boss_loot.rpc_id(p.peer_id, loot)
-		pickups.drop("chest", pos)
+		if not stage_was_cleared():
+			pickups.drop("chest", pos)
 		for k in 12:
 			pickups.drop("xp", pos + Vector2.RIGHT.rotated(TAU * k / 12.0) * 24.0, 40)
 		return
 	if elite or def.get("chest", false):
-		pickups.drop("chest", pos)
+		var chest := not stage_was_cleared()
+		if chest:
+			pickups.drop("chest", pos)
 		var gems := 8 if elite else 3
 		for k in gems:
 			pickups.drop("xp", pos + Vector2.RIGHT.rotated(TAU * k / gems) * 18.0, 25 if elite else 10)
-		hud.toast(Loc.f("%s 처치! 보물 상자를 여세요", def.name))
+		hud.toast(Loc.f("%s 처치! 보물 상자를 여세요", def.name) if chest else Loc.f("%s 처치!", def.name))
 		print("[game] %s killed t=%.0f" % [kind, time])
 		fx.shake(6.0 if elite else 3.0)
 		return
-	# 적이 적은 몫(_overflow)만큼 보석과 드롭을 키운다
+	# 적이 적은 몫(_overflow, 짧아진 스테이지 PACE)만큼 보석과 드롭을 키운다
 	if xp > 0:
-		pickups.drop("xp", pos, maxi(1, roundi(xp * _overflow)))
-	var r := GameRng.rng.randf() / _overflow
+		pickups.drop("xp", pos, maxi(1, roundi(xp * _overflow * PACE)))
+	var r := GameRng.rng.randf() / (_overflow * PACE)
 	if r < 0.006:
 		pickups.drop("potion", pos)
 	elif r < 0.009:
@@ -2028,10 +2141,25 @@ func _on_enemy_killed(pos: Vector2, kind: String, xp: int, elite: bool) -> void:
 var _xp_frac := 0.0
 
 
+## 협동 경험치 (2026-12-12 사용자: "협동 모드일때 경험치 1.5배 적용하자"): 사람이 둘 이상인 온라인 판의 보석 경험치 ×1.5.
+## AI 파티원만 데리고 하는 혼자 판은 해당 없음. 사냥터 감쇠(zone_xp_mult)·난이도 배율과는 곱해진다
+const COOP_XP := 1.5
+
+
+func is_coop() -> bool:
+	if not _online:
+		return false
+	var n := 0
+	for p in players:
+		if p.follow == null and not p.has_meta("leave_t"):
+			n += 1
+	return n >= 2
+
+
 func give_party_xp(v: int) -> void:
 	# 압축하면 무기 성장(실제 시간)이 판 시계를 못 따라가므로 경험치를 조금 더 준다
 	# 소수점은 모아 두었다가 준다 (작은 보석 값이 반올림으로 사라지거나 부풀지 않게)
-	_xp_frac += v * XP_RATE * (fast * 1.3 if fast > 1.0 else 1.0) / party_xp()
+	_xp_frac += v * XP_RATE * (fast * 1.3 if fast > 1.0 else 1.0) / party_xp() * (COOP_XP if is_coop() else 1.0)
 	var amount := int(_xp_frac)
 	_xp_frac -= amount
 	if amount <= 0:
@@ -2378,7 +2506,7 @@ func _grant_rewards(win: bool) -> String:
 	if _run_lv0 < 0:
 		_run_lv0 = int(Save.cls(local_player.class_id).level)
 	_save_hero()
-	return _add_run_reward(Save.grant(local_player.class_id, time - _granted_t, kills - _granted_kills,
+	return _add_run_reward(Save.grant(local_player.class_id, (time - _granted_t) * PACE, roundi((kills - _granted_kills) * PACE),
 		local_player.gold_earned - _granted_gold, win, true, time - _run_t0, stage_no, DIFFS[difficulty].xp))
 
 
@@ -2442,6 +2570,14 @@ func _notification(what: int) -> void:
 	# 창 닫기 · 휴대폰에서 앱이 뒤로 갈 때: 보상부터 저장 (휴대폰은 백그라운드에서 꺼질 수 있다)
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		bank_progress()
+		return
+	# 창이 포커스를 잃으면 눌린 키를 모두 뗀다 (2026-12-12 사용자: "갑자기 밑으로 계속 내려가네 … 위로 가는 키가 안먹혀":
+	# 키를 누른 채 다른 창이 앞으로 오면 손을 뗀 것이 게임에 안 와서 아래 키가 눌린 채 남는다). 터치 조이스틱도 놓는다
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		for a in ["move_left", "move_right", "move_up", "move_down", "blink", "ult", "potion"]:
+			if InputMap.has_action(a):
+				Input.action_release(a)
+		touch_move = Vector2.ZERO
 		return
 	if what == NOTIFICATION_APPLICATION_PAUSED and state == State.RUNNING:
 		var keep := _granted_stage # 스테이지 클리어 몫은 그대로 받게
@@ -2507,7 +2643,9 @@ func _to_menu() -> void:
 
 ## 일시정지·도움말 화면의 소리 켜기/끄기. 화면을 다시 열어 버튼 글자를 바꾼다.
 func _toggle_sound() -> void:
-	Sfx.enabled = not Sfx.enabled
+	var on := not (Sfx.enabled or Save.music_on())
+	Save.set_sound("sfx", on)
+	Save.set_sound("music", on)
 	toggle_pause()
 	toggle_pause()
 

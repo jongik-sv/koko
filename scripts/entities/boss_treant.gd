@@ -203,6 +203,7 @@ func _burrow(target: Node2D) -> void:
 
 
 func _add(t: float, pos: Vector2, r: float, dmg: float, kind: String) -> void:
+	t *= Game.tele_mult()
 	if mgr.game.has_method("boss_dmg_scale"):
 		dmg *= mgr.game.boss_dmg_scale()
 	mgr.game.fx.telegraph(pos, r, t)

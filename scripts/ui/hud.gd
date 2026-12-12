@@ -19,6 +19,7 @@ var _time: Label
 var _diff: Label # 난이도 (스테이지·시간 아래, 2026-12-08 사용자 요청)
 var _level: Label
 var _kills: Label
+var _sound: SoundToggles
 var _ult_fill: ColorRect
 var _ult_label: Label
 var _boss_box: Control
@@ -201,6 +202,10 @@ func _ready() -> void:
 	_place(pause_btn, Control.PRESET_TOP_RIGHT, Vector2(-26, 28), Vector2(18, 16))
 	pause_btn.pressed.connect(func() -> void: pause_pressed.emit())
 	_mouse_widgets = [ult_bg, _ult_label, ult_btn, blink_bg, blink_btn, _potion_box, potion_btn, pause_btn]
+	# 배경음 · 효과음 켜기/끄기 (2026-12-12 사용자: "화면 가장 위에 배경끄기 효과음 끄기"). 일시정지 단추 왼쪽
+	_sound = SoundToggles.new()
+	_place(_sound, Control.PRESET_TOP_RIGHT, Vector2(-68, 28), Vector2(39, 16))
+	root.add_child(_sound)
 	_status_row = HBoxContainer.new()
 	_status_row.add_theme_constant_override("separation", 2)
 	_status_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -458,6 +463,8 @@ func refresh(delta: float) -> void:
 	var dy := 58.0 if _boss_box.visible else 33.0
 	if _diff.offset_top != dy:
 		_place(_diff, Control.PRESET_CENTER_TOP, Vector2(-60, dy), Vector2(120, 12))
+	# 스킬 포인트 단추는 난이도 글 아래로 (2026-12-12 사용자: "보스 체력바와 스킬포인트 바가 겹쳐져 있어")
+	_sp_btn.position.y = dy + 13.0
 	var dtxt := Loc.t("난이도 ") + Loc.t(dd.name)
 	if _diff.text != dtxt:
 		_diff.text = dtxt
@@ -514,6 +521,43 @@ func refresh(delta: float) -> void:
 		_toast_t -= delta
 		_toast.modulate.a = clampf(_toast_t / 0.4, 0.0, 1.0)
 	_debug.text = Loc.f("fps %d  적 %d  투사체 %d", [Engine.get_frames_per_second(), game.enemies.active.size(), game.projectiles.active.size()])
+	if Perf.lite():
+		_perf_line(delta)
+
+
+## 가벼운 모드(휴대폰·웹) 진단 줄 (2026-12-12, 폰 22fps: 계산이 느린지 그리기가 느린지 가르려고).
+## 둘째 줄: 물리 한 번 ms x 프레임당 물리 횟수 · 처리 ms · 그리기 CPU/GPU ms · 그리기 호출 수 · L(가벼운 모드)
+var _pf_t := 0.0
+var _pf_n := 0
+var _pf_phys := 0
+var _pf_line := ""
+var _pf_on := false
+
+
+func _perf_line(delta: float) -> void:
+	var vp := get_viewport().get_viewport_rid()
+	if not _pf_on:
+		_pf_on = true
+		RenderingServer.viewport_set_measure_render_time(vp, true)
+		_pf_phys = Engine.get_physics_frames()
+	_pf_t += delta
+	_pf_n += 1
+	if _pf_t >= 1.0:
+		var pf := Engine.get_physics_frames()
+		var ticks := float(pf - _pf_phys) / maxf(1.0, float(_pf_n))
+		_pf_phys = pf
+		# 게임 계산: 물리 한 번에 쓴 ms x 프레임당 물리 횟수 / 효과(fx) 처리 ms / 그리기 CPU ms / 그리기 호출 수
+		var logic := float(game.perf_logic_us) / maxf(1.0, float(game.perf_ticks)) / 1000.0
+		var fxms := float(game.fx.perf_us) / maxf(1.0, float(_pf_n)) / 1000.0
+		game.perf_logic_us = 0
+		game.perf_ticks = 0
+		game.fx.perf_us = 0
+		var rc := RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu()
+		var dc := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+		_pf_line = "game %.1fx%.1f  fx %.1f  draw %.1f  dc %d  L" % [logic, ticks, fxms, rc, dc]
+		_pf_t = 0.0
+		_pf_n = 0
+	_debug.text += "\n" + _pf_line
 
 
 ## 휴대폰: 마우스용 버튼을 숨기고 터치 조작을 켠다
@@ -524,9 +568,13 @@ func set_touch_mode(on: bool) -> void:
 		w.visible = not on
 	# 휴대폰: 오른쪽 아래는 궁극기 버튼과 겹치므로 fps 는 오른쪽 위 처치·금화 아래로 (2026-12-12 사용자: "fps 표시 넣어줘")
 	if on:
-		_place(_debug, Control.PRESET_TOP_RIGHT, Vector2(-238, 27), Vector2(200, 12))
+		# 터치 일시정지 단추(오른쪽 끝 원) 왼쪽에 소리 단추, fps 는 그 아래 줄로
+		_place(_sound, Control.PRESET_TOP_RIGHT, Vector2(-86, 30), Vector2(39, 16))
+		_place(_debug, Control.PRESET_TOP_RIGHT, Vector2(-268, 48), Vector2(230, 24))
 	else:
-		_place(_debug, Control.PRESET_BOTTOM_RIGHT, Vector2(-208, -14), Vector2(200, 12))
+		_place(_sound, Control.PRESET_TOP_RIGHT, Vector2(-68, 28), Vector2(39, 16))
+		_place(_debug, Control.PRESET_BOTTOM_RIGHT, Vector2(-238, -26), Vector2(230, 24))
+		_debug.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	if on:
 		# 왼쪽 60% 는 어디든 조이스틱이 생기므로 아래쪽은 엄지에 가린다.
 		# 구슬은 작게 왼쪽 위(레벨 글자 아래)로, 동료 목록은 그 오른쪽, 상태 아이콘은 구슬 아래로

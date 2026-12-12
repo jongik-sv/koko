@@ -7,7 +7,7 @@ extends RefCounted
 ## 아이템 Dictionary:
 ##   {id, base, slot, tier, name, desc, price, mods, icon}
 ##   id    : 이번 판에서 유일한 문자열 (기반_등급_난수)
-##   tier  : 0 일반, 1 희귀, 2 영웅, 3 전설, 4 신화 (TIER_NAME, TIER_COLOR 의 번호)
+##   tier  : 0 일반, 1 희귀, 2 영웅, 3 전설, 4 신화, 5 태고 (TIER_NAME, TIER_COLOR 의 번호)
 ##   extra : 추가 옵션 [[효과 키, 굴림 0~100], ...] (2026-12-08). 값은 AFFIX·등급·굴림에서 다시 계산한다 (rebuild 가 검사)
 ##   ilvl  : 아이템 레벨 = 얻을 때 캐릭터 레벨 (2026-12-10). 효과가 ilvl 만큼 세진다 (ilvl_mult). 예전 아이템은 1
 ##   q     : 기반 효과 품질 굴림 0~100 (기반 효과 ×0.8~1.2). 예전 아이템은 50 (×1.0)
@@ -24,31 +24,36 @@ const SLOT_NAME := {"weapon": "무기", "armor": "갑옷", "amulet": "목걸이"
 
 ## 등급: 이름, 색, 기본 값, 효과 배수
 ## 신화 (2026-12-08, 사용자: "아이템 등급 신화 등급 추가하자. 옵션도 더 다양하면 좋겠어"): 7스테이지쯤부터 드물게
-const TIER_NAME := ["일반", "희귀", "영웅", "전설", "신화"]
+## 태고 (2026-12-12, 사용자: "태고 하자", "어려움 10단계에서 10% 정도 주고 상점에서도 아주 드물게 비싼 값에"):
+## 신화 위. 효과 ×5.2, 옵션 5~6개, 그리고 늘 '받는 피해 -3%' 가 붙는다 (TAEGO_ARMOR). 매우 어려움을 버티려면 두세 개는 있어야
+const TIER_NAME := ["일반", "희귀", "영웅", "전설", "신화", "태고"]
 const TIER_COLOR := [
 	Color(0.82, 0.82, 0.88),
 	Color(0.35, 0.72, 1.0),
 	Color(0.82, 0.45, 1.0),
 	Color(1.0, 0.72, 0.22),
 	Color(1.0, 0.3, 0.32),
+	Color(0.32, 1.0, 0.8),
 ]
-const TIER_PRICE := [40, 90, 180, 350, 650]
+const TIER_PRICE := [40, 90, 180, 350, 650, 6000]
 ## 좋은 효과(+)에 곱한다. 일반 +8% -> 전설 +24% -> 신화 +32%
-const TIER_MULT := [1.0, 1.5, 2.2, 3.0, 4.0]
+const TIER_MULT := [1.0, 1.5, 2.2, 3.0, 4.0, 5.2]
+const TAEGO := 5
+const TAEGO_ARMOR := 0.03
 
 ## 추가 옵션 (기반 효과 위에 무작위로 붙는다). 등급별 개수, 효과 키 -> 일반 등급 기준 값.
 ## 값 = 기준 × 등급 배수 × (0.7 ~ 1.3, 굴림). 기반에 이미 있는 효과와 같은 키는 붙지 않는다.
 ## 디아블로처럼 (2026-12-10, 사용자: "아이템도 랜덤성이 강하게 해서 디아블로 처럼 아이템 모으는 재미"):
 ## 옵션 개수도 굴린다 [최소, 최대]. 일반 0~1, 희귀 1~2, 영웅 2~3, 전설 3~4, 신화 4~5
-const EXTRA_MIN := [0, 1, 2, 3, 4]
-const EXTRA_N := [1, 2, 3, 4, 5]
+const EXTRA_MIN := [0, 1, 2, 3, 4, 5]
+const EXTRA_N := [1, 2, 3, 4, 5, 6]
 ## 옵션 값 굴림 폭: 기준의 0.5~1.5배 (예전 0.7~1.3)
 const AFFIX_LO := 0.5
 const AFFIX_SPAN := 1.0
 ## 스킬 레벨 옵션 (사용자: "아이템에서 스킬 레벨도 올리도록"): "lvl:<무기>" 그 스킬 +n, "lvl_all" 모든 스킬 +1.
 ## 아이템 하나에 스킬 옵션은 하나까지. 붙을 확률(등급별)과 최대 +n
-const SKILL_CHANCE := [0.08, 0.15, 0.25, 0.35, 0.5]
-const SKILL_MAX := [1, 1, 2, 2, 3]
+const SKILL_CHANCE := [0.08, 0.15, 0.25, 0.35, 0.5, 0.65]
+const SKILL_MAX := [1, 1, 2, 2, 3, 3]
 ## 모든 스킬 +1: 전설 이상 목걸이·무기에만, 스킬 옵션이 붙을 때 이 확률로
 const SKILL_ALL_CHANCE := 0.3
 ## 아이템 레벨 배수: 1 + 0.006 × (ilvl-1). Lv 64 ×1.38, Lv 115 ×1.68 (캐릭터 레벨 보너스 +1%/레벨 보다 느리게)
@@ -187,13 +192,20 @@ static func net_cost(_equip: Dictionary, item: Dictionary) -> int:
 ## 2026-12-10 (사용자: "아이템도 레벨에 따라서 상점에서 좋은거 나오도록"): stage 는 사다리 칸(1~30) 이고
 ## 캐릭터 레벨도 본다 (Lv 6.4 마다 한 칸: Lv 64 = 10칸). 10칸 넘으면 30칸까지 전설·신화 쪽으로 옮겨 간다
 ##  30칸: 0/15/40/30/15
+## 태고 가중치: 10칸 0.15 (상품 하나에 0.14%, 여섯 개 한 판에 0.8%) → 30칸 1.0. 아주 드물고 값은 TIER_PRICE 6000 (해골 금화 9000~)
+const TAEGO_SHOP := [0.15, 1.0]
+
+
 static func tier_weights(stage: int, level := 1) -> Array:
 	var st := maxf(float(maxi(stage, 1)), float(level) / 6.4)
 	if st > 10.0:
 		var f := clampf((st - 10.0) / 20.0, 0.0, 1.0)
-		var a := [10.0, 40.0, 35.0, 15.0, 6.0]
-		var b := [0.0, 15.0, 40.0, 30.0, 15.0]
-		return [lerpf(a[0], b[0], f), lerpf(a[1], b[1], f), lerpf(a[2], b[2], f), lerpf(a[3], b[3], f), lerpf(a[4], b[4], f)]
+		var a := [10.0, 40.0, 35.0, 15.0, 6.0, TAEGO_SHOP[0]]
+		var b := [0.0, 15.0, 40.0, 30.0, 15.0, TAEGO_SHOP[1]]
+		var out: Array = []
+		for i in a.size():
+			out.append(lerpf(a[i], b[i], f))
+		return out
 	var s := st - 1.0
 	return [
 		maxf(10.0, 85.0 - 9.0 * s),
@@ -201,6 +213,7 @@ static func tier_weights(stage: int, level := 1) -> Array:
 		clampf(5.0 * (s - 1.0), 0.0, 35.0),
 		clampf(2.5 * (s - 2.0), 0.0, 15.0),
 		clampf(1.5 * (s - 5.0), 0.0, 6.0),
+		TAEGO_SHOP[0] if s >= 9.0 else 0.0,
 	]
 
 
@@ -210,17 +223,21 @@ static func tier_weights(stage: int, level := 1) -> Array:
 ## 등급 평균이 위 값이 되게, 칸마다 끊김 없이 직선으로 오른다 (각 등급 1스테이지 → 10스테이지)
 ##   전설: 보통 0 → 2%,  어려움 2 → 34%,  매우 어려움 34 → 46%
 ##   신화: 보통 0,       어려움 0 → 4%,   매우 어려움 4 → 36%
-const LOOT_LEGEND := [[0.0, 0.02], [0.02, 0.34], [0.34, 0.46]]
+## 태고 (2026-12-12): 어려움은 f² 로 올라 10스테이지 10%, 매우 어려움 10 → 20%. 매우 어려움 전설은 46 → 40% 로 줄여 합이 1 을 넘지 않게
+const LOOT_LEGEND := [[0.0, 0.02], [0.02, 0.34], [0.34, 0.40]]
 const LOOT_MYTHIC := [[0.0, 0.0], [0.0, 0.04], [0.04, 0.36]]
+const LOOT_TAEGO := [[0.0, 0.0], [0.0, 0.10], [0.10, 0.20]]
 
 
-## 칸(1~30)의 [전설, 신화] 확률
+## 칸(1~30)의 [전설, 신화, 태고] 확률
 static func loot_odds(stage: int) -> Array:
 	var rank := clampi((maxi(stage, 1) - 1) / 10, 0, 2)
 	var f := float((maxi(stage, 1) - 1) % 10) / 9.0
 	if stage > 30:
 		f = 1.0
-	return [lerpf(LOOT_LEGEND[rank][0], LOOT_LEGEND[rank][1], f), lerpf(LOOT_MYTHIC[rank][0], LOOT_MYTHIC[rank][1], f)]
+	var ft := f * f if rank == 1 else f
+	return [lerpf(LOOT_LEGEND[rank][0], LOOT_LEGEND[rank][1], f), lerpf(LOOT_MYTHIC[rank][0], LOOT_MYTHIC[rank][1], f),
+		lerpf(LOOT_TAEGO[rank][0], LOOT_TAEGO[rank][1], ft)]
 
 
 static func boss_loot(stage: int, rng: RandomNumberGenerator, level := 1, cls := "") -> Dictionary:
@@ -228,7 +245,8 @@ static func boss_loot(stage: int, rng: RandomNumberGenerator, level := 1, cls :=
 	var odds := loot_odds(stage)
 	var legend: float = odds[0]
 	var mythic: float = odds[1]
-	var tier := 4 if r < mythic else (3 if r < mythic + legend else 2)
+	var taego: float = odds[2]
+	var tier := TAEGO if r < taego else (4 if r < taego + mythic else (3 if r < taego + mythic + legend else 2))
 	var pool := BASES.filter(func(b: Dictionary) -> bool: return int(b.get("min_tier", 0)) <= tier)
 	var b: Dictionary = pool[rng.randi() % pool.size()]
 	return make_item(str(b.id), tier, rng, null, level, -1, cls, true)
@@ -388,6 +406,8 @@ static func make_item(base_id: String, tier: int, rng: RandomNumberGenerator, ex
 	var ex: Array = _valid_extra(b, t, extra) if extra != null else _roll_extra(b, t, rng, cls, lucky)
 	for e: Array in ex:
 		mods[e[0]] = affix_value(e[0], t, int(e[1]), il)
+	if t >= TAEGO:
+		mods["armor"] = snappedf(float(mods.get("armor", 0.0)) + TAEGO_ARMOR, 0.001)
 	var skill := ex.filter(func(e: Array) -> bool: return is_skill_key(str(e[0]))).size()
 	var price := int(snappedf(float(TIER_PRICE[t]) * float(b.get("pm", 1.0)) * (1.0 + 0.08 * ex.size() + 0.25 * skill) * sqrt(ilvl_mult(il)), 5.0))
 	return {

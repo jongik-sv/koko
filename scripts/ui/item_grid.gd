@@ -658,7 +658,7 @@ class Inv extends Control:
 			var b: Button = _page_btns[k]
 			b.visible = k < n
 			U.place(b, Vector2(W - 10 - (n - k) * 22, 114), Vector2(20, 14))
-			var has := _bag_all.size() > k * PAGE
+			var has := _bag_all.slice(k * PAGE, k * PAGE + PAGE).any(func(it: Variant) -> bool: return it is Dictionary and not (it as Dictionary).is_empty())
 			U.set_btn_color(b, GD if k == page else (CY if has else MUTE))
 
 	func _render_page() -> void:
@@ -723,6 +723,115 @@ class Inv extends Control:
 		var i := bag_index(id)
 		if i >= 0:
 			_scroll.ensure_control_visible(bag_cells[i])
+
+
+# ================================================================ 창고 (쪽 넘기는 칸 묶음)
+
+## 창고 (2026-12-12, 사용자: "캐릭터별 장비 이동은 창고가 필요하겠다"): 모든 직업이 같이 쓰는 칸.
+## 칸 i = 창고 칸 번호 i (빈 칸 key = "#i"). Inv 와 같은 신호를 보낸다 (Ctl.bind_grid)
+class Grid extends Control:
+	signal cell_clicked(src: String, key: String)
+	signal cell_alt(src: String, key: String)
+	signal cell_hover(src: String, key: String, on: bool)
+	signal cell_drop(from_src: String, from_key: String, to_src: String, to_key: String)
+	signal cell_quick(src: String, key: String)
+
+	var src := "stash"
+	var cols := 4
+	var rows := 6
+	var cell := 34.0
+	const GAP := 3.0
+	var can_drop_fn: Callable
+	var cells: Array = [] # Cell
+	var head: Label
+	var page := 0
+	var _all: Array = []
+	var _page_btns: Array = []
+	var _box: Control
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		head = U.label(self, 9, GD)
+		U.place(head, Vector2(0, 0), Vector2(100, 13))
+		_box = Control.new()
+		_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_box)
+
+	func per_page() -> int:
+		return cols * rows
+
+	## 칸 크기를 넓이에 맞춘다
+	func fit(w: float, h: float) -> void:
+		size = Vector2(w, h)
+		cell = floorf(minf((w - (cols - 1) * GAP) / cols, (h - 18.0 - (rows - 1) * GAP) / rows))
+		var gw := cols * cell + (cols - 1) * GAP
+		U.place(_box, Vector2((w - gw) * 0.5, 18), Vector2(gw, rows * cell + (rows - 1) * GAP))
+		for i in cells.size():
+			_place_cell(cells[i], i)
+
+	func _place_cell(c: Cell, i: int) -> void:
+		U.place(c, Vector2((i % cols) * (cell + GAP), floori(i / float(cols)) * (cell + GAP)), Vector2(cell, cell))
+
+	func pages() -> int:
+		return maxi(int(ceil(float(_all.size()) / per_page())), 1)
+
+	## items: 칸 번호 = 배열 번호 ({} = 빈 칸)
+	func set_items(items: Array) -> void:
+		_all = items
+		_render()
+
+	func set_page(k: int) -> void:
+		k = clampi(k, 0, pages() - 1)
+		if k != page:
+			page = k
+			_render()
+
+	func _render() -> void:
+		page = clampi(page, 0, pages() - 1)
+		var n := pages()
+		while _page_btns.size() < n:
+			var k := _page_btns.size()
+			_page_btns.append(U.button(self, str(k + 1), CY, func() -> void: set_page(k), 8))
+		for k in _page_btns.size():
+			var b: Button = _page_btns[k]
+			b.visible = k < n
+			U.place(b, Vector2(size.x - (n - k) * 22, 0), Vector2(20, 14))
+			var has := _all.slice(k * per_page(), k * per_page() + per_page()).any(func(it: Variant) -> bool: return it is Dictionary and not (it as Dictionary).is_empty())
+			U.set_btn_color(b, GD if k == page else (CY if has else MUTE))
+		while cells.size() < per_page():
+			var c := Cell.new()
+			c.src = src
+			c.clicked.connect(func(cc: Control) -> void: cell_clicked.emit(cc.src, cc.key))
+			c.alt.connect(func(cc: Control) -> void: cell_alt.emit(cc.src, cc.key))
+			c.quick.connect(func(cc: Control) -> void: cell_quick.emit(cc.src, cc.key))
+			c.hovered.connect(func(cc: Control, on: bool) -> void: cell_hover.emit(cc.src, cc.key, on))
+			c.dropped.connect(func(d: Dictionary, cc: Control) -> void: cell_drop.emit(str(d.ig_src), str(d.ig_key), cc.src, cc.key))
+			c.can_drop = func(d: Dictionary, cc: Control) -> bool:
+				return can_drop_fn.is_valid() and bool(can_drop_fn.call(str(d.ig_src), str(d.ig_key), cc.src, cc.key))
+			_place_cell(c, cells.size())
+			_box.add_child(c)
+			cells.append(c)
+		var base := page * per_page()
+		for i in cells.size():
+			var c: Cell = cells[i]
+			var it: Dictionary = _all[base + i] if base + i < _all.size() and _all[base + i] is Dictionary else {}
+			c.key = str(it.get("id", "")) if not it.is_empty() else "#%d" % (base + i)
+			c.selected = false
+			c.set_item(it)
+			c.refresh()
+
+	func set_sel(s: String, key: String) -> void:
+		for c: Cell in cells:
+			var on := s == src and c.key == key and key != ""
+			if on != c.selected:
+				c.selected = on
+				c.queue_redraw()
+
+	func ensure_visible(id: String) -> void:
+		for k in _all.size():
+			if _all[k] is Dictionary and str(_all[k].get("id", "")) == id:
+				set_page(k / per_page())
+				return
 
 
 # ================================================================ 상인 물건 칸
@@ -1056,34 +1165,43 @@ class Ctl extends RefCounted:
 	var sfx: Callable # () -> void
 	var quick: Callable # (src, key) -> void  Shift+누르기 (바로 팔기)
 	var enabled: Callable # () -> bool  (화면이 열려 있고 입력을 받는가)
+	var grid: Grid # 창고 (없을 수 있다)
 
 	func bind(i: Inv, v: Vendor, f: Info) -> void:
 		inv = i
 		vendor = v
 		info = f
-		inv.cell_clicked.connect(click)
-		inv.cell_alt.connect(alt)
-		inv.cell_hover.connect(hover)
-		inv.cell_quick.connect(func(s: String, k: String) -> void:
-			_no_hover()
-			if _on() and quick.is_valid():
-				quick.call(s, k))
-		inv.cell_drop.connect(func(fs: String, fk: String, ts: String, tk: String) -> void:
-			_no_hover()
-			if _on() and drop_ok.call(fs, fk, ts, tk):
-				drop_do.call(fs, fk, ts, tk))
-		inv.can_drop_fn = func(fs: String, fk: String, ts: String, tk: String) -> bool:
-			return _on() and drop_ok.is_valid() and bool(drop_ok.call(fs, fk, ts, tk))
 		if vendor != null:
 			vendor.cell_clicked.connect(click)
 			vendor.cell_alt.connect(alt)
 			vendor.cell_hover.connect(hover)
+		_bind_cells(inv)
 		info.primary_pressed.connect(func() -> void:
 			if _on() and not _it(sel_src, sel_key).is_empty():
 				act.call(sel_src, sel_key))
 		info.secondary_pressed.connect(func() -> void:
 			if _on() and not _it(sel_src, sel_key).is_empty() and act2.is_valid():
 				act2.call(sel_src, sel_key))
+
+	## 가방·창고 칸 묶음의 신호를 잇는다 (Inv 와 Grid 는 같은 신호를 낸다)
+	func _bind_cells(g: Control) -> void:
+		g.cell_clicked.connect(click)
+		g.cell_alt.connect(alt)
+		g.cell_hover.connect(hover)
+		g.cell_quick.connect(func(s: String, k: String) -> void:
+			_no_hover()
+			if _on() and quick.is_valid():
+				quick.call(s, k))
+		g.cell_drop.connect(func(fs: String, fk: String, ts: String, tk: String) -> void:
+			_no_hover()
+			if _on() and drop_ok.call(fs, fk, ts, tk):
+				drop_do.call(fs, fk, ts, tk))
+		g.set("can_drop_fn", func(fs: String, fk: String, ts: String, tk: String) -> bool:
+			return _on() and drop_ok.is_valid() and bool(drop_ok.call(fs, fk, ts, tk)))
+
+	func bind_grid(g: Grid) -> void:
+		grid = g
+		_bind_cells(g)
 
 	func _on() -> bool:
 		return not enabled.is_valid() or bool(enabled.call())
@@ -1107,7 +1225,7 @@ class Ctl extends RefCounted:
 		var cur := _it(sel_src, sel_key)
 		# 고른 장비를 다른 칸으로 옮기기 (가방 -> 맞는 장착 칸, 장착 -> 빈 가방 칸·다른 반지 칸). 상인 물건은 버튼·끌기로만 산다
 		if not cur.is_empty() and sel_src != "shop" and not (src == sel_src and key == sel_key):
-			var to_ok: bool = (src == "slot" and Equipment.fits(cur, key)) or (src == "bag" and it.is_empty() and sel_src == "slot")
+			var to_ok: bool = (src == "slot" and Equipment.fits(cur, key)) or (src in ["bag", "stash"] and it.is_empty())
 			if to_ok and drop_ok.is_valid() and bool(drop_ok.call(sel_src, sel_key, src, key)):
 				drop_do.call(sel_src, sel_key, src, key)
 				return
@@ -1159,10 +1277,11 @@ class Ctl extends RefCounted:
 					sel_key = s
 					found = true
 					break
-			if not found and not _it("bag", sel_id).is_empty():
-				sel_src = "bag"
-				sel_key = sel_id
-				found = true
+			for g: String in ["bag", "stash"]:
+				if not found and not _it(g, sel_id).is_empty():
+					sel_src = g
+					sel_key = sel_id
+					found = true
 			if not found:
 				if sel_src == "slot":
 					sel_id = "" # 칸은 그대로 고른 채 (비었음)
@@ -1175,9 +1294,11 @@ class Ctl extends RefCounted:
 		if inv != null:
 			inv.set_sel(sel_src, sel_key)
 			var cur := _it(sel_src, sel_key)
-			inv.set_marks(Equipment.slots_for(cur) if (sel_src == "bag" and not cur.is_empty()) else [])
+			inv.set_marks(Equipment.slots_for(cur) if (sel_src in ["bag", "stash"] and not cur.is_empty()) else [])
 		if vendor != null:
 			vendor.set_sel(sel_src, sel_key)
+		if grid != null:
+			grid.set_sel(sel_src, sel_key)
 
 	func refresh_info() -> void:
 		if info == null:
@@ -1210,6 +1331,14 @@ class Ctl extends RefCounted:
 					n += 1
 			if n > 0:
 				select("shop", str(clampi(int(sel_key) + dx + dy * Vendor.COLS, 0, n - 1)))
+			return
+		if sel_src == "stash" and grid != null:
+			var gi := -1
+			for i in grid.cells.size():
+				if (grid.cells[i] as Cell).key == sel_key:
+					gi = i
+			var gn := 0 if gi < 0 else clampi(gi + dx + dy * grid.cols, 0, grid.cells.size() - 1)
+			select("stash", (grid.cells[gn] as Cell).key)
 			return
 		if sel_src == "slot":
 			var i := Equipment.SLOTS.find(sel_key)

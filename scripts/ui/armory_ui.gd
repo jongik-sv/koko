@@ -36,7 +36,8 @@ var _frame: Control
 var _open := false
 var _run := false
 var _run_equip := {}
-var _tab := 0 # 0 = 가방, 1 = 상점, 2 = 우편함 (가방이 가득 찼을 때 받은 보스 전리품)
+var _tab := 0 # 0 = 가방, 1 = 상점, 2 = 우편함 (가방이 가득 찼을 때 받은 보스 전리품), 3 = 창고 (모든 직업이 같이 씀)
+const TABS := 4
 const MAIL_VIEW := 9 # 우편함 칸 (3×3)
 var _vendor_head: Label
 var _vendor_sep: ColorRect
@@ -45,6 +46,9 @@ var _coins: Label
 var _tabs: Array[Button] = []
 var _left_bag: Control # 왼쪽 (가방 탭): 장비 효과 합계
 var _left_shop: Control # 왼쪽 (상점 탭): 상인
+var _left_stash: Control # 왼쪽 (창고 탭)
+var _stash: IG.Grid
+var _cls_btns: Array[Button] = [] # 직업 바꾸기 ◀ ▶ (메뉴 모드)
 var _sum: VBoxContainer
 var _vendor: IG.Vendor
 var _shop_info: Label
@@ -127,8 +131,10 @@ func open_menu(tab := 0) -> void:
 	_run = false
 	_run_equip = {}
 	Save.stock() # 비어 있으면 새로 뽑아 둔다
+	Save.ensure_kit(Save.cur())
 	_show_open()
-	_set_tab(clampi(tab, 0, 2))
+	_set_tab(clampi(tab, 0, TABS - 1))
+	_msg.text = Save.take_kit_msg()
 
 
 ## 판 안 정비 화면의 가방. equip = 이번 판의 지금 장착 (칸 -> 아이템, 방장 기준)
@@ -197,9 +203,9 @@ func _build() -> void:
 	_title.label_settings.outline_color = Color(0.4, 0.05, 0.05)
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	IG.U.place(_title, Vector2(162, 3), Vector2(300, 20))
-	for i in 3:
-		var b := IG.U.button(_frame, "", [CY, GD, MG][i], _on_tab.bind(i), 10)
-		IG.U.place(b, Vector2(150 + i * 102, 4), Vector2(96, 21))
+	for i in TABS:
+		var b := IG.U.button(_frame, "", [CY, GD, MG, OK][i], _on_tab.bind(i), 9)
+		IG.U.place(b, Vector2(112 + i * 86, 4), Vector2(82, 21))
 		_tabs.append(b)
 	_coins = IG.U.label(_frame, 12, GD, 3)
 	_coins.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -210,6 +216,10 @@ func _build() -> void:
 	var sh := IG.U.label(_left_bag, 10, GD)
 	sh.text = Loc.t("장비 효과 합계")
 	IG.U.place(sh, Vector2(8, 4), Vector2(COL_L - 16, 13))
+	# 자동 장착 (2026-12-12, 사용자: "아이템 자동 장착하면 알아서 가장 좋은 아이템을 입도록 하는 기능을 넣어줘")
+	var ab := IG.U.button(_left_bag, Loc.t("자동 장착 [Q]"), CY, _on_auto, 8)
+	ab.tooltip_text = Loc.t("전투력이 가장 높아지게 가방의 장비를 골라 입습니다")
+	IG.U.place(ab, Vector2(COL_L - 76, 3), Vector2(70, 15))
 	_sum = VBoxContainer.new()
 	_sum.add_theme_constant_override("separation", 0)
 	_sum.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -247,6 +257,13 @@ func _build() -> void:
 		IG.U.place(bb, Vector2(8, 238 + i * 27), Vector2(COL_L - 16, 24))
 		_bulk_btns.append(bb)
 
+	# 왼쪽 (창고 탭): 모든 직업이 같이 쓰는 칸 (2026-12-12, 사용자: "캐릭터별 장비 이동은 창고가 필요하겠다")
+	_left_stash = IG.U.panel(_frame, Vector2(0, TOP), Vector2(COL_L, BODY_H))
+	_stash = IG.Grid.new()
+	_left_stash.add_child(_stash)
+	_stash.position = Vector2(6, 4)
+	_stash.fit(COL_L - 12, BODY_H - 8)
+
 	# 가운데 / 오른쪽
 	_info = IG.Info.new()
 	_info.position = Vector2(COL_L + 6, TOP)
@@ -271,6 +288,13 @@ func _build() -> void:
 			_sell(str(_item_at(s, k).get("id", "")))
 	_ctl.enabled = func() -> bool: return _open
 	_ctl.bind(_inv, _vendor, _info)
+	_ctl.bind_grid(_stash)
+	# 직업 바꾸기 (메뉴 모드): 가방·장착이 직업마다 따로라 여기서 바로 넘겨 본다
+	for d in [-1, 1]:
+		var cb := IG.U.button(_inv, "◀" if d < 0 else "▶", GD, _on_cls.bind(d), 9)
+		cb.tooltip_text = Loc.t("다른 직업의 가방 보기 (판에 들고 갈 직업도 바뀝니다)")
+		IG.U.place(cb, Vector2(IG.Inv.W - (60 if d < 0 else 32), 4), Vector2(26, 15))
+		_cls_btns.append(cb)
 
 	_msg = IG.U.label(_frame, 9, GD)
 	_msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -339,7 +363,15 @@ func _item_at(src: String, key: String) -> Dictionary:
 			for it: Variant in _bag_list():
 				if str(it.get("id", "")) == key:
 					return it
+		"stash":
+			if not _run and Save.owner_of(key) == Save.WH:
+				return Save.item(key)
 	return {}
+
+
+## 칸 key -> 칸 번호 (빈 칸 "#n", 장비가 있으면 그 장비 자리)
+func _cell_pos(key: String) -> int:
+	return int(key.substr(1)) if key.begins_with("#") else Save.pos_of(key)
 
 
 func _can_buy(item: Dictionary) -> bool:
@@ -370,18 +402,22 @@ func _redraw() -> void:
 	_title.text = Loc.t("가방")
 	_coins.visible = not _run
 	_coins.text = Loc.f("해골 금화 %d", int(Save.data.coins))
-	var n := Save.bag_items().size()
+	var n := Save.bag_used()
 	for i in _tabs.size():
 		_tabs[i].visible = not _run
 		_tabs[i].modulate = Color.WHITE if i == _tab else Color(0.55, 0.55, 0.62)
-	_tabs[0].text = Loc.f("가방  %d / %d", [n, Equipment.BAG_MAX])
+	_tabs[0].text = Loc.f("가방 %d/%d", [n, Equipment.BAG_MAX])
+	_tabs[3].text = Loc.f("창고 %d/%d", [Save.stash_items().size(), Save.STASH_MAX])
+	for cb in _cls_btns:
+		cb.visible = not _run
 	_tabs[1].text = Loc.t("상점")
 	var mn := Save.mail_items().size()
 	_tabs[2].text = Loc.f("우편함 %d", mn) if mn > 0 else Loc.t("우편함")
 	if mn > 0 and _tab != 2:
 		_tabs[2].modulate = Color(1.0, 0.75, 0.9)
 	_left_bag.visible = _tab == 0
-	_left_shop.visible = _tab >= 1
+	_left_shop.visible = _tab == 1 or _tab == 2
+	_left_stash.visible = _tab == 3
 	_reroll_btn.visible = _tab == 1
 	_vendor_head.text = Loc.t("우편함 (가방이 가득 찼을 때 받은 것)") if _tab == 2 else Loc.t("상인 (해골 금화)")
 	_vendor_sep.visible = _tab == 1
@@ -390,8 +426,9 @@ func _redraw() -> void:
 		bb.visible = _tab == 1
 
 	var bag := _bag_list()
-	var cap := maxi(Equipment.BAG_MAX - worn.size(), 0)
-	_inv.set_data(worn, bag, cap)
+	var cap := Equipment.BAG_MAX
+	var cells := Save.layout(bag, Save.cur(), cap)
+	_inv.set_data(worn, cells, cells.size())
 	_inv.refresh_char()
 	_inv.head.text = Loc.f("가방 %d / %d칸   (입은 것 %d개 빼고)", [bag.size(), cap, worn.size()])
 	_inv.head.label_settings.font_color = BAD if bag.size() >= cap else MUTE
@@ -412,6 +449,12 @@ func _redraw() -> void:
 		_shop_info.label_settings.font_color = BAD if full else MUTE
 		_note.text = Loc.t("해골 금화는 판이 끝날 때 받습니다 · 물건을 가방이나 장착 칸으로 끌어 놓아도 삽니다")
 		IG.U.place(_shop_info, Vector2(8, 168), Vector2(COL_L - 16, 34))
+		IG.U.place(_note, Vector2(0, NOTE_Y), Vector2(FW, 13))
+	elif _tab == 3:
+		var st := Save.stash_items()
+		_stash.head.text = Loc.t("창고 (모든 직업)")
+		_stash.set_items(Save.layout(st, Save.WH, Save.STASH_MAX))
+		_note.text = Loc.t("창고는 모든 직업이 같이 씁니다 · 끌어 놓거나 E 로 가방 ↔ 창고 · 위 ◀ ▶ 로 직업을 바꿔 꺼내세요")
 		IG.U.place(_note, Vector2(0, NOTE_Y), Vector2(FW, 13))
 	elif _tab == 2:
 		var mail := Save.mail_items()
@@ -435,9 +478,9 @@ func _redraw() -> void:
 	else:
 		_fill_sum(worn)
 		_note.text = (Loc.t("판 안에서 산 장비도 판이 끝나면 가방에 남습니다 · 팔기는 정비 화면의 입은 장비에서") if _run
-			else Loc.t("가방은 저장됩니다 (24칸씩 4쪽, 쪽 단추 1-4) · 판을 시작하면 장착한 장비를 입고 들어갑니다"))
+			else Loc.t("가방은 직업마다 따로입니다 (24칸씩 4쪽, 쪽 단추 1-4) · 끌어서 아무 칸에나 놓기 · 다른 직업과 나누려면 창고 탭"))
 		IG.U.place(_note, Vector2(0, NOTE_Y), Vector2(FW, 13))
-	if _sell_armed_id != "" and _item_at("bag", _sell_armed_id).is_empty() and _worn_slot(_sell_armed_id) == "":
+	if _sell_armed_id != "" and Save.item(_sell_armed_id).is_empty():
 		_sell_armed_id = ""
 	_ctl.refresh()
 
@@ -448,6 +491,29 @@ func _fill_sum(worn: Dictionary) -> void:
 		_sum.remove_child(c)
 		c.queue_free()
 	var w := _sum.size.x - 2
+	# 전투력 · 공격력 · 방어력 (2026-12-12, 사용자: "사람들이 이런거 비교하기 좋아하잖아"). 마지막에 고른 직업 기준
+	var cls := Save.cur()
+	var pw := Power.of_class(cls, worn)
+	var ph := IG.U.label(_sum, 8, MUTE)
+	ph.text = Loc.f("%s 전투력", Loc.t(str(ClassDefs.DEFS.get(cls, {}).get("name", ""))))
+	var pn := IG.U.label(_sum, 16, GD)
+	pn.text = Power.fmt(int(pw.power))
+	var pa := IG.U.label(_sum, 9, Color(1.0, 0.62, 0.45))
+	pa.text = Loc.f("공격력 %s   방어력 %s", [Power.fmt(int(pw.atk)), Power.fmt(int(pw.def))])
+	var pb := IG.U.label(_sum, 9, Color(0.6, 0.95, 0.65))
+	pb.text = Loc.f("체력 %s   치명타 %d%%", [Power.fmt(int(pw.hp)), roundi(float(pw.crit) * 100.0)])
+	# 받는 피해 감소와 상한 (2026-12-12 사용자: 굳건함을 끝없이 찍어도 80% 까지만 드니 "그럼 표시가 되어야 겠네")
+	var pr := IG.U.label(_sum, 9, Color(0.55, 0.85, 1.0))
+	# 전투력(Power)은 장비·특성만 보므로, 여기는 캐릭터에 남은 갑주 패시브(레벨마다 4%)와 단련(굳건함)도 더한다 (Player.armor 와 같게, 버프 빼고)
+	var hr := Save.hero(cls)
+	var ar := float(ClassDefs.DEFS.get(cls, ClassDefs.DEFS["mage"]).armor) + float(Equipment.merge(Meta.mods_for(cls, Save.loadout(cls)), Equipment.mods_of(worn)).get("armor", 0.0))
+	ar += 0.04 * int((hr.get("passives", {}) as Dictionary).get("armor", 0)) + float(Upgrades.train_mods(hr.get("train", {})).get("armor", 0.0))
+	ar = clampf(ar, 0.0, Player.ARMOR_CAP)
+	var capped := ar >= Player.ARMOR_CAP - 0.0001
+	pr.text = Loc.f("받는 피해 -%d%%  (상한 %d%%)", [roundi(ar * 100.0), roundi(Player.ARMOR_CAP * 100.0)]) + (Loc.t(" · 상한 도달") if capped else "")
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(1, 5)
+	_sum.add_child(gap)
 	var rows := IG.U.mod_rows(Equipment.mods_of(worn))
 	if rows.is_empty():
 		var l := IG.U.label(_sum, 9, MUTE)
@@ -457,7 +523,7 @@ func _fill_sum(worn: Dictionary) -> void:
 		l.text = str(r[0])
 	_sum.clip_contents = true
 	# 효과 줄이 많으면 조작 안내는 뺀다 (칸 밖으로 넘쳐 아래 안내와 겹치지 않게)
-	if rows.size() > 14:
+	if rows.size() > 9:
 		return
 	var g := Control.new()
 	g.custom_minimum_size = Vector2(1, 8)
@@ -517,6 +583,14 @@ func _opts_for(src: String, key: String, item: Dictionary) -> Dictionary:
 			o.primary_col = MUTE
 			if not _run:
 				_sell_opts(o, item)
+		"bag" when _tab == 3:
+			o.state = Loc.t("가방에 있음")
+			o.state_col = MUTE
+			o.compare = _compare(item, worn)
+			o.primary = Loc.t("창고에 넣기 [E]")
+			o.primary_col = OK
+			o.primary_off = Save.stash_full()
+			_sell_opts(o, item)
 		"bag":
 			o.state = Loc.t("가방에 있음")
 			o.state_col = MUTE
@@ -525,6 +599,14 @@ func _opts_for(src: String, key: String, item: Dictionary) -> Dictionary:
 			o.primary_col = CY
 			if not _run:
 				_sell_opts(o, item)
+		"stash":
+			o.state = Loc.t("창고에 있음 (모든 직업)")
+			o.state_col = OK
+			o.compare = _compare(item, worn)
+			o.primary = Loc.f("%s 가방에 넣기 [E]", Loc.t(str(ClassDefs.DEFS[Save.cur()].name)))
+			o.primary_col = CY if not Save.bag_full() else MUTE
+			o.primary_off = Save.bag_full()
+			_sell_opts(o, item)
 	return o
 
 
@@ -562,6 +644,10 @@ func _empty_info(src: String, key: String) -> void:
 	elif _tab == 1:
 		rows = [[Loc.t("상인 물건을 누르면 값과 효과, 지금 입은 것과의 비교가 보입니다."), MUTE, 8], [],
 			[Loc.t("한 번 더 누르거나 [사기] 버튼, 숫자 키로 삽니다."), MUTE, 8]]
+	elif _tab == 3:
+		rows = [[Loc.t("창고는 모든 직업이 같이 쓰는 칸입니다."), MUTE, 8], [],
+			[Loc.t("가방 장비를 창고로 옮긴 뒤 ◀ ▶ 로 직업을 바꾸고 꺼내면 다른 직업에게 줄 수 있습니다."), MUTE, 8], [],
+			[Loc.t("창고 장비를 장착 칸에 끌어 놓으면 바로 입습니다."), MUTE, 8]]
 	elif not _run and Save.bag_items().is_empty():
 		rows.append([])
 		rows.append([Loc.t("가방이 비었으면 '상점' 탭에서 사 오세요."), GD.darkened(0.1), 8])
@@ -587,6 +673,10 @@ func _primary(src: String, key: String) -> void:
 				_msg.text = Loc.f("%s 벗기 요청", str(it.get("name", "")))
 			else:
 				_msg.text = Save.unequip(key)
+		"bag" when _tab == 3 and not _run:
+			_msg.text = Save.move(key, Save.WH, Save.free_pos(Save.WH)) if not Save.stash_full() else Loc.t("창고가 가득 찼습니다")
+		"stash":
+			_msg.text = Save.move(key, Save.cur(), Save.free_pos(Save.cur())) if not Save.bag_full() else Loc.t("가방이 가득 찼습니다 (팔아서 비우세요)")
 		"bag":
 			if _run:
 				var d := it.duplicate(true)
@@ -600,7 +690,7 @@ func _primary(src: String, key: String) -> void:
 
 
 func _secondary(src: String, key: String) -> void:
-	if src in ["slot", "bag"]:
+	if src in ["slot", "bag", "stash"]:
 		var it := _item_at(src, key)
 		if not it.is_empty():
 			_sell(str(it.get("id", "")))
@@ -614,9 +704,13 @@ func _drop_ok(fs: String, fk: String, ts: String, tk: String) -> bool:
 		return not _run and fs in ["bag", "slot"]
 	match fs:
 		"bag":
-			return ts == "slot" and Equipment.fits(it, tk)
+			# 가방 안 칸 옮기기·바꾸기 (2026-12-12, 사용자: "가방안에서 아이템을 여러칸에 이동해서 담을 수 있게"), 창고로
+			return (ts == "slot" and Equipment.fits(it, tk)) or (ts == "bag" and tk != fk) or (ts == "stash" and not _run)
 		"slot":
-			return (ts == "bag" and _item_at("bag", tk).is_empty()) or (ts == "slot" and tk != fk and Equipment.fits(it, tk))
+			return (ts == "bag" and _item_at("bag", tk).is_empty()) or (ts == "slot" and tk != fk and Equipment.fits(it, tk)) \
+				or (ts == "stash" and not _run and _item_at("stash", tk).is_empty())
+		"stash":
+			return not _run and ((ts == "stash" and tk != fk) or ts == "bag" or (ts == "slot" and Equipment.fits(it, tk)))
 		"shop":
 			var ok := not Save.bag_full() if _tab == 2 else _can_buy(it)
 			return ok and (ts == "bag" or (ts == "slot" and Equipment.fits(it, tk)))
@@ -638,6 +732,16 @@ func _drop_do(fs: String, fk: String, ts: String, tk: String) -> void:
 			_msg.text = Save.equip(id, tk)
 			_redraw_keep_msg()
 		return
+	if ts == "bag" and fs == "bag":
+		Save.move(id, Save.cur(), _cell_pos(tk))
+		_sfx()
+		_redraw_keep_msg()
+		return
+	if ts in ["bag", "stash"] and (fs == "stash" or ts == "stash"):
+		_msg.text = Save.move(id, Save.WH if ts == "stash" else Save.cur(), _cell_pos(tk))
+		_sfx()
+		_redraw_keep_msg()
+		return
 	if ts == "slot":
 		if _run:
 			var d := it.duplicate(true)
@@ -651,7 +755,7 @@ func _drop_do(fs: String, fk: String, ts: String, tk: String) -> void:
 			unwear.emit(fk)
 			_msg.text = Loc.f("%s 벗기 요청", str(it.get("name", "")))
 		else:
-			_msg.text = Save.unequip(fk)
+			_msg.text = Save.unequip(fk, _cell_pos(tk))
 	_sfx()
 	_redraw_keep_msg()
 
@@ -660,7 +764,7 @@ func _drop_do(fs: String, fk: String, ts: String, tk: String) -> void:
 func _sell(id: String) -> void:
 	if not _open or _run or id == "":
 		return
-	var item := Save.bag_item(id)
+	var item := Save.item(id)
 	if item.is_empty():
 		return
 	var now := Time.get_ticks_msec()
@@ -759,6 +863,48 @@ func _on_reroll() -> void:
 	_redraw_keep_msg()
 
 
+## 자동 장착: 전투력이 가장 오르는 조합으로. 판 안에서는 바뀌는 칸마다 방장에게 입혀 달라고 보낸다
+## 직업 바꾸기 ◀ ▶ (메뉴 모드). 방에 있으면 방장에게도 알린다 (Net.choose_class 가 Save.set_class 도 부른다)
+func _on_cls(d: int) -> void:
+	if _run or not _open:
+		return
+	var order: Array = ClassDefs.ORDER
+	var c: String = order[posmod(order.find(Save.cur()) + d, order.size())]
+	var net := get_node_or_null("/root/Net")
+	if net != null and net.has_method("is_online") and bool(net.call("is_online")):
+		net.call("choose_class", c)
+	else:
+		Save.set_class(c)
+	_ctl.clear()
+	var km := Save.take_kit_msg()
+	_msg.text = km if km != "" else Loc.f("%s 가방", Loc.t(str(ClassDefs.DEFS[c].name)))
+	_sfx()
+	_redraw_keep_msg()
+
+
+func _on_auto() -> void:
+	var cls := Save.cur()
+	if not _run:
+		_msg.text = Save.auto_equip(cls)
+	else:
+		var worn := _worn()
+		var p0 := int(Power.of_class(cls, worn).power)
+		var best := Power.best(cls, worn, Save.bag_items())
+		var n := 0
+		for slot: String in best:
+			var it: Dictionary = best[slot]
+			if worn.has(slot) and str(worn[slot].get("id", "")) == str(it.get("id", "")):
+				continue
+			var d := it.duplicate(true)
+			d["_to"] = slot
+			wear.emit(d)
+			n += 1
+		_msg.text = Loc.t("이미 가장 좋은 장비를 입고 있습니다") if n == 0 else Loc.f("자동 장착: %d칸 바꿈 · 전투력 %s → %s",
+			[n, Power.fmt(p0), Power.fmt(int(Power.of_class(cls, best).power))])
+	_sfx()
+	_redraw_keep_msg()
+
+
 func _redraw_keep_msg() -> void:
 	var m := _msg.text
 	_redraw()
@@ -785,13 +931,15 @@ func _input(ev: InputEvent) -> void:
 				close_ui()
 			elif k == KEY_TAB and not _run:
 				_sfx()
-				_set_tab((_tab + 1) % 3)
+				_set_tab((_tab + 1) % TABS)
 			elif k >= KEY_1 and k <= KEY_9 and (_tab == 2 or (_tab == 1 and k <= KEY_6)):
 				_on_card(k - KEY_1)
 			elif k >= KEY_KP_1 and k <= KEY_KP_9 and (_tab == 2 or (_tab == 1 and k <= KEY_KP_6)):
 				_on_card(k - KEY_KP_1)
 			elif k == KEY_R and _tab == 1:
 				_on_reroll()
+			elif k == KEY_Q and _tab == 0:
+				_on_auto()
 			elif k == KEY_E:
 				if not _item_at(_ctl.sel_src, _ctl.sel_key).is_empty():
 					_primary(_ctl.sel_src, _ctl.sel_key)

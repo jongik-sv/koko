@@ -633,6 +633,7 @@ func _on_sk_spend(id: String) -> void:
 		if Upgrades.talent_lock(p, id) == "":
 			p.pending_levels -= int(Meta.COST[f[1]])
 			p.talents.append(id)
+			p.give_start_weapons(Meta.mods_for(p.class_id, {"nodes": p.talents})) # '…을 들고 시작' 무기를 바로
 			ok = true
 	else:
 		var o := Upgrades.spend_option(p, id)

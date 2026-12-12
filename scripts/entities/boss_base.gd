@@ -158,6 +158,7 @@ func _enter_phase() -> void:
 
 ## 예고 원을 띄우고 t 초 뒤 판정. 피해는 스테이지 배율(game.boss_dmg_scale)을 곱한다
 func add_hit(t: float, pos: Vector2, r: float, dmg: float, kind: String) -> void:
+	t *= Game.tele_mult()
 	if mgr.game.has_method("boss_dmg_scale"):
 		dmg *= mgr.game.boss_dmg_scale()
 	pos = mgr.game.clamp_arena(pos, 4.0)

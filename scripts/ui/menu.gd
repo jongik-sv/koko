@@ -172,6 +172,26 @@ func _build() -> void:
 		Save.set_lang("ko" if Loc.en() else "en")
 		get_tree().reload_current_scene())
 	_main.add_child(lang_btn)
+	# 배경음 · 효과음 켜기/끄기 (2026-12-12 사용자: "화면 가장 위에 배경끄기 효과음 끄기"). 언어 단추 왼쪽
+	var snd := SoundToggles.new()
+	snd.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	snd.offset_left = -126
+	snd.offset_right = -84
+	snd.offset_top = 10
+	snd.offset_bottom = 26
+	_main.add_child(snd)
+	# 크레딧 (2026-12-12 사용자: "크레딧 화면 만들어줘"). 소리 단추 왼쪽. 음원·글꼴·엔진·이펙트 출처와 라이선스 전문
+	var cred_btn := Button.new()
+	cred_btn.text = Loc.t("크레딧")
+	cred_btn.focus_mode = Control.FOCUS_NONE
+	cred_btn.add_theme_font_size_override("font_size", 10)
+	cred_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	cred_btn.offset_left = -184
+	cred_btn.offset_right = -132
+	cred_btn.offset_top = 8
+	cred_btn.offset_bottom = 28
+	cred_btn.pressed.connect(_open_credits)
+	_main.add_child(cred_btn)
 	# 오른쪽 메뉴 줄: 명판 버튼 (마우스·키보드 위아래·패드 십자키로 고르고 Enter/Space/A 로 누른다)
 	_col = VBoxContainer.new()
 	_col.add_theme_constant_override("separation", 6)
@@ -469,7 +489,7 @@ func _refresh_coins() -> void:
 		_growth_btn.sub = Loc.t("올릴 수 있는 제단이 있습니다")
 	else:
 		_growth_btn.sub = Loc.t("스킬트리 · 성소 · 장비")
-	var n := Save.bag_items().size()
+	var n := Save.bag_used()
 	_armory_btn.badge = "%d / %d" % [n, Equipment.BAG_MAX]
 	var over := n > Equipment.BAG_MAX
 	_armory_btn.warn = over
@@ -1020,8 +1040,23 @@ func _open_class_pick() -> void:
 	_class_pick.open(String(mine.get("class", Save.data.last_class)))
 
 
+var _credits: CreditsUi
+
+
+func _open_credits() -> void:
+	if _credits == null:
+		_credits = CreditsUi.new()
+		add_child(_credits)
+		_credits.closed.connect(func() -> void: _focus_first())
+	Sfx.play("select")
+	_credits.open_ui()
+
+
 ## 뒤로 (Esc, 안드로이드 뒤로 버튼): 열린 창을 닫고, 로비면 나간다
 func _go_back() -> bool:
+	if _credits != null and _credits.is_open():
+		_credits.close_ui()
+		return true
 	if _armory != null and _armory.is_open():
 		_armory.close_ui()
 		return true

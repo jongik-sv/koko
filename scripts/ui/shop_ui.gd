@@ -275,12 +275,16 @@ func _refresh() -> void:
 	var equip := _equip()
 	_title.text = (Loc.f("스테이지 %d 시작 전 — 정비", int(_state.get("next_stage", 1)))) if bool(_state.get("pre", false)) else (Loc.f("스테이지 %d 클리어 — 정비", int(_state.get("stage", 0))))
 	_next.text = Loc.f("다음: 스테이지 %d", int(_state.get("next_stage", int(_state.get("stage", 0)) + 1)))
+	# 난이도 (2026-12-12 사용자: "시작 전 정비 화면에 보통, 어려움 등의 난이도가 안나온다")
+	var dd: Dictionary = Game.DIFFS[clampi(Game.difficulty, 0, Game.DIFFS.size() - 1)]
+	_title.text += "  ·  " + Loc.t(str(dd.name))
 	_gold.text = "" # 판 금화는 쓸 곳이 없다 (판이 끝나면 해골 금화 보상에 들어간다)
 
 	_vendor.set_offers([], func(_it: Dictionary) -> Array: return ["", MUTE], func(_it: Dictionary) -> bool: return false)
 	var bag := _bag_list()
-	var cap := maxi(Equipment.BAG_MAX - _worn_count(), 0)
-	_inv.set_data(equip, bag, cap)
+	var cap := Equipment.BAG_MAX
+	var cells := Save.layout(bag, Save.cur(), cap)
+	_inv.set_data(equip, cells, cells.size())
 	_inv.refresh_char()
 	_inv.head.text = Loc.f("가방 %d / %d칸   (입은 것 빼고)", [bag.size(), cap])
 	_inv.head.label_settings.font_color = BAD if bag.size() >= cap else IG.MUTE
@@ -452,14 +456,25 @@ func _drop_ok(fs: String, fk: String, ts: String, tk: String) -> bool:
 		return false
 	match fs:
 		"bag":
-			return ts == "slot" and Equipment.fits(it, tk)
+			# 가방 안에서 칸 옮기기 (2026-12-12, 사용자: "가방안에서 아이템을 여러칸에 이동해서 담을 수 있게")
+			return (ts == "slot" and Equipment.fits(it, tk)) or (ts == "bag" and tk != fk)
 		"slot":
 			return (ts == "bag" and _item_at("bag", tk).is_empty()) or (ts == "slot" and tk != fk and Equipment.fits(it, tk))
 	return false
 
 
+## 가방 칸 key -> 칸 번호 (빈 칸 "#n", 장비가 있으면 그 장비 자리)
+static func cell_pos(key: String) -> int:
+	return int(key.substr(1)) if key.begins_with("#") else Save.pos_of(key)
+
+
 func _drop_do(fs: String, fk: String, ts: String, tk: String) -> void:
 	var it := _item_at(fs, fk)
+	if fs == "bag" and ts == "bag":
+		Save.move(str(it.get("id", "")), Save.cur(), cell_pos(tk))
+		_sfx()
+		_refresh()
+		return
 	match fs:
 		"bag", "slot":
 			if ts == "slot":
