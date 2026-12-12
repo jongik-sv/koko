@@ -522,7 +522,11 @@ func set_touch_mode(on: bool) -> void:
 	touch.visible = on
 	for w in _mouse_widgets:
 		w.visible = not on
-	_debug.visible = not on # 오른쪽 아래 궁극기 버튼과 겹친다
+	# 휴대폰: 오른쪽 아래는 궁극기 버튼과 겹치므로 fps 는 오른쪽 위 처치·금화 아래로 (2026-12-12 사용자: "fps 표시 넣어줘")
+	if on:
+		_place(_debug, Control.PRESET_TOP_RIGHT, Vector2(-238, 27), Vector2(200, 12))
+	else:
+		_place(_debug, Control.PRESET_BOTTOM_RIGHT, Vector2(-208, -14), Vector2(200, 12))
 	if on:
 		# 왼쪽 60% 는 어디든 조이스틱이 생기므로 아래쪽은 엄지에 가린다.
 		# 구슬은 작게 왼쪽 위(레벨 글자 아래)로, 동료 목록은 그 오른쪽, 상태 아이콘은 구슬 아래로

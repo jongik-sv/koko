@@ -44,6 +44,7 @@ var _burst_tex: Texture2D
 var _num_pool: Array[Label] = []
 var _num_live: Array = [] # [label, 남은 시간, 속도, 전체 시간, 처음 크기, 중력]
 var _anim_pool: Array[AnimatedSprite2D] = []
+var _anim_made := 0
 var _bolt_pool: Array[Line2D] = []
 var _bolt_live: Array = [] # [line, t]
 var _part_pool: Array[CPUParticles2D] = []
@@ -83,8 +84,20 @@ var _ls_react := LabelSettings.new()
 var _shapes: Array = []
 
 
+## 가벼운 모드(Perf.lite) 상한
+var _max_numbers := MAX_NUMBERS
+var _max_pops := POPS_PER_FRAME
+var _max_parts := 64
+var _max_anims := 100000
+
+
 func _ready() -> void:
 	z_index = 8
+	if Perf.lite():
+		_max_numbers = Perf.NUMBERS
+		_max_pops = Perf.POPS
+		_max_parts = Perf.PARTICLES
+		_max_anims = Perf.ANIMS
 	_add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	_explosion = _frames("explosion_", 5, 18.0)
 	_spark = fx2_frames("spark", 22.0)
@@ -383,7 +396,7 @@ func _ring_l(pos: Vector2, r: float, color: Color, t := 0.4, width := 2.0) -> vo
 ## 작은 번쩍임 (한 프레임에 POPS_PER_FRAME 개까지)
 func _pop_l(pos: Vector2, r: float, color: Color, t := 0.1, force := false) -> void:
 	if not force:
-		if _pops >= POPS_PER_FRAME:
+		if _pops >= _max_pops:
 			return
 		_pops += 1
 	_shape("pop", pos, r, color, t)
@@ -426,13 +439,15 @@ func _emit(pos: Vector2, color: Color, n: int, vmin: float, vmax: float, life: f
 		if n <= 0:
 			return
 		color *= Player.OTHER_TINT
+	if _max_parts < 64:
+		n = maxi(1, n / 2) # 가벼운 모드: 입자 절반
 	var p: CPUParticles2D = null
 	for c in _part_pool:
 		if not c.emitting:
 			p = c
 			break
 	if p == null:
-		if _part_pool.size() >= 64:
+		if _part_pool.size() >= _max_parts:
 			return
 		p = CPUParticles2D.new()
 		p.one_shot = true
@@ -580,7 +595,7 @@ func shake(amount: float, broadcast := true) -> void:
 
 
 func _number(pos: Vector2, text: String, ls: LabelSettings, life := 0.55, pop := 1.4, vel := Vector2.INF, grav := 200.0) -> void:
-	if _num_live.size() >= MAX_NUMBERS:
+	if _num_live.size() >= _max_numbers:
 		return
 	var l: Label = _num_pool.pop_back() if not _num_pool.is_empty() else null
 	if l == null:
@@ -643,7 +658,7 @@ func react_text(pos: Vector2, text: String, color: Color) -> void:
 		return
 	_last_play["t:" + text] = now
 	if sync: sync.push_event("react_text", [pos, text, color])
-	if _num_live.size() >= MAX_NUMBERS:
+	if _num_live.size() >= _max_numbers:
 		return
 	var ls := LabelSettings.new()
 	ls.font_size = _ls_react.font_size
@@ -753,6 +768,9 @@ func _anim(frames: SpriteFrames, pos: Vector2, sc: float, color: Color, rot := I
 		sc *= 0.85
 	var a: AnimatedSprite2D = _anim_pool.pop_back() if not _anim_pool.is_empty() else null
 	if a == null:
+		if _anim_made >= _max_anims:
+			return
+		_anim_made += 1
 		a = AnimatedSprite2D.new()
 		a.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		add_child(a)
@@ -829,7 +847,7 @@ func death_burst(pos: Vector2, color: Color, big := false) -> void:
 	var light := Color(color.r, color.g, color.b).lerp(Color.WHITE, 0.55)
 	# 처치 팝: 하얗게 번쩍이는 원판 + 작은 고리 (많이 죽을 때는 프레임당 수 제한)
 	_pop_l(at, 16.0 if big else 7.0, light, 0.16 if big else 0.09, big)
-	if big or _pops < POPS_PER_FRAME:
+	if big or _pops < _max_pops:
 		_ring_l(at, 46.0 if big else 16.0, color, 0.4 if big else 0.22, 3.0 if big else 1.5)
 	# 보라 연기로 흩어지는 처치 연출 (적 색을 살짝 섞음). 많이 죽을 때는 덜 그린다.
 	var df := fx2_frames("death_burst", 16.0)

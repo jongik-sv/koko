@@ -652,7 +652,10 @@ func _build() -> void:
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_CANVAS
-	e.glow_enabled = true
+	# 2026-12-12 (사용자: "휴대폰에서 많이 느리다", 전투 중): 호환 렌더러(휴대폰·웹)는 HDR 이 꺼져 빛 번짐이
+	# 거의 안 보이는데, 화면 전체를 여러 번 흐리는 비용은 그대로 든다. 2400x1080 시험에서 프레임 8.1ms -> 4.4ms
+	e.glow_enabled = not Perf.lite()
+	Perf.apply()
 	e.glow_intensity = 1.0
 	e.glow_strength = 1.0
 	e.glow_bloom = 0.0
